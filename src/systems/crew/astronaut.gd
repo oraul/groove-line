@@ -95,6 +95,40 @@ var cold: float = 0.0
 ## How well someone has treated them, and for how much longer it helps.
 var care: float = 0.0
 var care_left: float = 0.0
+
+# --- who they are, see life.gd ---
+## {line: a sentence or two, job, instrument, plays: bool}. Empty until life.give().
+var life: Dictionary = {}
+## The day of the colony's year they have their birthday on.
+var born: int = 0
+## Which of Suit.COLORS the trim of their suit has.
+var trim: int = 0
+## Days (1 is the first): 0 when nobody remembers, or for `died` when they live.
+var arrived: int = 0
+var died: int = 0
+## How it ended, a sentence. And what their friends say: [[name, text]].
+var cause: String = ""
+var farewell: Array = []
+## What happened to them: [[day, text, weight]], oldest first; and the entry they are proudest of. See diary.gd.
+var story: Array = []
+var proud: Array = []
+## Buildings finished, and biomes walked in.
+var builds: int = 0
+var lands: Array = []
+## Id of the building with the bed they use, or -1.
+var home: int = -1
+## A lost friend, and for how many seconds more they are missed.
+var mourns: String = ""
+var mourns_left: float = 0.0
+## What someone without work does: "", "sit", "stretch", "look" or "chat"; where they went to do it, and what
+## they look at. See pastime.gd.
+var pose: String = ""
+var plan: Dictionary = {}
+## Tick when they came to a kind of land for the first time, for what they say about it.
+var land_tick: int = -100000
+## Top of their picture in world pixels, where a bubble points.
+var head: Vector2 = Vector2.ZERO
+
 ## The track cell seen without a train while crossing it.
 var clear_node: int = -1
 ## Effects of traits and conditions put together; emptied by changed().

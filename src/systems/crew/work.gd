@@ -40,6 +40,8 @@ const SITES_PER_PASS := 40
 const HAULS_PER_PASS := 30
 const MAX_BUILDERS := 4
 const ORDER_STAY := 30.0
+## Cells further someone walks to a bed to keep away from a rival.
+const RIVAL_WALK := 10.0
 const SLEEP_TIME := 20.0
 ## Without a bed they hold out this many days and are not fully rested afterwards.
 const FLOOR_AFTER := 1.5
@@ -340,7 +342,7 @@ func _assign_care(free: Array) -> void:
 		var helper: Astronaut = null
 		var best := 1e12
 		for a in free:
-			var d: float = (a.pos - v.pos).length() / pow(crew.care_speed(a), 2.0)
+			var d: float = (a.pos - v.pos).length() / pow(crew.care_speed(a), 2.0) * (0.5 if crew.bonds.are_friends(a, v) else 1.0)
 			if d < best and int(a.avoid.get(v.name, 0)) <= World.tick:
 				helper = a; best = d
 		if helper != null:
@@ -364,10 +366,20 @@ func _bed_near(a: Astronaut) -> Building:
 	var best_d := 1e12
 	for id in bed_homes:
 		var b: Building = bed_homes[id]
-		var d := (b.centre() - a.pos).length_squared()
+		var d := (b.centre() - a.pos).length()
+		# Rather a longer walk than a rival next door.
+		if _rival_lives_in(a, b):
+			d += RIVAL_WALK
 		if d < best_d and not _avoided(a, b):
 			best = b; best_d = d
 	return best
+
+
+func _rival_lives_in(a: Astronaut, b: Building) -> bool:
+	for o in crew.astronauts:
+		if o.alive and o.home == b.id and crew.bonds.are_rivals(a, o):
+			return true
+	return false
 
 
 func _assign_rescues(free: Array) -> void:
@@ -380,6 +392,9 @@ func _assign_rescues(free: Array) -> void:
 		var best_d := 1e12
 		for a in free:
 			var d: float = (a.pos - v.pos).length_squared()
+			# A friend comes from twice as far.
+			if crew.bonds.are_friends(a, v):
+				d *= 0.25
 			# Hands must have room for the supplies; others put their load away first.
 			if d < best_d and a.carried_count() <= maxi(0, a.hands(CARRY) - 2) and int(a.avoid.get(v.name, 0)) <= World.tick:
 				helper = a; best_d = d
@@ -916,6 +931,8 @@ func _do_give(a: Astronaut, s: Dictionary, dt: float) -> void:
 			var has := mini(int(a.carry.get(item, 0)), int(s["items"][item]))
 			var took: int = World.insert(b, item, has) if has > 0 else 0
 			a.practise("hauling", HAUL_PRACTICE * took)
+			if took > 0 and b.wants.is_empty():
+				crew.diary.last_part(a, b, item)
 			if took >= int(a.carry.get(item, 0)):
 				a.carry.erase(item)
 			else:
@@ -937,6 +954,7 @@ func _do_work(a: Astronaut, s: Dictionary, dt: float) -> void:
 	b.progress = 1.0 if time <= 0.0 else b.progress + dt * crew.work_speed(a) / time
 	if b.progress >= 0.9999:
 		World.finish(b)
+		crew.diary.built(a, b)
 		_next(a)
 
 
@@ -973,6 +991,7 @@ func _do_consume(a: Astronaut, s: Dictionary, dt: float) -> void:
 
 
 func _do_sleep(a: Astronaut, s: Dictionary, dt: float) -> void:
+	a.home = s["b"].id
 	if _pause(a, s, _sleep_time(a), dt):
 		a.awake = 0.0
 		a.slept = true
@@ -1009,6 +1028,7 @@ func _do_treat(a: Astronaut, s: Dictionary, dt: float) -> void:
 	if _pause(a, s, TREAT_TIME / crew.care_speed(a), dt):
 		crew.health.treat(s["who"], crew.care_speed(a))
 		a.practise("medicine", CARE_PRACTICE)
+		crew.bonds.add(a, s["who"], crew.bonds.CARE)
 		_next(a)
 
 
@@ -1032,6 +1052,7 @@ func _do_aid(a: Astronaut, s: Dictionary, dt: float) -> void:
 		drop(a)
 		return
 	crew.revive(v, 0.3)
+	crew.diary.rescued(a, v)
 	a.practise("medicine", CARE_PRACTICE)
 	_next(a)
 
@@ -1049,6 +1070,7 @@ func _do_admit(a: Astronaut, s: Dictionary, dt: float) -> void:
 	if _pause(a, s, 2.0 / crew.care_speed(a), dt):
 		crew.set_down(s["who"], a)
 		crew.revive(s["who"], 1.0)
+		crew.diary.rescued(a, s["who"])
 		a.practise("medicine", CARE_PRACTICE)
 		_next(a)
 

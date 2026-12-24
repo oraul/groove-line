@@ -55,6 +55,7 @@ func afflict(a: Astronaut, id: String, why: String = "", severity: float = -1.0)
 	var c := a.condition(id)
 	if c.is_empty():
 		a.conditions.append({"id": id, "severity": clampf(severity, 0.0, 1.0)})
+		crew.diary.hurt(a, id)
 		a.changed()
 	else:
 		c["severity"] = clampf(maxf(severity, float(c["severity"]) + 0.15), 0.0, 1.0)
@@ -181,9 +182,11 @@ func tick(a: Astronaut, dt: float) -> void:
 		c["severity"] = float(c["severity"]) - PLACES[place][1] * speed * dt / (float(Conditions.ALL[c["id"]]["days"]) * Sim.DAY)
 		healed = healed or c["severity"] <= 0.0
 	if healed:
+		var last: String = a.conditions[0]["id"]
 		a.conditions = a.conditions.filter(func(c: Dictionary) -> bool: return c["severity"] > 0.0)
 		a.changed()
 		if a.conditions.is_empty():
+			crew.diary.well(a, last)
 			World.say("good", "%s is well again." % a.name, a.cell())
 	if place != "" or not has_serious(a):
 		a.health = minf(1.0, a.health + PLACES[place][0] * speed * dt)

@@ -2,6 +2,7 @@ extends RefCounted
 ## Draws the crew and the graves.
 
 const Nav := preload("res://src/systems/crew/nav.gd")
+const Suit := preload("res://src/systems/crew/suit.gd")
 const Astronaut := preload("res://src/systems/crew/astronaut.gd")
 
 const SIZE := 1.15
@@ -9,11 +10,16 @@ const RING := Color(1.0, 0.93, 0.55)
 const THIRST := Color("5ab4f0")
 const HUNGER := Color("f0b04a")
 const DANGER := Color("ff5a48")
+const LEGS := Color("8d95a6")
+const BOOTS := Color("474c5a")
+## Pixels a sitting body is lower than a standing one.
+const SEAT := 15.0
 ## Where each item of a pile of 2, 3 or 4 goes.
 const PILE := [[Vector2(-12, 0), Vector2(12, 0)], [Vector2(-12, 0), Vector2(12, 0), Vector2(0, -15)],
 	[Vector2(-12, -14), Vector2(12, -14), Vector2(-12, 2), Vector2(12, 2)]]
 
 var crew: Node
+var _view: WorldView
 
 
 func _init(owner: Node) -> void:
@@ -21,6 +27,10 @@ func _init(owner: Node) -> void:
 
 
 func collect(view: WorldView, out: Array) -> void:
+	crew.talk.frame(view)
+	if _view != view:
+		_view = view
+		view.overlay_painters.append(_bubbles)
 	# Ticks are a tenth of a second apart; draw between the last two positions.
 	var f := clampf(float(Sim.get("_acc")) / Sim.TICK, 0.0, 1.0)
 	var area := view.visible_cells.grow(2)
@@ -35,6 +45,10 @@ func collect(view: WorldView, out: Array) -> void:
 		# Just in front of a low piece on the same cell; a person being carried goes above their helper.
 		view.add_custom(out, pos, height, _astronaut.bind(view, a, pos, height, lerpf(a.prev_lift, a.lift, f)),
 			0.45 if a.carried_by != null else 0.35)
+
+
+func _bubbles(ci: CanvasItem) -> void:
+	crew.talk.paint(ci, _view)
 
 
 func _oval(ci: CanvasItem, c: Vector2, rx: float, ry: float, col: Color) -> void:
@@ -72,8 +86,18 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		# Working: a quick small nod and a few sparks.
 		feet.y -= absf(sin(view.clock * 14.0)) * 2.0
 		_sparks(ci, view, a, feet)
-	Art.draw_sprite(ci, a.look, a.facing, view.rot, feet, Color.WHITE, SIZE)
 	var top := feet - Vector2(0, 84)
+	match a.pose:
+		"sit":
+			_sitting(ci, view, a, feet)
+			top.y += SEAT
+		"stretch":
+			var s := maxf(0.0, sin(view.clock * 2.4))
+			Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color.WHITE, Vector2(SIZE * (1.0 - 0.05 * s), SIZE * (1.0 + 0.08 * s)))
+			_arms_up(ci, feet, s)
+			top.y -= 10.0 * s
+		_: Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color.WHITE, Vector2.ONE * SIZE)
+	a.head = top
 	var load: Array = []
 	for item in a.carry:
 		for i in int(a.carry[item]):
@@ -87,6 +111,8 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		for i in n:
 			Art.draw_item(ci, load[i], top + PILE[n - 2][i], 25.0)
 		top.y -= 22.0 if n == 2 else 34.0
+	if not load.is_empty():
+		a.head = top
 	if not a.job.is_empty() and not a.job["steps"].is_empty() and a.job["steps"][0]["do"] == "admit":
 		top.y -= 34.0
 	if a.state == "hungry" or a.state == "thirsty":
@@ -97,6 +123,33 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		for i in 2:
 			var s := fmod(view.clock * 0.6 + i * 0.5, 1.0)
 			_zed(ci, top + Vector2(12.0 + 10.0 * s, -18.0 * s), 5.0 + 4.0 * s, Color(1, 1, 1, 1.0 - s))
+
+
+## On the ground with the legs out in front.
+func _sitting(ci: CanvasItem, view: WorldView, a: Astronaut, feet: Vector2) -> void:
+	var out := Iso.to_screen(Vector2(Iso.DIRS[a.facing]), view.rot).normalized()
+	var side := Vector2(out.x, -out.y) if absf(out.x) > 0.0 else Vector2.RIGHT
+	var legs := func() -> void:
+		for i in [-1.0, 1.0]:
+			var hip: Vector2 = feet - Vector2(0, 5) + side * 5.0 * i
+			ci.draw_line(hip, hip + out * 20.0, LEGS, 9.0)
+			ci.draw_circle(hip + out * 21.0, 5.5, BOOTS)
+	# Behind the body when they look away from us.
+	if out.y < 0.0:
+		legs.call()
+	Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet + Vector2(0, SEAT), Color.WHITE, Vector2.ONE * SIZE, Suit.SEATED)
+	if out.y >= 0.0:
+		legs.call()
+
+
+func _arms_up(ci: CanvasItem, feet: Vector2, s: float) -> void:
+	if s < 0.15:
+		return
+	for i in [-1.0, 1.0]:
+		var shoulder := feet + Vector2(i * 15.0, -39.0)
+		var hand := shoulder + Vector2(i * 5.0, -24.0 * s)
+		ci.draw_line(shoulder, hand, BOOTS, 9.0)
+		ci.draw_circle(hand, 5.0, BOOTS)
 
 
 func _hands_on(s: Dictionary) -> bool:
@@ -147,7 +200,7 @@ func _lying(ci: CanvasItem, view: WorldView, a: Astronaut, ground: Vector2, lift
 	if a.carried_by == null:
 		_oval(ci, at + Vector2(0, 2), 42.0, 13.0, Color(0, 0, 0, 0.3))
 	ci.draw_set_transform(at + Vector2(-31, 0), PI * 0.5, Vector2(0.8, 1.0))
-	Art.draw_sprite(ci, a.look, 0, 0, Vector2.ZERO, Color(0.86, 0.82, 0.86), SIZE)
+	Suit.draw(ci, a.look, a.trim, 0, 0, Vector2.ZERO, Color(0.86, 0.82, 0.86), Vector2.ONE * SIZE)
 	ci.draw_set_transform(Vector2.ZERO)
 	if a.carried_by != null:
 		return

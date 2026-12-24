@@ -1,8 +1,10 @@
 extends "res://src/ui/sheet.gd"
-## Everyone in the colony, those in trouble first.
+## Everyone in the colony, those in trouble first, and below them those it has lost.
 
 const Parts := preload("res://src/ui/crew/parts.gd")
 const Conditions := preload("res://src/data/conditions.gd")
+const Portrait := preload("res://src/ui/crew/portrait.gd")
+const Remembered := preload("res://src/ui/crew/remembered.gd")
 const TROUBLE := {"collapsed": 0, "thirsty": 1, "hungry": 2, "fine": 3, "dead": 4}
 const STATE_TEXT := {"fine": "Fine", "hungry": "Hungry", "thirsty": "Thirsty", "collapsed": "Collapsed", "dead": "Lost"}
 
@@ -10,6 +12,7 @@ var _summary: HFlowContainer
 var _list: VBoxContainer
 var _waiting: VBoxContainer
 var _anyone: VBoxContainer
+var _remembered: Remembered
 var _rows: Array = []
 
 
@@ -25,6 +28,8 @@ func _init(h: Control) -> void:
 	all.add_child(_list)
 	_anyone = Kit.column(0)
 	all.add_child(_anyone)
+	_remembered = Remembered.new()
+	all.add_child(_remembered)
 	body.add_child(Kit.scroller(all))
 
 
@@ -56,7 +61,8 @@ func refresh() -> void:
 			_summary.add_child(Kit.label("%d crew, %s" % [alive, Kit.count(beds, "bed")], Kit.BODY, Kit.DIM))
 		for s in supplies:
 			_summary.add_child(Kit.chip(s[0], "%s %d" % [Defs.item_name(s[0]), s[1]], Kit.TEXT if s[1] > 0 else Kit.BAD)))
-	var order := people.duplicate()
+	_remembered.refresh(people)
+	var order := people.filter(func(a: Object) -> bool: return a.alive)
 	# Sorting is not stable in the engine, so the original place breaks ties.
 	order.sort_custom(func(x: Object, y: Object) -> bool:
 		var rx: float = TROUBLE.get(x.state, 3) - (0.5 if unwell(x) != "" else 0.0)
@@ -68,7 +74,7 @@ func refresh() -> void:
 	Kit.sync(_list, key, func() -> void:
 		_rows.clear()
 		if order.is_empty():
-			empty_note(_list, "No crew yet.")
+			empty_note(_list, "No crew yet." if people.is_empty() else "Nobody is left. A relief ship is on its way.")
 		for a in order:
 			_add_row(a))
 	for r in _rows:
@@ -109,7 +115,7 @@ func _toggle_anyone() -> void:
 
 func _add_row(a: Object) -> void:
 	var line := Kit.row(14)
-	var face := Kit.Icon.new("crew", 60.0)
+	var face := Portrait.new(a, 80.0)
 	line.add_child(face)
 	var text := Kit.column(2)
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -144,14 +150,14 @@ func _update(r: Array) -> void:
 	var a: Object = r[0]
 	var col := state_color(a.state)
 	var hurt := unwell(a)
-	r[1].icon = "hurt" if hurt != "" else "crew"
+	r[1].hurt = hurt != ""
 	r[2].text = STATE_TEXT.get(a.state, str(a.state).capitalize())
 	if hurt != "" and a.state == "fine":
 		col = Kit.BAD
 		r[2].text = hurt
 	r[1].color = Kit.BAD if hurt != "" else col
 	r[2].add_theme_color_override("font_color", col)
-	r[3].text = a.job_text if a.alive else "Remembered here."
+	r[3].text = a.job_text
 	for m in r[4]:
 		r[4][m].value = a.get(m)
 

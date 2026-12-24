@@ -8,6 +8,7 @@ const Tool := preload("res://src/ui/tool.gd")
 const Sides := preload("res://src/ui/sides.gd")
 const CrewSheet := preload("res://src/ui/crew_sheet.gd")
 const PersonPanel := preload("res://src/ui/crew/person_panel.gd")
+const Portrait := preload("res://src/ui/crew/portrait.gd")
 const MAX_BODY := 520.0
 const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
 
@@ -352,7 +353,11 @@ func _refresh_astronaut() -> void:
 	if a.state == "fine" and CrewSheet.unwell(a) != "":
 		col = Kit.BAD
 		state = CrewSheet.unwell(a)
-	_set_picture(["a", a.state, state], func() -> Control: return Kit.Icon.new("crew", 80, col))
+	_set_picture(["a", a.get_instance_id(), a.state, state], func() -> Control:
+		var face := Portrait.new(a, 88)
+		face.color = col
+		face.hurt = CrewSheet.unwell(a) != ""
+		return face)
 	_title.text = a.name
 	_tag.text = state
 	_tag.add_theme_color_override("font_color", col)

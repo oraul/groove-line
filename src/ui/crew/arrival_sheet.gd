@@ -3,6 +3,7 @@ extends "res://src/ui/sheet.gd"
 ## Closing the sheet keeps both waiting; the crew sheet opens it again.
 
 const Parts := preload("res://src/ui/crew/parts.gd")
+const Portrait := preload("res://src/ui/crew/portrait.gd")
 const Traits := preload("res://src/data/traits.gd")
 
 ## Two astronauts take more room than other sheets have: the top is just below the folded coach card.
@@ -72,10 +73,16 @@ func _person(a: Object) -> Control:
 	var col := Kit.column(6)
 	card.add_child(col)
 	var top := Kit.row(10)
-	top.add_child(Kit.Icon.new("crew", 40, Kit.ACCENT))
+	var face := Portrait.new(a, 72)
+	face.color = Kit.ACCENT
+	top.add_child(face)
 	var who := Kit.label(a.name, 30, Kit.TEXT, true)
-	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(who)
+	var words := Kit.column(-2)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_child(who)
+	if a.get("life") != null and a.life.has("job"):
+		words.add_child(Kit.label(String(a.life["job"]).left(1).to_upper() + String(a.life["job"]).substr(1), 24, Kit.DIM, true))
+	top.add_child(words)
 	col.add_child(top)
 	for id in a.traits:
 		var one := Kit.column(2)
@@ -93,6 +100,8 @@ func _person(a: Object) -> Control:
 	for s in meters:
 		meters[s].value = float(a.skills[s]) / 10.0
 	col.add_child(skills)
+	if a.get("life") != null and a.life.has("line"):
+		col.add_child(Kit.label(a.life["line"], 24, Kit.TEXT, true))
 	return card
 
 
