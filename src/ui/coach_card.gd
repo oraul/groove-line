@@ -160,7 +160,7 @@ func _pressed() -> void:
 ## Something else needs the room: a panel, a tall card or a tool the step is not about.
 func _forced() -> bool:
 	var open: Control = hud.open_panel()
-	return hud.sheet != null or (open != null and open.size.y > hud.size.y * 0.42) \
+	return hud.sheet != null or (open != null and (open != hud.card or open.size.y > hud.size.y * 0.45)) \
 		or (hud.tool != null and not _step.get("in_hand", false))
 
 

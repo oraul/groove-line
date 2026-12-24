@@ -70,14 +70,24 @@ func _process(delta: float) -> void:
 	if get_child_count() == 0:
 		set_process(false)
 		return
+	# With a panel open only the newest shows, so that some of the map does too. The others wait.
+	var over: Control = hud.open_panel()
 	for c in get_children():
+		var first := c == get_child(0)
+		if over != null and not first:
+			_show(c, 0.0)
+			continue
 		var left: float = c.get_meta("left") - delta
 		c.set_meta("left", left)
-		c.modulate.a = clampf(left, 0.0, 1.0)
 		# One that reaches under an open sheet or card would shine through its heading.
-		var over: Control = hud.open_panel()
-		if over != null and c.global_position.y + c.size.y > over.global_position.y:
-			c.modulate.a = 0.0
+		var under: bool = over != null and c.global_position.y + c.size.y > over.global_position.y
+		_show(c, 0.0 if under else clampf(left, 0.0, 1.0))
 		if left <= 0.0:
 			remove_child(c)
 			c.queue_free()
+
+
+## One that cannot be seen does not take taps either.
+static func _show(pill: Button, alpha: float) -> void:
+	pill.modulate.a = alpha
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE if alpha <= 0.0 or pill.disabled else Control.MOUSE_FILTER_PASS

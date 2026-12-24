@@ -75,6 +75,7 @@ var _order_wait: int = 0
 var _shapes := Shapes.new()
 var _sheet: Node = null
 var _item_rows: Dictionary = {}
+var _glide := Glide.new()
 var _rows_tick: int = -1
 ## Chevron step -> finished drawing of all belts in view.
 var _frames: Dictionary = {}
@@ -857,22 +858,30 @@ func _filter_name(f: String) -> String:
 # ---------------------------------------------------------------- drawing
 
 ## Items of one depth, drawn together.
+## The part of the last tick that still lies ahead of what is on the screen, shared by all rows.
+class Glide extends RefCounted:
+	var back: float = 0.0
+
+
 class ItemRow extends RefCounted:
 	var cell: Vector2
 	var bias: float
 	var sheet: Node
 	var ids: Array = []
 	var at := PackedVector2Array()
+	## How far each one came in the last tick.
+	var moved := PackedVector2Array()
+	var glide: Glide
 	func paint(ci: CanvasItem) -> void:
 		var tex: Texture2D = sheet.texture()
 		var side := ITEM_SIZE * float(Sheet.TILE) / Sheet.DRAWN
 		var box := Vector2(side, side)
 		for i in ids.size():
-			ci.draw_texture_rect_region(tex, Rect2(at[i] - box * 0.5, box), sheet.region(ids[i]))
+			ci.draw_texture_rect_region(tex, Rect2(at[i] - moved[i] * glide.back - box * 0.5, box), sheet.region(ids[i]))
 
 
 ## The belts themselves look the same for as long as the view stands still, so each step of the chevrons is
-## put together once and kept. Items are laid out every frame, or once a tick when seen from far away.
+## put together once and kept. Items are laid out once a tick and glide between their last two places.
 func collect_draw(view: WorldView, out: Array) -> void:
 	_sync()
 	if _pieces.is_empty():
@@ -899,15 +908,14 @@ func collect_draw(view: WorldView, out: Array) -> void:
 			_draw_piece(p, Vector2(p.b.cell), view.rot, frame)
 		_frames[frame] = _shapes.finish()
 	Shapes.show(view, out, _frames[frame])
-	if not far or _rows_tick != World.tick:
+	_glide.back = 0.0 if far else 1.0 - clampf(Sim._acc / Sim.TICK, 0.0, 1.0)
+	if _rows_tick != World.tick:
 		_rows_tick = World.tick
 		_item_rows = {}
-		# Items are shown between their last two places so they glide at any frame rate.
-		var back := 0.0 if far else 1.0 - clampf(Sim._acc / Sim.TICK, 0.0, 1.0)
 		for p: Piece in _drawn_pieces:
 			for i in p.lanes.size():
 				if not p.lanes[i].items.is_empty():
-					_draw_items(p, i, Vector2(p.b.cell), view.rot, back)
+					_draw_items(p, i, Vector2(p.b.cell), view.rot)
 	for key in _item_rows:
 		var row: ItemRow = _item_rows[key]
 		view.add_custom(out, row.cell, 0.0, row.paint, row.bias)
@@ -963,7 +971,7 @@ func _draw_piece(p: Piece, cell: Vector2, rot: int, step: int) -> void:
 	_shapes.put(cell, rot, level, parts)
 
 
-func _draw_items(p: Piece, index: int, cell: Vector2, rot: int, back: float) -> void:
+func _draw_items(p: Piece, index: int, cell: Vector2, rot: int) -> void:
 	var b := p.b
 	var cls := p.cls
 	if cls == "splitter" or cls == "merger" or cls == "smart_splitter":
@@ -983,17 +991,19 @@ func _draw_items(p: Piece, index: int, cell: Vector2, rot: int, back: float) -> 
 	var d0 := depth - dd * 0.5 + 0.2 + b.level * 1.5
 	for it: Array in p.lanes[index].items:
 		if plain and it[2] == 0:
-			var s: float = it[1] - it[3] * back
-			_put_item(roundi((d0 + dd * s) * 4.0), cell, depth, it[0], start + along * s)
+			var s: float = it[1]
+			_put_item(roundi((d0 + dd * s) * 4.0), cell, depth, it[0], start + along * s, along * it[3])
 			continue
-		var t: float = it[1] - it[3] * back
+		var t: float = it[1]
 		var level := b.level
 		var h := 11.0
+		var climb := 0.0
 		var side: int = it[2] if plain else 0
 		if not plain:
 			if cls == "belt_bridge":
 				if index == 0:
 					h += Shapes.deck(clampf(t, 0.0, 1.0))
+					climb = h - 11.0 - Shapes.deck(clampf(t - it[3], 0.0, 1.0))
 				elif t > 0.1 and t < 0.9:
 					continue
 			elif cls == "underground":
@@ -1006,16 +1016,21 @@ func _draw_items(p: Piece, index: int, cell: Vector2, rot: int, back: float) -> 
 		var at := Vector2(t - 0.5, 0.0) if side == 0 else Shapes.path(t, side)
 		var r := dx * at.x + dy * at.y
 		var key := roundi((depth + r.x + r.y + 0.2 + level * 1.5) * 4.0)
-		_put_item(key, cell, depth, it[0], ground + Vector2((r.x - r.y) * Iso.HALF_W, (r.x + r.y) * Iso.HALF_H - h - level * Iso.LEVEL_H))
+		var was := Vector2(t - it[3] - 0.5, 0.0) if side == 0 else Shapes.path(t - it[3], side)
+		var d := dx * (at.x - was.x) + dy * (at.y - was.y)
+		_put_item(key, cell, depth, it[0], ground + Vector2((r.x - r.y) * Iso.HALF_W, (r.x + r.y) * Iso.HALF_H - h - level * Iso.LEVEL_H),
+			Vector2((d.x - d.y) * Iso.HALF_W, (d.x + d.y) * Iso.HALF_H - climb))
 
 
-func _put_item(key: int, cell: Vector2, depth: float, item: String, at: Vector2) -> void:
+func _put_item(key: int, cell: Vector2, depth: float, item: String, at: Vector2, moved: Vector2) -> void:
 	var row: ItemRow = _item_rows.get(key)
 	if row == null:
 		row = ItemRow.new()
 		row.cell = cell
 		row.bias = key * 0.25 - depth
 		row.sheet = _sheet
+		row.glide = _glide
 		_item_rows[key] = row
 	row.ids.append(item)
 	row.at.append(at)
+	row.moved.append(moved)

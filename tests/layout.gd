@@ -9,10 +9,11 @@ var fails: int = 0
 
 
 func run(main: Node) -> bool:
-	main.args["until"] = "shelter"
 	Sim.sys("fx").forced = true
 	for what in OPEN:
 		main.args["with"] = what
+		# A title needs an elevator.
+		main.args["until"] = "first_shipment" if what == "section" else "shelter"
 		main.new_game(1)
 		await Scene.new().setup(main)
 		for i in 60:

@@ -406,7 +406,7 @@ func _share_out() -> void:
 func _collect() -> Array:
 	_signs.clear()
 	var out: Array = []
-	for b in visible_buildings:
+	for b: Building in visible_buildings:
 		var def: Dictionary = b.def
 		var base: String = def.get("sprite", "")
 		if base != "":
@@ -424,7 +424,21 @@ func _collect() -> Array:
 	for s in Sim.systems:
 		if s["obj"].has_method("collect_draw"):
 			s["obj"].collect_draw(self, out)
-	out.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	return _sorted(out)
+
+
+## By depth, in the order they came for the same depth. Sorting whole numbers that hold the depth in front and
+## the place in the list behind needs no script for each comparison.
+static func _sorted(list: Array) -> Array:
+	var keys := PackedInt64Array()
+	keys.resize(list.size())
+	for i in list.size():
+		keys[i] = (int((float(list[i][0]) + 4000.0) * 1024.0) << 20) + i
+	keys.sort()
+	var out: Array = []
+	out.resize(keys.size())
+	for i in keys.size():
+		out[i] = list[keys[i] & 0xFFFFF]
 	return out
 
 
