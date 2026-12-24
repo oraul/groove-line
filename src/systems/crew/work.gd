@@ -1,0 +1,950 @@
+extends RefCounted
+## Finds work for idle astronauts and carries it out.
+##
+## A job is {kind, steps}. Each step is a dictionary with "do":
+##   take {b, items}      pick items up from a building
+##   give {b, items}      hand items over; on a blueprint that is then complete, also assemble it
+##   work {b}             assemble a blueprint
+##   dismantle {b}        take a marked building apart
+##   consume {b, item}    eat or drink from a canteen or storage
+##   sleep {b}            rest next to a bed
+##   aid {who}            give food and water to a collapsed astronaut
+##   lift {who}, admit {b, who}   carry a collapsed astronaut to a medical bay
+##   goto {node}, wait {t}        a player's order
+## What a job will still take or bring is worked out from the steps left, so nothing has to be
+## released when a job is dropped.
+
+const Nav := preload("res://src/systems/crew/nav.gd")
+const Astronaut := preload("res://src/systems/crew/astronaut.gd")
+
+const CARRY := 4
+const WATER := "drinking_water"
+const FOODS := ["meal", "ration"]
+## Outputs smaller than a full load are fetched after this many seconds.
+const PATIENCE := 8.0
+## Ticks before trying again to reach something that could not be reached.
+const AVOID_TICKS := 200
+const SITES_PER_PASS := 40
+const HAULS_PER_PASS := 30
+const MAX_BUILDERS := 4
+const ORDER_STAY := 30.0
+const SLEEP_TIME := 20.0
+## Classes that never need anything carried to or from them.
+const PASSIVE := ["storage", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift",
+	"pipe", "valve", "tank", "foundation", "platform", "stairs", "walkway", "deco", "pole", "switch", "battery",
+	"habitat", "landing_pad", "dish", "radar", "track", "station"]
+const UNCOUNTED := ["ore", "water", "coal", "limestone", "concrete", "plastic", "wire", "cable", "wood", "quartz",
+	"sulfur", "bauxite", "brass", "tubing", "fuel", "steel", "crops"]
+
+var crew: Node
+var walker: RefCounted
+## Building id -> Building. Kept up to date from World's signals.
+var sites: Dictionary = {}
+var marked: Dictionary = {}
+var active: Dictionary = {}
+var stores: Dictionary = {}
+var canteens: Dictionary = {}
+var medbays: Dictionary = {}
+var bed_homes: Dictionary = {}
+var _ready_to_index: bool = false
+## Building id -> tick when a site without parts is looked at again.
+var _site_wait: Dictionary = {}
+## Building id -> tick when a small output first appeared.
+var _output_since: Dictionary = {}
+## Building id -> seconds of dismantling done.
+var _taken_apart: Dictionary = {}
+var _haul_at: int = 0
+# Totals of what current jobs will still do, refreshed before planning.
+var _out: Dictionary = {}
+var _in: Dictionary = {}
+var _hands: Dictionary = {}
+
+
+func _init(owner: Node, walk: RefCounted) -> void:
+	crew = owner
+	walker = walk
+
+
+func clear() -> void:
+	for d in [sites, marked, active, stores, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands]:
+		d.clear()
+	_ready_to_index = false
+	_haul_at = 0
+
+
+# ---------------------------------------------------------------- keeping track of buildings
+
+func index(b: Building) -> void:
+	forget(b)
+	if not b.built:
+		sites[b.id] = b
+		return
+	if b.remove_marked:
+		marked[b.id] = b
+	var c := b.cls()
+	if World.STORAGE_CLASSES.has(c):
+		stores[b.id] = b
+	if c == "canteen":
+		canteens[b.id] = b
+	elif c == "medbay":
+		medbays[b.id] = b
+	if c == "habitat" or c == "hub":
+		bed_homes[b.id] = b
+	if not PASSIVE.has(c) or not b.wants.is_empty():
+		active[b.id] = b
+
+
+func forget(b: Building) -> void:
+	for d in [sites, marked, active, stores, canteens, medbays, bed_homes]:
+		d.erase(b.id)
+
+
+func index_all() -> void:
+	if _ready_to_index:
+		return
+	_ready_to_index = true
+	for id in World.buildings:
+		index(World.buildings[id])
+
+
+static func here(b: Building) -> bool:
+	return b != null and World.buildings.get(b.id) == b
+
+
+# ---------------------------------------------------------------- what is promised to whom
+
+func _count_promises() -> void:
+	_out.clear(); _in.clear(); _hands.clear()
+	for a in crew.astronauts:
+		for s in a.job.get("steps", []):
+			var b: Building = s.get("b")
+			if b == null:
+				continue
+			match s["do"]:
+				"take": _add(_out, b, s["items"])
+				"consume": _add(_out, b, {s["item"]: 1})
+				"give":
+					_add(_in, b, s["items"])
+					if not b.built:
+						_hands[b.id] = int(_hands.get(b.id, 0)) + 1
+				"work", "dismantle": _hands[b.id] = int(_hands.get(b.id, 0)) + 1
+
+
+func _add(book: Dictionary, b: Building, items: Dictionary) -> void:
+	if not book.has(b.id):
+		book[b.id] = {}
+	var page: Dictionary = book[b.id]
+	for k in items:
+		page[k] = int(page.get(k, 0)) + int(items[k])
+
+
+func _promised(book: Dictionary, b: Building, item: String) -> int:
+	return int(book.get(b.id, {}).get(item, 0))
+
+
+func available(b: Building, item: String) -> int:
+	return int(b.inv.get(item, 0)) - _promised(_out, b, item)
+
+
+## Nearest storage with something of `item` that nobody else is coming for.
+func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictionary = stores) -> Building:
+	var best: Building = null
+	var best_d := 1e12
+	for id in places:
+		var b: Building = places[id]
+		if b.remove_marked or available(b, item) <= 0 or (a != null and _avoided(a, b)):
+			continue
+		var d := Vector2(b.cell - from).length_squared()
+		if d < best_d:
+			best = b; best_d = d
+	return best
+
+
+func _drop_off(item: String, from: Vector2i, a: Astronaut = null) -> Building:
+	var best: Building = null
+	var best_d := 1e12
+	for id in stores:
+		var b: Building = stores[id]
+		if b.remove_marked or not World.accepts(b, item) or (a != null and _avoided(a, b)):
+			continue
+		var d := Vector2(b.cell - from).length_squared()
+		if d < best_d:
+			best = b; best_d = d
+	return best
+
+
+func _avoided(a: Astronaut, b: Building) -> bool:
+	return int(a.avoid.get(b.id, 0)) > World.tick
+
+
+# ---------------------------------------------------------------- handing out jobs
+
+static func is_free(a: Astronaut) -> bool:
+	return a.able() and a.job.is_empty() and a.landing <= 0.0 and a.carried_by == null
+
+
+func assign() -> void:
+	index_all()
+	var free: Array = []
+	for a in crew.astronauts:
+		if is_free(a):
+			free.append(a)
+	if free.is_empty():
+		return
+	_count_promises()
+	_assign_rescues(free)
+	for a in free.duplicate():
+		if personal(a):
+			free.erase(a)
+	if free.is_empty():
+		return
+	if (World.tick & 1) == 0:
+		_assign_sites(free)
+	if not free.is_empty() and not marked.is_empty():
+		_assign_dismantling(free)
+	if not free.is_empty() and World.tick % 3 == 0:
+		_assign_hauls(free)
+
+
+func _start(a: Astronaut, kind: String, steps: Array) -> void:
+	walker.stop(a)
+	a.no_path = false
+	a.job = {"kind": kind, "steps": steps}
+	for s in steps:
+		var b: Building = s.get("b")
+		if b == null:
+			continue
+		match s["do"]:
+			"take": _add(_out, b, s["items"])
+			"give": _add(_in, b, s["items"])
+			"consume": _add(_out, b, {s["item"]: 1})
+		if not b.built or s["do"] == "dismantle":
+			_hands[b.id] = int(_hands.get(b.id, 0)) + 1
+
+
+## The free astronaut closest to a building who can take on something involving all of `places`.
+func _nearest(free: Array, to: Building, places: Array) -> Astronaut:
+	var best: Astronaut = null
+	var best_d := 1e12
+	for a in free:
+		var ok := true
+		for p in places:
+			if _avoided(a, p):
+				ok = false
+				break
+		if ok:
+			var d: float = (a.pos - to.centre()).length_squared()
+			if d < best_d:
+				best = a; best_d = d
+	return best
+
+
+## Eating, drinking, putting away what is in hand, sleeping. Returns true when a job was started.
+func personal(a: Astronaut) -> bool:
+	if a.need_retry <= 0.0:
+		var first := "water" if a.water <= a.food else "food"
+		for need in [first, "food" if first == "water" else "water"]:
+			var low: bool = (a.water if need == "water" else a.food) < crew.SEEK
+			if low and _start_consuming(a, need):
+				return true
+		if minf(a.water, a.food) < crew.SEEK:
+			a.need_retry = 2.0
+	if not a.carry.is_empty():
+		var steps: Array = []
+		for item in a.carry:
+			var s := _drop_off(item, a.cell(), a)
+			if s != null:
+				steps.append({"do": "give", "b": s, "items": {item: a.carry[item]}})
+		if not steps.is_empty():
+			_start(a, "stow", steps)
+			return true
+	if a.has_bed and a.awake >= Sim.DAY:
+		var home := _bed_near(a)
+		if home != null:
+			_start(a, "sleep", [{"do": "sleep", "b": home}])
+			return true
+		a.awake = Sim.DAY * 0.8
+	return false
+
+
+func _start_consuming(a: Astronaut, need: String) -> bool:
+	var kinds: Array = [WATER] if need == "water" else FOODS
+	for places in [canteens, stores]:
+		for item in kinds:
+			var b := _source(item, a.cell(), a, places)
+			if b != null:
+				_start(a, "drink" if need == "water" else "eat", [{"do": "consume", "b": b, "item": item}])
+				return true
+	return false
+
+
+func _bed_near(a: Astronaut) -> Building:
+	var best: Building = null
+	var best_d := 1e12
+	for id in bed_homes:
+		var b: Building = bed_homes[id]
+		var d := (b.centre() - a.pos).length_squared()
+		if d < best_d and not _avoided(a, b):
+			best = b; best_d = d
+	return best
+
+
+func _assign_rescues(free: Array) -> void:
+	for v in crew.astronauts:
+		if free.is_empty():
+			return
+		if not v.alive or v.state != "collapsed" or v.carried_by != null or v.moving() or _being_helped(v):
+			continue
+		var helper: Astronaut = null
+		var best_d := 1e12
+		for a in free:
+			var d: float = (a.pos - v.pos).length_squared()
+			# Hands must have room for the supplies; others put their load away first.
+			if d < best_d and a.carried_count() <= CARRY - 2 and int(a.avoid.get(v.name, 0)) <= World.tick:
+				helper = a; best_d = d
+		if helper == null:
+			continue
+		var steps: Array = []
+		if World.flags.get("rescue", false) and not medbays.is_empty():
+			var bay: Building = null
+			var bay_d := 1e12
+			for id in medbays:
+				var d: float = (medbays[id].centre() - v.pos).length_squared()
+				if d < bay_d and not _avoided(helper, medbays[id]):
+					bay = medbays[id]; bay_d = d
+			if bay != null:
+				steps = [{"do": "lift", "who": v}, {"do": "admit", "b": bay, "who": v}]
+		if steps.is_empty():
+			steps = _supply_run(helper, v)
+		if not steps.is_empty():
+			_start(helper, "rescue", steps)
+			free.erase(helper)
+
+
+func _being_helped(v: Astronaut) -> bool:
+	for a in crew.astronauts:
+		for s in a.job.get("steps", []):
+			if s.get("who") == v:
+				return true
+	return false
+
+
+## Steps to bring one water and one food. Only what the victim has run out of is essential.
+func _supply_run(a: Astronaut, v: Astronaut) -> Array:
+	var steps: Array = []
+	for need in ["water", "food"]:
+		var kinds: Array = [WATER] if need == "water" else FOODS
+		var found: Building = null
+		var what := ""
+		for item in kinds:
+			if int(a.carry.get(item, 0)) > 0:
+				what = item
+				break
+		if what == "":
+			for places in [canteens, stores]:
+				for item in kinds:
+					if found == null:
+						found = _source(item, a.cell(), a, places)
+						if found != null:
+							what = item
+		if what == "":
+			if (v.water if need == "water" else v.food) <= 0.0:
+				return []
+		elif found != null:
+			if not steps.is_empty() and steps[0]["b"] == found:
+				steps[0]["items"][what] = 1
+			else:
+				steps.append({"do": "take", "b": found, "items": {what: 1}})
+	steps.append({"do": "aid", "who": v})
+	return steps
+
+
+# ---------------------------------------------------------------- building
+
+func _assign_sites(free: Array) -> void:
+	var seen := 0
+	var complete: Array = []
+	for id in sites:
+		if free.is_empty() or seen >= SITES_PER_PASS:
+			break
+		if int(_site_wait.get(id, 0)) > World.tick:
+			continue
+		seen += 1
+		var b: Building = sites[id]
+		if _nearest(free, b, [b]) == null:
+			# Nobody can get there for the moment; do not let it hold up the others.
+			_site_wait[id] = World.tick + 20
+		elif b.wants.is_empty():
+			complete.append(b)
+		elif _supply_site(b, free) == 0:
+			# Nothing in storage for it now; look again in two seconds or so.
+			_site_wait[id] = World.tick + 15 + id % 10
+	# Sites that have all their parts: everyone takes the closest, and rather one nobody works on yet.
+	for a in free.duplicate():
+		var best: Building = null
+		var best_d := 1e12
+		for b in complete:
+			var hands := int(_hands.get(b.id, 0))
+			var crowd := clampi(ceili(float(b.def.get("build_time", 3.0)) / 1.5), 1, MAX_BUILDERS)
+			if hands >= crowd or _avoided(a, b):
+				continue
+			var d: float = (a.pos - b.centre()).length() + 6.0 * hands
+			if d < best_d:
+				best = b; best_d = d
+		if best != null:
+			_start(a, "build", [{"do": "work", "b": best}])
+			free.erase(a)
+
+
+## Sends someone with parts. Returns 0 when storage has none of what is missing, 1 otherwise.
+func _supply_site(b: Building, free: Array) -> int:
+	var src: Building = null
+	var items := {}
+	var load := 0
+	var on_the_way := true
+	for item in b.wants:
+		var need := int(b.wants[item]) - _promised(_in, b, item)
+		if need <= 0:
+			continue
+		on_the_way = false
+		if src == null:
+			src = _source(item, b.cell)
+		if src == null:
+			continue
+		var n := mini(mini(need, available(src, item)), CARRY - load)
+		if n > 0:
+			items[item] = n
+			load += n
+	if on_the_way:
+		return 1
+	if src == null:
+		return 0
+	var a := _nearest(free, src, [src, b])
+	if a == null:
+		return 1
+	var stops: Array = [{"do": "give", "b": b, "items": items}]
+	var total: Dictionary = items.duplicate()
+	if load < CARRY:
+		_add_stops(stops, total, src, b, a, load)
+	stops.push_front({"do": "take", "b": src, "items": total})
+	_start(a, "build", stops)
+	free.erase(a)
+	return 1
+
+
+## Fills spare hands with parts for other sites close by, so a line of belts is built in one trip.
+func _add_stops(stops: Array, total: Dictionary, src: Building, first: Building, a: Astronaut, load: int) -> void:
+	var looked := 0
+	var last := first
+	for id in sites:
+		var b: Building = sites[id]
+		if b == first or b.wants.is_empty() or _avoided(a, b):
+			continue
+		if (b.centre() - last.centre()).length_squared() > 36.0:
+			continue
+		looked += 1
+		if looked > 30:
+			return
+		var items := {}
+		for item in b.wants:
+			var n := mini(int(b.wants[item]) - _promised(_in, b, item), available(src, item) - int(total.get(item, 0)))
+			n = mini(n, CARRY - load)
+			if n > 0:
+				items[item] = n
+				load += n
+				total[item] = int(total.get(item, 0)) + n
+		if not items.is_empty():
+			stops.append({"do": "give", "b": b, "items": items})
+			last = b
+		if load >= CARRY:
+			return
+
+
+func _assign_dismantling(free: Array) -> void:
+	for id in marked.keys():
+		if free.is_empty():
+			return
+		var b: Building = marked[id]
+		if not b.remove_marked:
+			marked.erase(id)
+			_taken_apart.erase(id)
+			continue
+		var check: Dictionary = World.can_remove(b)
+		if not check["ok"]:
+			if not _top_goes_first(b):
+				_refuse(b, check["reason"])
+			continue
+		if int(_hands.get(id, 0)) > 0:
+			continue
+		var a := _nearest(free, b, [b])
+		if a != null:
+			_start(a, "dismantle", [{"do": "dismantle", "b": b}])
+			free.erase(a)
+
+
+## A floor and what stands on it may be marked together: the floor waits its turn.
+func _top_goes_first(b: Building) -> bool:
+	for c in b.cells():
+		var top: Building = World.object_at(c, b.level)
+		if top != null and not top.remove_marked:
+			return false
+	return true
+
+
+func _refuse(b: Building, reason: String) -> void:
+	b.remove_marked = false
+	marked.erase(b.id)
+	_taken_apart.erase(b.id)
+	World.say("crew", reason, b.cell)
+	World.building_changed.emit(b)
+
+
+# ---------------------------------------------------------------- hauling
+
+static func _belted(b: Building, i: int) -> bool:
+	var belts := Sim.sys("belts")
+	return belts != null and belts.has_method("port_connected") and belts.port_connected(b, i)
+
+
+## No belt takes this building's outputs away.
+static func hand_emptied(b: Building) -> bool:
+	var list: Array = b.def.get("ports", [])
+	for i in list.size():
+		if list[i]["io"] == "out" and list[i]["kind"] == "belt" and _belted(b, i):
+			return false
+	return true
+
+
+## At least one input is not fed by a belt.
+static func hand_fed(b: Building) -> bool:
+	var list: Array = b.def.get("ports", [])
+	var any := false
+	for i in list.size():
+		if list[i]["io"] == "in" and list[i]["kind"] == "belt":
+			any = true
+			if not _belted(b, i):
+				return true
+	return not any
+
+
+static func solid(item: String) -> bool:
+	return not Defs.items.get(item, {}).get("fluid", false)
+
+
+## What a building could use soon: {item: n}, leaving out what is already on the way.
+func demand(b: Building) -> Dictionary:
+	var out := {}
+	if not b.built or b.remove_marked:
+		return out
+	for k in b.wants:
+		out[k] = int(b.wants[k])
+	if b.recipe != "" and Defs.recipes.has(b.recipe):
+		var need: Dictionary = Defs.recipes[b.recipe]["in"]
+		for k in need:
+			out[k] = maxi(int(need[k]) * 2, CARRY) - int(b.inbuf.get(k, 0))
+	var params: Dictionary = b.def.get("params", {})
+	for k in params.get("fuel", {}):
+		if not out.has(k):
+			out[k] = CARRY - int(b.inbuf.get(k, 0)) - int(b.inv.get(k, 0))
+	if params.get("stores", false):
+		var list: Array = params.get("accept", [])
+		var each := int(b.def.get("capacity", 0)) / maxi(1, list.size())
+		each = mini(each, 4 + 2 * crew.living())
+		for k in list:
+			if Defs.items.has(k):
+				out[k] = each - int(b.inv.get(k, 0))
+	for k in out.keys():
+		out[k] = int(out[k]) - _promised(_in, b, k)
+		if int(out[k]) <= 0 or not solid(k) or not World.accepts(b, k):
+			out.erase(k)
+	return out
+
+
+func _assign_hauls(free: Array) -> void:
+	var ids: Array = active.keys()
+	for i in mini(HAULS_PER_PASS, ids.size()):
+		if free.is_empty():
+			return
+		_haul_at = (_haul_at + 1) % ids.size()
+		var b: Building = active[ids[_haul_at]]
+		if b.remove_marked:
+			continue
+		if not b.outbuf.is_empty() and _haul_from(b, free):
+			continue
+		_haul_to(b, free)
+
+
+func _haul_from(b: Building, free: Array) -> bool:
+	for item in b.outbuf:
+		if not solid(item):
+			continue
+		var n := int(b.outbuf[item]) - _promised(_out, b, item)
+		if n <= 0:
+			continue
+		if n < CARRY:
+			if not _output_since.has(b.id):
+				_output_since[b.id] = World.tick
+			if (World.tick - int(_output_since[b.id])) * Sim.TICK < PATIENCE:
+				continue
+		if not hand_emptied(b):
+			return false
+		var a := _nearest(free, b, [b])
+		if a == null:
+			return false
+		n = mini(n, CARRY)
+		var dest: Building = null
+		var best_d := 1e12
+		for id in active:
+			var c: Building = active[id]
+			if c == b or not c.built or _avoided(a, c):
+				continue
+			var d := (c.centre() - b.centre()).length_squared()
+			if d < best_d and demand(c).has(item) and hand_fed(c):
+				dest = c; best_d = d
+		if dest != null:
+			n = mini(n, int(demand(dest)[item]))
+		else:
+			dest = _drop_off(item, b.cell, a)
+		if dest == null:
+			continue
+		_output_since.erase(b.id)
+		_start(a, "haul", [{"do": "take", "b": b, "items": {item: n}}, {"do": "give", "b": dest, "items": {item: n}}])
+		free.erase(a)
+		return true
+	return false
+
+
+func _haul_to(b: Building, free: Array) -> void:
+	var need := demand(b)
+	if need.is_empty() or not hand_fed(b):
+		return
+	# Bring first what it has least of.
+	var pick := ""
+	var src: Building = null
+	var least := 1 << 30
+	for item in need:
+		var has := int(b.inbuf.get(item, 0)) + int(b.inv.get(item, 0)) + _promised(_in, b, item)
+		if has < least:
+			var s := _source(item, b.cell)
+			if s != null:
+				pick = item; src = s; least = has
+	if src == null:
+		return
+	var a := _nearest(free, src, [src, b])
+	if a == null:
+		return
+	var n := mini(mini(int(need[pick]), available(src, pick)), CARRY)
+	_start(a, "haul", [{"do": "take", "b": src, "items": {pick: n}}, {"do": "give", "b": b, "items": {pick: n}}])
+	free.erase(a)
+
+
+# ---------------------------------------------------------------- doing the job
+
+## Gives up the current job. What was carried stays in hand and is put away next.
+func drop(a: Astronaut) -> void:
+	for v in crew.astronauts:
+		if v.carried_by == a:
+			crew.set_down(v, a)
+	a.job = {}
+	a.busy = 0.0
+	a.no_path = false
+	walker.stop(a)
+
+
+func order(a: Astronaut, to: int) -> void:
+	drop(a)
+	a.job = {"kind": "order", "steps": [{"do": "goto", "node": to}, {"do": "wait", "t": ORDER_STAY}]}
+
+
+func act(a: Astronaut, dt: float) -> void:
+	if a.job.is_empty():
+		return
+	var steps: Array = a.job["steps"]
+	if steps.is_empty():
+		a.job = {}
+		return
+	var s: Dictionary = steps[0]
+	var b: Building = s.get("b")
+	if s.has("b") and not here(b):
+		_skip(a, s)
+		return
+	var verb: String = s["do"]
+	if verb == "goto":
+		a.job_text = "Walking where you asked"
+		if _go(a, s, {s["node"]: true}) != 0:
+			steps.pop_front()
+		return
+	if verb == "wait":
+		a.job_text = "Waiting here"
+		s["t"] = float(s["t"]) - dt
+		var thirsty: bool = a.water < crew.SEEK and crew.anything_for("thirsty")
+		var hungry: bool = a.food < crew.SEEK and crew.anything_for("hungry")
+		if s["t"] <= 0.0 or thirsty or hungry:
+			a.job = {}
+		return
+	if s.has("who") and not s["who"].able() and s["who"].alive:
+		pass
+	elif s.has("who"):
+		_skip(a, s)
+		return
+	a.job_text = _describe_step(a, s)
+	var arrived := 0
+	if s.get("at", -1) == a.node and not a.moving():
+		arrived = 1
+	else:
+		arrived = _go(a, s, _around(s["who"].node) if b == null else Nav.reach(b, int(s.get("tier", 0))))
+	if arrived == 0:
+		return
+	if arrived < 0:
+		a.avoid[b.id if b != null else s["who"].name] = World.tick + AVOID_TICKS
+		drop(a)
+		return
+	if not s.has("at"):
+		if b != null:
+			_face(a, b.centre())
+			a.anchor = Nav.cell(a.node)
+		else:
+			_face(a, s["who"].pos)
+	s["at"] = a.node
+	call("_do_" + verb, a, s, dt)
+
+
+## A step that no longer makes sense: go on with the rest unless it was where the items came from.
+func _skip(a: Astronaut, s: Dictionary) -> void:
+	if s["do"] == "take" or s["do"] == "admit":
+		drop(a)
+	else:
+		_next(a)
+
+
+func _next(a: Astronaut) -> void:
+	a.busy = 0.0
+	a.no_path = false
+	a.job["steps"].pop_front()
+	if a.job["steps"].is_empty():
+		a.job = {}
+
+
+## 1 = there, 0 = on the way, -1 = cannot get there.
+func _go(a: Astronaut, s: Dictionary, goals: Dictionary) -> int:
+	if a.moving() or a.search != null:
+		return 0
+	if goals.has(a.node):
+		return 1
+	var is_order: bool = s["do"] == "goto"
+	if a.no_path:
+		a.no_path = false
+		var tier := int(s.get("tier", 0)) + 1
+		if is_order or not s.has("b") or tier > 1:
+			return -1
+		s["tier"] = tier
+		return 0
+	if is_order:
+		if s.has("asked"):
+			s["asked"] = int(s["asked"]) + 1
+			# As close as they can get after a few tries.
+			if int(s["asked"]) > 12 or a.node == int(s.get("last", -1)):
+				return 1
+		else:
+			s["asked"] = 1
+		s["last"] = a.node
+	walker.request(a, goals, walker.ORDER_CAP if is_order else walker.NODE_CAP, is_order)
+	return 0
+
+
+func _around(n: int) -> Dictionary:
+	var out := {}
+	for d in 4:
+		var to := Nav.neighbour(n, d)
+		if Nav.can_rest(to):
+			out[to] = true
+	if out.is_empty():
+		out[n] = true
+	return out
+
+
+func _face(a: Astronaut, at: Vector2) -> void:
+	var v := at - a.pos
+	if v.length_squared() > 0.01:
+		a.facing = (0 if v.x > 0 else 2) if absf(v.x) >= absf(v.y) else (1 if v.y > 0 else 3)
+
+
+## Runs a short pause; true once it is over.
+func _pause(a: Astronaut, s: Dictionary, seconds: float, dt: float) -> bool:
+	if not s.has("paused"):
+		s["paused"] = true
+		a.busy = seconds
+	a.busy -= dt
+	return a.busy <= 0.0001
+
+
+func _do_take(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if not _pause(a, s, 0.3, dt):
+		return
+	var got_any := false
+	for item in s["items"]:
+		var room := maxi(0, CARRY - a.carried_count())
+		var got: int = World.take(s["b"], item, mini(room, int(s["items"][item])))
+		if got > 0:
+			a.carry[item] = int(a.carry.get(item, 0)) + got
+			got_any = true
+	if got_any:
+		_next(a)
+	else:
+		drop(a)
+
+
+func _do_give(a: Astronaut, s: Dictionary, dt: float) -> void:
+	var b: Building = s["b"]
+	if not s.has("given"):
+		if not _pause(a, s, 0.2, dt):
+			return
+		s["given"] = true
+		for item in s["items"]:
+			var has := mini(int(a.carry.get(item, 0)), int(s["items"][item]))
+			var took: int = World.insert(b, item, has) if has > 0 else 0
+			if took >= int(a.carry.get(item, 0)):
+				a.carry.erase(item)
+			else:
+				a.carry[item] = int(a.carry[item]) - took
+		s["items"] = {}
+	if not b.built and b.wants.is_empty():
+		_do_work(a, s, dt)
+	else:
+		_next(a)
+
+
+func _do_work(a: Astronaut, s: Dictionary, dt: float) -> void:
+	var b: Building = s["b"]
+	if b.built or not b.wants.is_empty():
+		_next(a)
+		return
+	var time := float(b.def.get("build_time", 3.0))
+	b.progress = 1.0 if time <= 0.0 else b.progress + dt * crew.work_speed(a) / time
+	if b.progress >= 0.9999:
+		World.finish(b)
+		_next(a)
+
+
+func _do_dismantle(a: Astronaut, s: Dictionary, dt: float) -> void:
+	var b: Building = s["b"]
+	if not b.remove_marked:
+		_taken_apart.erase(b.id)
+		_next(a)
+		return
+	var check: Dictionary = World.can_remove(b)
+	if not check["ok"]:
+		if not _top_goes_first(b):
+			_refuse(b, check["reason"])
+		drop(a)
+		return
+	var done: float = float(_taken_apart.get(b.id, 0.0)) + dt * crew.work_speed(a)
+	_taken_apart[b.id] = done
+	if done >= float(b.def.get("build_time", 3.0)) * 0.5 - 0.0001:
+		_taken_apart.erase(b.id)
+		World.remove(b, true)
+		_next(a)
+
+
+func _do_consume(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if not s.has("taken"):
+		if World.take(s["b"], s["item"], 1) < 1:
+			drop(a)
+			return
+		s["taken"] = true
+	if _pause(a, s, 2.0, dt):
+		crew.nourish(a, s["item"])
+		_next(a)
+
+
+func _do_sleep(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if _pause(a, s, SLEEP_TIME, dt):
+		a.awake = 0.0
+		_next(a)
+
+
+func _do_aid(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if not _pause(a, s, 1.5, dt):
+		return
+	var v: Astronaut = s["who"]
+	var given: Array = []
+	for item in a.carry.keys():
+		if item == WATER and not given.has(WATER):
+			given.append(WATER)
+		elif FOODS.has(item) and not given.has("food"):
+			given.append("food")
+		else:
+			continue
+		a.carry[item] = int(a.carry[item]) - 1
+		if int(a.carry[item]) <= 0:
+			a.carry.erase(item)
+	if (v.water <= 0.0 and not given.has(WATER)) or (v.food <= 0.0 and not given.has("food")):
+		# Lost the supplies on the way, or the need changed: start over.
+		drop(a)
+		return
+	crew.revive(v, 0.3)
+	_next(a)
+
+
+func _do_lift(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if _pause(a, s, 0.8, dt):
+		s["who"].carried_by = a
+		_next(a)
+
+
+func _do_admit(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if s["who"].carried_by != a:
+		drop(a)
+		return
+	if _pause(a, s, 2.0, dt):
+		crew.set_down(s["who"], a)
+		crew.revive(s["who"], 1.0)
+		_next(a)
+
+
+# ---------------------------------------------------------------- words
+
+func _describe_step(a: Astronaut, s: Dictionary) -> String:
+	var kind: String = a.job["kind"]
+	var b: Building = s.get("b")
+	var what: String = String(b.def["name"]).to_lower() if b != null else ""
+	match s["do"]:
+		"take": return "Fetching " + amounts(s["items"])
+		"give":
+			if s.has("given") and not b.built:
+				return "Building " + what
+			return "Carrying %s to the %s" % [amounts(s["items"]), what] if not s["items"].is_empty() else "Unloading"
+		"work": return "Building " + what
+		"dismantle": return "Taking down " + what
+		"consume": return "Getting a drink" if kind == "drink" else "Getting food"
+		"sleep": return "Resting"
+		"aid", "lift": return "Rescuing " + s["who"].name
+		"admit": return "Carrying %s to the %s" % [s["who"].name, what]
+	return ""
+
+
+static func amounts(items: Dictionary) -> String:
+	var parts: Array = []
+	for k in items:
+		parts.append(amount(k, int(items[k])))
+	return " and ".join(parts)
+
+
+## "3 iron plates", "4 iron ore".
+static func amount(item: String, n: int) -> String:
+	var word: String = Defs.item_name(item).to_lower()
+	var last: String = word.get_slice(" ", word.get_slice_count(" ") - 1)
+	if n != 1 and not UNCOUNTED.has(last) and not last.ends_with("s"):
+		word += "es" if last.ends_with("x") or last.ends_with("ch") or last.ends_with("sh") else "s"
+	return "%d %s" % [n, word]
+
+
+func site_status(b: Building) -> String:
+	if b.built:
+		return "Waiting to be taken down." if b.remove_marked else ""
+	for a in crew.astronauts:
+		if a.able() and int(a.avoid.get(b.id, 0)) > World.tick:
+			return "Nobody can reach it."
+	if b.wants.is_empty():
+		return "Being built."
+	return "Waiting for %s." % amounts(b.wants)
