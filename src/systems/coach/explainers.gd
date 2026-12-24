@@ -3,6 +3,7 @@ extends RefCounted
 
 const Facts := preload("res://src/systems/coach/facts.gd")
 const Sides := preload("res://src/ui/sides.gd")
+const Gear := preload("res://src/data/gear.gd")
 const Words := preload("res://src/systems/coach/words.gd")
 
 ## id -> [title, text]
@@ -29,6 +30,7 @@ const TEXT := {
 	"hop": ["Belts are no wall", "Astronauts hop over belts and other low things. Machines and walls block their way, so leave them a path."],
 	"arrivals": ["New astronauts", "With a free bed and enough food and drinking water, two astronauts offer to join. Pick one in Crew, or let anyone come."],
 	"power": ["Power", "From now on machines need power to run at full speed. Build a generator, feed it, and place power poles near the machines."],
+	"gear": ["Gear for the crew", "Machines can now make things to wear, such as carry frames. Build a gear locker, and astronauts put on what suits their role."],
 	"level": ["The second level", "Raised platforms make a floor above your belts. Stairs bring the crew up and belt lifts bring goods."],
 	"trains": ["Trains", "Lay track between stations and a train carries goods between them. Astronauts wait for a passing train."],
 }
@@ -77,6 +79,7 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 		"hop": return int(f.counts.get("belt", 0)) > 0
 		"arrivals": return int(f.counts.get("habitat", 0)) > 0
 		"power": return World.flags.get("power_grid", false)
+		"gear": return World.unlocked_recipes.keys().any(func(id: String) -> bool: return Gear.ALL.has(id))
 		"level": return not Facts.unlocked("platform").is_empty()
 		"trains": return not Facts.unlocked("track").is_empty()
 	return false

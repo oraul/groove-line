@@ -15,7 +15,8 @@ const INSTRUMENTS := ["bell", "chime_set", "cymbal", "xylophone", "drum", "tambo
 const CASES := {"drum_kit": "drum", "marching_set": "trumpet", "percussion_section": "bell", "strings_section": "violin",
 	"brass_section": "horn", "electric_section": "electric_guitar", "orchestra_crate": "note"}
 ## Everything else.
-const GOODS := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "discs", "skin", "valve", "plug"]
+const GOODS := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "discs", "skin", "valve", "plug",
+	"tool_belt", "medic_kit", "carry_frame", "boots", "suit"]
 
 const EDGE := Color("fff4de")
 const GOLD := Color("ffcf3f")
@@ -273,6 +274,56 @@ class Pen extends RefCounted:
 			line([0.5, y, 0.92, y], 0.15, Color("c9d2dc"))
 		area([-0.1, -0.5, 0.15, -0.7, 0.55, -0.7, 0.55, 0.2, 0.15, 0.2, -0.1, 0.0], col)
 		rect(0.15, -0.55, 0.3, 0.05, deep)
+
+	# ---------------------------------------------------------------- gear
+
+	## A belt with a buckle and two tools hanging from it.
+	func _shape_tool_belt() -> void:
+		line([-0.45, 0.0, -0.45, 0.86], 0.2, Color("8d97a5"))
+		area([-0.8, 0.5, -0.1, 0.5, -0.1, 0.9, -0.8, 0.9], Color("6b7686"))
+		line([0.5, 0.0, 0.5, 0.9], 0.2, Color("e8483f"))
+		line([0.5, 0.5, 0.5, 0.9], 0.3, Color("e8483f"))
+		area([-1, -0.5, -0.4, -0.36, 0.4, -0.36, 1, -0.5, 1, -0.02, 0.4, 0.12, -0.4, 0.12, -1, -0.02], col)
+		line([-0.95, -0.4, -0.4, -0.27, 0.4, -0.27, 0.95, -0.4], 0.08, light)
+		rect(-0.24, -0.46, 0.24, 0.22, GOLD)
+		rect(-0.11, -0.3, 0.11, 0.06, deep)
+
+	## A small case with a cross.
+	func _shape_medic_kit() -> void:
+		line([-0.34, -0.45, -0.34, -0.82, 0.34, -0.82, 0.34, -0.45], 0.17, dark)
+		rect(-0.92, -0.5, 0.92, 0.82, CREAM)
+		rect(-0.92, 0.58, 0.92, 0.82, Color("c9bfa8"))
+		rect(-0.17, -0.32, 0.17, 0.62, col)
+		rect(-0.47, -0.02, 0.47, 0.32, col)
+
+	## Two uprights with bars and a shelf to put goods on.
+	func _shape_carry_frame() -> void:
+		for y in [-0.55, -0.12]:
+			line([-0.46, y, 0.46, y], 0.17, light)
+		for x in [-0.5, 0.5]:
+			line([x, -0.95, x, 0.7], 0.24, col)
+		area([-0.8, 0.5, 0.8, 0.5, 0.95, 0.86, -0.95, 0.86], dark)
+		area([-0.62, -0.02, 0.62, -0.02, 0.62, 0.52, -0.62, 0.52], Color("d9b36c"))
+		line([-0.62, 0.24, 0.62, 0.24], 0.1, dark)
+
+	func _shape_boots() -> void:
+		for x in [-0.42, 0.44]:
+			area([x - 0.36, -0.8, x + 0.12, -0.8, x + 0.12, 0.16, x + 0.5, 0.3, x + 0.5, 0.66, x - 0.36, 0.66], col)
+			rect(x - 0.4, -0.86, x + 0.16, -0.6, light)
+			rect(x - 0.4, 0.62, x + 0.54, 0.84, INK)
+			line([x - 0.1, -0.3, x + 0.16, -0.3], 0.1, CREAM)
+			line([x - 0.1, -0.04, x + 0.16, -0.04], 0.1, CREAM)
+
+	## A padded suit with a hood.
+	func _shape_suit() -> void:
+		line([-0.42, -0.2, -0.82, 0.42], 0.34, dark)
+		line([0.42, -0.2, 0.82, 0.42], 0.34, dark)
+		area([-0.5, -0.35, 0.5, -0.35, 0.56, 0.92, 0.1, 0.92, 0, 0.55, -0.1, 0.92, -0.56, 0.92], col)
+		dot(0, -0.55, 0.42, col)
+		dot(0, -0.52, 0.26, CREAM)
+		line([0, -0.1, 0, 0.5], 0.1, CREAM)
+		for y in [0.1, 0.36]:
+			line([-0.44, y, 0.44, y], 0.07, dark)
 
 	# ---------------------------------------------------------------- cases
 

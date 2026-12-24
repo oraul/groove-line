@@ -50,8 +50,8 @@ static func milestones() -> Dictionary:
 			["crop_dome", "kitchen", "food_store"], ["crops", "meal"]),
 		"1.5": _m("Bell foundry", "Make the first instruments: bells and chimes.", {"copper_plate": 30, "iron_rod": 30},
 			["bell_foundry"], ["bell", "tone_bar", "chime_set"]),
-		"1.6": _m("Stockroom", "More room for parts and personal things.", {"iron_plate": 50, "iron_rod": 20},
-			["container", "locker"]),
+		"1.6": _m("Stockroom", "More room for parts, and gear for the crew to wear.", {"iron_plate": 50, "iron_rod": 20},
+			["container", "locker"], ["carry_frame", "tool_belt"]),
 
 		"2.1": _m("Stone", "Dig limestone and turn it into concrete.", {"iron_plate": 60, "iron_rod": 40},
 			[], ["concrete"]),
@@ -71,7 +71,7 @@ static func milestones() -> Dictionary:
 		"3.1": _m("Foundry", "Make steel from iron and coal.", {"iron_plate": 100, "concrete": 80, "coal": 40},
 			["foundry"], ["steel_ingot", "steel_plate"]),
 		"3.2": _m("Assembly", "Join two parts into beams and frames.", {"steel_ingot": 60, "iron_plate": 80},
-			["assembler"], ["steel_beam", "frame"]),
+			["assembler"], ["steel_beam", "frame", "trail_boots"]),
 		"3.3": _m("Scouting", "Find the way to the oil of the tar basin.", {"steel_plate": 30, "meal": 10, "drinking_water": 10},
 			[], [], ["map_tar"]),
 		"3.4": _m("Deep mining", "A stronger miner for every deposit.", {"steel_beam": 20, "steel_plate": 40},
@@ -79,7 +79,7 @@ static func milestones() -> Dictionary:
 		"3.5": _m("Second level", "Build above the ground.", {"steel_beam": 30, "concrete": 100},
 			["platform", "pillar", "belt_lift", "railing"]),
 		"3.6": _m("Care", "Treat astronauts who have collapsed.", {"steel_plate": 30, "copper_plate": 60, "drinking_water": 20},
-			["medbay"], [], ["rescue"]),
+			["medbay"], ["medic_kit"], ["rescue"]),
 
 		"4.1": _m("Wells", "Pump oil, and far more water.", {"steel_beam": 30, "steel_plate": 60, "copper_plate": 60},
 			["oil_well", "valve", "big_pump"]),
@@ -109,7 +109,7 @@ static func milestones() -> Dictionary:
 		"5.6": _m("Tuning", "Tune instruments for the later shipments.", {"motor": 10, "guitar": 2, "violin": 2},
 			["tuning_station"], ["tuned_guitar", "tuned_violin", "tuned_banjo", "tuned_piano"]),
 		"5.7": _m("Frost expedition", "Find the way to the frost flats.", {"motor": 15, "plastic": 100, "meal": 40, "drinking_water": 40},
-			["deep_radar"], [], ["map_frost"]),
+			["deep_radar"], ["warm_suit"], ["map_frost"]),
 
 		"6.1": _m("Alloy", "Melt copper and tin into brass.", {"tin_ore": 60, "motor": 20, "concrete": 300},
 			["alloy_furnace"], ["brass_ingot"]),

@@ -5,6 +5,8 @@ extends RefCounted
 ## is laid over the sprite in the colour wanted. It only fits sprites of the size it was made from, so when the
 ## art changes (other sizes in the atlas) astronauts simply keep the colours they are painted with.
 
+const Looks := preload("res://src/systems/crew/looks.gd")
+
 const COLORS := [Color("ffb52e"), Color("3fc1b0"), Color("5b9bf0"), Color("ef5a4c"), Color("8fd14f"), Color("b98af0"),
 	Color("f58ac0"), Color("f4f1ea"), Color("ffe95c"), Color("7ad7f5"), Color("c98a5a"), Color("4f6fd8")]
 const LOOKS := ["astronautA", "astronautB"]
@@ -41,34 +43,49 @@ static func frame(sprite: String) -> int:
 	return TALL.keys().find(sprite)
 
 
-## Like Art.draw_sprite. `rows` > 0 draws only that much of the picture from the top.
-static func draw(ci: CanvasItem, look: String, trim: int, facing: int, rot: int, pos: Vector2, tint: Color, scale: Vector2, rows: float = 0.0) -> void:
-	var sprite := look + "_" + Iso.suffix(facing, rot)
+## Like Art.draw_sprite. `rows` > 0 draws only that much of the picture from the top. `who` adds their hair and the
+## gear they wear, and unless `hat` is false the hat of their role.
+static func draw(ci: CanvasItem, look: String, trim: int, facing: int, rot: int, pos: Vector2, tint: Color, scale: Vector2, rows: float = 0.0,
+		who: Object = null, hat: bool = true) -> void:
+	var side := Iso.suffix(facing, rot)
+	var sprite := look + "_" + side
 	var s: Array = Art.sprites.get(sprite, [])
 	if s.is_empty():
 		return
 	var h: float = s[3] if rows <= 0.0 else minf(rows, s[3])
-	_put(ci, sprite, trim, Rect2(pos + Vector2(s[4], s[5]) * scale, Vector2(s[2], h) * scale), Rect2(0, 0, s[2], h), tint)
+	var corner := pos + Vector2(s[4], s[5]) * scale
+	if who != null:
+		Looks.pack(ci, who, side, corner, scale, tint, true)
+	_put(ci, sprite, trim, Rect2(corner, Vector2(s[2], h) * scale), Rect2(0, 0, s[2], h), tint, who)
+	if who != null:
+		Looks.pack(ci, who, side, corner, scale, tint, false)
+		if hat:
+			Looks.hat(ci, who.role, Vector2(pos.x, corner.y), scale, tint, 1.0 if side == "SE" or side == "NE" else -1.0)
 
 
-## Head and shoulders, filling `r`.
-static func bust(ci: CanvasItem, look: String, trim: int, r: Rect2, tint: Color = Color.WHITE) -> void:
+## Head and shoulders, filling `r`; a little smaller under a hat. `who` as in draw().
+static func bust(ci: CanvasItem, look: String, trim: int, r: Rect2, tint: Color = Color.WHITE, who: Object = null) -> void:
 	var sprite := look + "_SE"
 	if not Art.sprites.has(sprite):
 		return
 	var part := Rect2(0, 0, WIDE, BUST)
-	var k := minf(r.size.x / part.size.x, r.size.y / part.size.y)
+	var k := minf(r.size.x / part.size.x, r.size.y / (part.size.y + (Looks.hat_height(who) if who != null else 0.0)))
 	var size := part.size * k
-	_put(ci, sprite, trim, Rect2(r.position + Vector2((r.size.x - size.x) * 0.5, r.size.y - size.y), size), part, tint)
+	var corner := r.position + Vector2((r.size.x - size.x) * 0.5, r.size.y - size.y)
+	_put(ci, sprite, trim, Rect2(corner, size), part, tint, who)
+	if who != null:
+		Looks.hat(ci, who.role, corner + Vector2(20.0 * k, 0), Vector2(k, k), tint)
 
 
-static func _put(ci: CanvasItem, sprite: String, trim: int, to: Rect2, part: Rect2, tint: Color) -> void:
+static func _put(ci: CanvasItem, sprite: String, trim: int, to: Rect2, part: Rect2, tint: Color, who: Object = null) -> void:
 	var s: Array = Art.sprites[sprite]
 	ci.draw_texture_rect_region(Art.texture, to, Rect2(Vector2(s[0], s[1]) + part.position, part.size), tint)
 	var i := frame(sprite)
 	# The first colour is the one in the picture.
 	if posmod(trim, COLORS.size()) != 0 and i >= 0 and mask() != null:
 		ci.draw_texture_rect_region(mask(), to, Rect2(Vector2(i * WIDE, 0) + part.position, part.size), tint * color(trim))
+	if who != null and i >= 0:
+		Looks.paint(ci, who, i, to, part, tint)
 
 
 const MASK := "iVBORw0KGgoAAAANSUhEUgAAAVAAAABNCAQAAABa3vSjAAAKEklEQVR42u2ba4wb1RXHf9ee8a43SyqygYoiQLwSERBfKlBB6beKCkobiVIi" \

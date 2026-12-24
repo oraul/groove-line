@@ -9,6 +9,7 @@ const Sides := preload("res://src/ui/sides.gd")
 const CrewSheet := preload("res://src/ui/crew_sheet.gd")
 const PersonPanel := preload("res://src/ui/crew/person_panel.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
+const Roles := preload("res://src/systems/crew/roles.gd")
 const StorePanel := preload("res://src/ui/store_panel.gd")
 const MAX_BODY := 520.0
 const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
@@ -383,12 +384,15 @@ func _refresh_astronaut() -> void:
 	if a.state == "fine" and CrewSheet.unwell(a) != "":
 		col = Kit.BAD
 		state = CrewSheet.unwell(a)
-	_set_picture(["a", a.get_instance_id(), a.state, state], func() -> Control:
+	if a.get("role") != null:
+		if a.state == "fine" and state == CrewSheet.STATE_TEXT["fine"] and Roles.title(a) != "":
+			state = Roles.title(a)
+	_set_picture(["a", a.get_instance_id(), a.state, state, a.get("role")], func() -> Control:
 		var face := Portrait.new(a, 88)
 		face.color = col
 		face.hurt = CrewSheet.unwell(a) != ""
 		return face)
-	_title.text = a.name
+	_title.text = Roles.full_name(a) if a.get("role") != null else a.name
 	_tag.text = state
 	_tag.add_theme_color_override("font_color", col)
 	_person.visible = a.alive and a.get("traits") != null

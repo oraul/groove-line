@@ -5,6 +5,8 @@ const Parts := preload("res://src/ui/crew/parts.gd")
 const Conditions := preload("res://src/data/conditions.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
 const ChainStrip := preload("res://src/ui/crew/chain_strip.gd")
+const HatIcon := preload("res://src/ui/crew/hat_icon.gd")
+const Roles := preload("res://src/systems/crew/roles.gd")
 const Remembered := preload("res://src/ui/crew/remembered.gd")
 const TROUBLE := {"collapsed": 0, "thirsty": 1, "hungry": 2, "fine": 3, "dead": 4}
 const STATE_TEXT := {"fine": "Fine", "hungry": "Hungry", "thirsty": "Thirsty", "collapsed": "Collapsed", "dead": "Lost"}
@@ -65,9 +67,13 @@ func refresh() -> void:
 		# One kind of food is enough; the other is only listed while there is some.
 		if Defs.items.has(i) and (int(have.get(i, 0)) > 0 or i == "drinking_water" or not fed):
 			supplies.append([i, int(have.get(i, 0))])
-	Kit.sync(_summary, [alive, beds, supplies, crew != null], func() -> void:
+	var roles: Object = crew.get("roles") if crew != null else null
+	var jobs: String = roles.count_text() if roles != null else ""
+	Kit.sync(_summary, [alive, beds, supplies, crew != null, jobs], func() -> void:
 		if crew != null:
 			_summary.add_child(Kit.label("%d crew, %s" % [alive, Kit.count(beds, "bed")], Kit.BODY, Kit.DIM))
+		if roles != null and alive > 0:
+			_summary.add_child(Kit.label(jobs if jobs != "" else "Tap a hat to give someone a role", Kit.BODY, Kit.TEXT if jobs != "" else Kit.ACCENT))
 		for s in supplies:
 			_summary.add_child(Kit.chip(s[0], "%s %d" % [Defs.item_name(s[0]), s[1]], Kit.TEXT if s[1] > 0 else Kit.BAD)))
 	_water.visible = chain != null
@@ -136,6 +142,7 @@ func _add_row(a: Object) -> void:
 	var top := Kit.row(12)
 	var who := Kit.label(a.name, 28)
 	who.clip_text = true
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(who)
 	var state := Kit.label("", 26)
@@ -155,11 +162,33 @@ func _add_row(a: Object) -> void:
 	var meters := {}
 	for m in [["health", Parts.HEALTH], ["food", Kit.ACCENT], ["mood", Parts.MOOD], ["water", Kit.BLUE]]:
 		if a.get(m[0]) != null:
-			meters[m[0]] = Meter.new(m[0], m[1], 118)
+			meters[m[0]] = Meter.new(m[0], m[1], 118 if a.get("role") == null else 88)
 			bars.add_child(meters[m[0]])
 	line.add_child(bars)
-	_list.add_child(Kit.card_button(line, _open.bind(a), Vector2(0, 136)))
-	_rows.append([a, face, state, job, meters])
+	var card := Kit.card_button(line, _open.bind(a), Vector2(0, 136))
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var both := Kit.row(8)
+	both.add_child(card)
+	_list.add_child(both)
+	var hat: HatIcon = null
+	var what: Label = null
+	if a.get("role") != null:
+		# The hat beside the row gives them the next role.
+		var col := Kit.column(0)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		hat = HatIcon.new(a.role, 64)
+		hat.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(hat)
+		what = Kit.label("", 24, Kit.DIM)
+		what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(what)
+		both.add_child(Kit.card_button(col, _next_role.bind(a), Vector2(112, 136)))
+	_rows.append([a, face, state, job, meters, hat, what, who])
+
+
+func _next_role(a: Object) -> void:
+	Sim.sys("crew").roles.next(a)
+	refresh()
 
 
 func _update(r: Array) -> void:
@@ -174,6 +203,11 @@ func _update(r: Array) -> void:
 	r[1].color = Kit.BAD if hurt != "" else col
 	r[2].add_theme_color_override("font_color", col)
 	r[3].text = a.job_text
+	if r[5] != null:
+		r[1].refresh()
+		r[5].role = a.role
+		r[6].text = Roles.NAMES[a.role]
+		r[7].text = a.nick if a.nick != "" else a.name
 	for m in r[4]:
 		r[4][m].value = a.get(m)
 

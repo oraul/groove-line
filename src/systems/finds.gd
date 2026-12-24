@@ -193,6 +193,9 @@ func best_for(s: Dictionary) -> Object:
 		var cost: float = a.pos.distance_to(Vector2(s["cell"]))
 		if not has_water_for(a, s):
 			cost += 200.0
+		# This is what scouts are for.
+		if a.get("role") == "scout":
+			cost -= 80.0
 		if cost < best_cost:
 			best = a
 			best_cost = cost

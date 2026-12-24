@@ -185,6 +185,13 @@ static func paint(ci: CanvasItem, what: String, centre: Vector2, px: float, col:
 			dot.call(12, 12, 10.5)
 			ci.draw_rect(Rect2(o + Vector2(10, 6) * s, Vector2(4, 12) * s), Color.WHITE)
 			ci.draw_rect(Rect2(o + Vector2(6, 10) * s, Vector2(12, 4) * s), Color.WHITE)
+		"hat":
+			fill.call([4.5, 13.5, 5.5, 8, 9, 5, 15, 5, 18.5, 8, 19.5, 13.5])
+			line.call([2.5, 16.5, 21.5, 16.5], 3.2 * s)
+		"pack":
+			line.call([8.5, 7, 8.5, 3.5, 15.5, 3.5, 15.5, 7])
+			fill.call([5, 9, 7.5, 6.5, 16.5, 6.5, 19, 9, 19, 21, 5, 21])
+			ci.draw_rect(Rect2(o + Vector2(8.5, 13) * s, Vector2(7, 4.5) * s), Color(0, 0, 0, 0.55))
 		"finger":
 			dot.call(12, 9, 4)
 			arc.call(12, 9, 8, 0, 360)

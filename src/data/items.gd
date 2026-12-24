@@ -95,6 +95,12 @@ static func items() -> Dictionary:
 		"ration": _i("Packed ration", "a8b060", "food"),
 		"meal": _i("Meal", "f0b050", "food"),
 		"drinking_water": _i("Drinking water", "8fe0ff", "drop", {"mass": true}),
+		# Gear, see gear.gd
+		"tool_belt": _i("Tool belt", "d9862e", "tool_belt"),
+		"medic_kit": _i("Medic kit", "e24a4a", "medic_kit"),
+		"carry_frame": _i("Carry frame", "a9713c", "carry_frame"),
+		"trail_boots": _i("Trail boots", "8a4f28", "boots", {"mass": true}),
+		"warm_suit": _i("Warm suit", "f04a3c", "suit"),
 	}
 
 

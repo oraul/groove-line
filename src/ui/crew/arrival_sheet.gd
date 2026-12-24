@@ -4,6 +4,8 @@ extends "res://src/ui/sheet.gd"
 
 const Parts := preload("res://src/ui/crew/parts.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
+const HatIcon := preload("res://src/ui/crew/hat_icon.gd")
+const Roles := preload("res://src/systems/crew/roles.gd")
 const Traits := preload("res://src/data/traits.gd")
 
 ## Two astronauts take more room than other sheets have: the top is just below the folded coach card.
@@ -84,6 +86,12 @@ func _person(a: Object) -> Control:
 		words.add_child(Kit.label(String(a.life["job"]).left(1).to_upper() + String(a.life["job"]).substr(1), 24, Kit.DIM, true))
 	top.add_child(words)
 	col.add_child(top)
+	if a.get("role") != null:
+		var best := Roles.suggest(a)
+		var hint := Kit.row(8)
+		hint.add_child(HatIcon.new(best, 44))
+		hint.add_child(Kit.label("Suggested: %s" % Roles.NAMES[best].to_lower(), 25, Kit.ACCENT, true))
+		col.add_child(hint)
 	for id in a.traits:
 		var one := Kit.column(2)
 		one.add_child(Parts.tag(id))

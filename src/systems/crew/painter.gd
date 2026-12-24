@@ -157,10 +157,12 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 			top.y += SEAT
 		"stretch":
 			var s := maxf(0.0, sin(view.clock * 2.4))
-			Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color.WHITE, Vector2(SIZE * (1.0 - 0.05 * s), SIZE * (1.0 + 0.08 * s)))
+			Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color.WHITE, Vector2(SIZE * (1.0 - 0.05 * s), SIZE * (1.0 + 0.08 * s)), 0.0, a)
 			_arms_up(ci, feet, s)
 			top.y -= 10.0 * s
-		_: Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color.WHITE, Vector2.ONE * SIZE)
+		_: Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color.WHITE, Vector2.ONE * SIZE, 0.0, a)
+	# What they carry and the marks go above the hat.
+	top.y -= Suit.Looks.hat_height(a) * SIZE
 	a.head = top
 	var load: Array = []
 	for item in a.carry:
@@ -199,7 +201,7 @@ func _in_the_door(ci: CanvasItem, view: WorldView, a: Astronaut, ground: Vector2
 	var feet := ground.lerp(view.cell_pos(to, b.level), 0.75 * k)
 	feet.y -= absf(sin(k * PI * 2.0)) * 3.0
 	_oval(ci, feet, 19.0 * (1.0 - 0.4 * k), 9.0 * (1.0 - 0.4 * k), Color(0, 0, 0, 0.3 * (1.0 - k)))
-	Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color(1, 1, 1, 1.0 - k * k), Vector2.ONE * SIZE * (1.0 - 0.3 * k))
+	Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color(1, 1, 1, 1.0 - k * k), Vector2.ONE * SIZE * (1.0 - 0.3 * k), 0.0, a)
 	a.head = feet - Vector2(0, 84)
 
 
@@ -215,7 +217,7 @@ func _sitting(ci: CanvasItem, view: WorldView, a: Astronaut, feet: Vector2) -> v
 	# Behind the body when they look away from us.
 	if out.y < 0.0:
 		legs.call()
-	Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet + Vector2(0, SEAT), Color.WHITE, Vector2.ONE * SIZE, Suit.SEATED)
+	Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet + Vector2(0, SEAT), Color.WHITE, Vector2.ONE * SIZE, Suit.SEATED, a)
 	if out.y >= 0.0:
 		legs.call()
 
@@ -278,7 +280,7 @@ func _lying(ci: CanvasItem, view: WorldView, a: Astronaut, ground: Vector2, lift
 	if a.carried_by == null:
 		_oval(ci, at + Vector2(0, 2), 42.0, 13.0, Color(0, 0, 0, 0.3))
 	ci.draw_set_transform(at + Vector2(-31, 0), PI * 0.5, Vector2(0.8, 1.0))
-	Suit.draw(ci, a.look, a.trim, 0, 0, Vector2.ZERO, Color(0.86, 0.82, 0.86), Vector2.ONE * SIZE)
+	Suit.draw(ci, a.look, a.trim, 0, 0, Vector2.ZERO, Color(0.86, 0.82, 0.86), Vector2.ONE * SIZE, 0.0, a, false)
 	ci.draw_set_transform(Vector2.ZERO)
 	a.head = at - Vector2(0, 52)
 
