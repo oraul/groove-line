@@ -19,6 +19,8 @@ signal revealed(cells: Array)
 signal alert(kind: String, text: String, cell: Vector2i)
 signal unlocks_changed()
 signal world_reset()
+## Emitted after a saved game has been read in, once every system has had load_state.
+signal world_loaded()
 
 const W := 300
 const H := 300
@@ -295,7 +297,7 @@ func accepts(b: Building, item: String) -> bool:
 		if not filter.is_empty() and not filter.has(item):
 			return false
 		return b.count(b.inv) < int(b.def.get("capacity", 0))
-	if b.recipe != "":
+	if Defs.recipes.has(b.recipe):
 		var need: Dictionary = Defs.recipes[b.recipe]["in"]
 		if need.has(item):
 			return int(b.inbuf.get(item, 0)) < maxi(int(need[item]) * 3, int(b.def.get("capacity", 0)))
@@ -314,7 +316,7 @@ func insert(b: Building, item: String, n: int = 1) -> int:
 				b.inv[item] = int(b.inv.get(item, 0)) + 1
 			else:
 				b.delivered[item] = int(b.delivered.get(item, 0)) + 1
-		elif b.recipe != "" and Defs.recipes[b.recipe]["in"].has(item) and not STORAGE_CLASSES.has(b.cls()):
+		elif Defs.recipes.has(b.recipe) and Defs.recipes[b.recipe]["in"].has(item) and not STORAGE_CLASSES.has(b.cls()):
 			b.inbuf[item] = int(b.inbuf.get(item, 0)) + 1
 		else:
 			b.inv[item] = int(b.inv.get(item, 0)) + 1
@@ -528,6 +530,7 @@ func load_dict(d: Dictionary) -> bool:
 		if s["obj"].has_method("load_state") and systems.has(s["name"]):
 			s["obj"].load_state(systems[s["name"]])
 	unlocks_changed.emit()
+	world_loaded.emit()
 	return true
 
 
