@@ -208,6 +208,25 @@ costs a delivery of goods. If the whole crew dies the base stays; after a delay 
 one astronaut with rations. Expeditions: an astronaut sent into the shadow carries rations and water;
 too long a trip ends in a collapse. An astronaut walled in is flagged in the crew panel.
 
+## Weather and time
+
+A day lasts four minutes and begins at dawn; the last 30% is night. Nothing about it can be lost or
+forgotten: the time of day follows from the clock, and storms and meteor showers follow from the seed.
+
+| What | When | What it does |
+| --- | --- | --- |
+| Night | Every day, the last 72 seconds | The map turns deep blue. Working machines, homes, lamps, belts and helmets glow. Solar panels give nothing |
+| Dust storm | First on day 3 or 4, then every 3 to 6 days, for 60 to 90 seconds | Announced 20 seconds ahead with where it comes from. A wall of dust crosses the screen; big ones bring lightning. Solar panels give 30%, astronauts walk at 75% speed and lift the shadow over 60% of the distance |
+| Frost | Frost flats, all the time | Coldest at night and in storms; rime spreads over the ground |
+| Meteor shower | First on day 5 to 7, then every 6 to 10 days, at night, never in a storm | Two to five meteors. Each leaves a crater with a small deposit of something found in that land. Never within 6 tiles of a building or an astronaut |
+
+A meteor that falls on explored land is announced with what it left. One that falls in the dark is only
+heard of; the deposit shows when an astronaut gets there. If someone walks under a falling meteor it
+burns up. By day, soft cloud shadows drift over the land; at night the crystals of the highlands twinkle.
+
+A strip under the status line shows where the sun or moon stands, the time of day and the weather.
+North is up and to the right before the view is turned, as on the rover's signs.
+
 ## Factory rules
 
 Collisions: everything is solid. Floor pieces (foundations, walkways) are walked on and built on. Low
