@@ -8,6 +8,9 @@ extends RefCounted
 ##   dismantle {b}        take a marked building apart
 ##   consume {b, item}    eat or drink from a canteen or storage
 ##   sleep {b}            rest next to a bed
+##   nap {t}              rest on the floor, right here
+##   rest {b}             lie down in a bed or medical bay until well
+##   treat {who}          look after someone who is lying down
 ##   aid {who}            give food and water to a collapsed astronaut
 ##   lift {who}, admit {b, who}   carry a collapsed astronaut to a medical bay
 ##   goto {node}, wait {t}        a player's order
@@ -16,6 +19,7 @@ extends RefCounted
 
 const Nav := preload("res://src/systems/crew/nav.gd")
 const Astronaut := preload("res://src/systems/crew/astronaut.gd")
+const Mood := preload("res://src/systems/crew/mood.gd")
 
 const CARRY := 4
 const SHORT_LOAD := 15.0
@@ -37,6 +41,14 @@ const HAULS_PER_PASS := 30
 const MAX_BUILDERS := 4
 const ORDER_STAY := 30.0
 const SLEEP_TIME := 20.0
+## Without a bed they hold out this many days and are not fully rested afterwards.
+const FLOOR_AFTER := 1.5
+const FLOOR_LEFT := 0.3
+const TREAT_TIME := 5.0
+## Levels of a skill gained by a beginner, per second of building, item delivered and person helped.
+const BUILD_PRACTICE := 0.05
+const HAUL_PRACTICE := 0.008
+const CARE_PRACTICE := 0.4
 ## Classes that never need anything carried to or from them.
 const PASSIVE := ["storage", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift",
 	"pipe", "valve", "tank", "foundation", "platform", "stairs", "walkway", "deco", "pole", "switch", "battery",
@@ -214,6 +226,7 @@ func assign() -> void:
 	for a in free.duplicate():
 		if personal(a):
 			free.erase(a)
+	_assign_care(free)
 	if free.is_empty():
 		return
 	if (World.tick & 1) == 0:
@@ -276,13 +289,63 @@ func personal(a: Astronaut) -> bool:
 		if not steps.is_empty():
 			_start(a, "stow", steps)
 			return true
+	if crew.Health.needs_rest(a):
+		var bed := _sick_bed(a)
+		_start(a, "rest", [{"do": "rest", "b": bed} if bed != null else {"do": "nap", "t": SLEEP_TIME, "ill": true}])
+		return true
 	if a.has_bed and a.awake >= Sim.DAY:
 		var home := _bed_near(a)
 		if home != null:
 			_start(a, "sleep", [{"do": "sleep", "b": home}])
 			return true
-		a.awake = Sim.DAY * 0.8
+	if a.awake >= FLOOR_AFTER * Sim.DAY:
+		_start(a, "sleep", [{"do": "nap", "t": _sleep_time(a)}])
+		return true
 	return false
+
+
+static func _sleep_time(a: Astronaut) -> float:
+	return SLEEP_TIME * a.mod("sleep") * Mood.break_length(a)
+
+
+## Where someone unwell lies down: a medical bay with room, else a bed.
+func _sick_bed(a: Astronaut) -> Building:
+	var best: Building = null
+	var best_d := 1e12
+	for id in medbays:
+		var b: Building = medbays[id]
+		var d := (b.centre() - a.pos).length_squared()
+		if d < best_d and not b.remove_marked and not _avoided(a, b) and patients_in(b) < int(b.def["params"].get("beds", 1)):
+			best = b; best_d = d
+	return best if best != null or not a.has_bed else _bed_near(a)
+
+
+func patients_in(b: Building) -> int:
+	var n := 0
+	for a in crew.astronauts:
+		for s in a.job.get("steps", []):
+			if s["do"] == "rest" and s["b"] == b:
+				n += 1
+	return n
+
+
+## Sends someone to look after those lying down with something serious. Good hands come from further away.
+func _assign_care(free: Array) -> void:
+	for v in crew.astronauts:
+		if free.is_empty():
+			return
+		if v.job.get("kind", "") != "rest" or v.care_left > 0.0 or not crew.Health.needs_rest(v) \
+				or crew.health.place_of(v) == "" or _being_helped(v):
+			continue
+		var helper: Astronaut = null
+		var best := 1e12
+		for a in free:
+			var d: float = (a.pos - v.pos).length() / pow(crew.care_speed(a), 2.0)
+			if d < best and int(a.avoid.get(v.name, 0)) <= World.tick:
+				helper = a; best = d
+		if helper != null:
+			_start(helper, "treat", [{"do": "treat", "who": v}])
+			free.erase(helper)
 
 
 func _start_consuming(a: Astronaut, need: String) -> bool:
@@ -318,7 +381,7 @@ func _assign_rescues(free: Array) -> void:
 		for a in free:
 			var d: float = (a.pos - v.pos).length_squared()
 			# Hands must have room for the supplies; others put their load away first.
-			if d < best_d and a.carried_count() <= CARRY - 2 and int(a.avoid.get(v.name, 0)) <= World.tick:
+			if d < best_d and a.carried_count() <= maxi(0, a.hands(CARRY) - 2) and int(a.avoid.get(v.name, 0)) <= World.tick:
 				helper = a; best_d = d
 		if helper == null:
 			continue
@@ -417,32 +480,30 @@ func _assign_sites(free: Array) -> void:
 ## Sends someone with parts. Returns 0 when storage has none of what is missing, 1 otherwise.
 func _supply_site(b: Building, free: Array) -> int:
 	var src: Building = null
-	var items := {}
-	var load := 0
-	var on_the_way := true
+	var missing := {}
 	for item in b.wants:
 		var need := int(b.wants[item]) - _promised(_in, b, item)
-		if need <= 0:
-			continue
-		on_the_way = false
-		if src == null:
-			src = _source(item, b.cell)
-		if src == null:
-			continue
-		var n := mini(mini(need, available(src, item)), CARRY - load)
-		if n > 0:
-			items[item] = n
-			load += n
-	if on_the_way:
+		if need > 0:
+			missing[item] = need
+			if src == null:
+				src = _source(item, b.cell)
+	if missing.is_empty():
 		return 1
 	if src == null:
 		return 0
 	var a := _nearest(free, src, [src, b])
 	if a == null:
 		return 1
+	var items := {}
+	var load := 0
+	for item in missing:
+		var n := mini(mini(missing[item], available(src, item)), a.hands(CARRY) - load)
+		if n > 0:
+			items[item] = n
+			load += n
 	var stops: Array = [{"do": "give", "b": b, "items": items}]
 	var total: Dictionary = items.duplicate()
-	if load < CARRY:
+	if load < a.hands(CARRY):
 		_add_stops(stops, total, src, b, a, load)
 	stops.push_front({"do": "take", "b": src, "items": total})
 	_start(a, "build", stops)
@@ -454,6 +515,7 @@ func _supply_site(b: Building, free: Array) -> int:
 func _add_stops(stops: Array, total: Dictionary, src: Building, first: Building, a: Astronaut, load: int) -> void:
 	var looked := 0
 	var last := first
+	var hands := a.hands(CARRY)
 	for id in sites:
 		var b: Building = sites[id]
 		if b == first or b.wants.is_empty() or _avoided(a, b):
@@ -466,7 +528,7 @@ func _add_stops(stops: Array, total: Dictionary, src: Building, first: Building,
 		var items := {}
 		for item in b.wants:
 			var n := mini(int(b.wants[item]) - _promised(_in, b, item), available(src, item) - int(total.get(item, 0)))
-			n = mini(n, CARRY - load)
+			n = mini(n, hands - load)
 			if n > 0:
 				items[item] = n
 				load += n
@@ -474,7 +536,7 @@ func _add_stops(stops: Array, total: Dictionary, src: Building, first: Building,
 		if not items.is_empty():
 			stops.append({"do": "give", "b": b, "items": items})
 			last = b
-		if load >= CARRY:
+		if load >= hands:
 			return
 
 
@@ -632,7 +694,7 @@ func _haul_from(b: Building, free: Array) -> bool:
 		var a := _nearest(free, b, [b])
 		if a == null:
 			return false
-		n = mini(n, CARRY)
+		n = mini(n, a.hands(CARRY))
 		var dest: Building = null
 		var best_d := 1e12
 		for id in active:
@@ -674,7 +736,7 @@ func _haul_to(b: Building, free: Array) -> void:
 	var a := _nearest(free, src, [src, b])
 	if a == null:
 		return
-	var n := mini(mini(int(need[pick]), available(src, pick)), CARRY)
+	var n := mini(mini(int(need[pick]), available(src, pick)), a.hands(CARRY))
 	_start(a, "haul", [{"do": "take", "b": src, "items": {pick: n}}, {"do": "give", "b": b, "items": {pick: n}}])
 	free.erase(a)
 
@@ -720,10 +782,18 @@ func act(a: Astronaut, dt: float) -> void:
 		s["t"] = float(s["t"]) - dt
 		var thirsty: bool = a.water < crew.SEEK and crew.anything_for("thirsty")
 		var hungry: bool = a.food < crew.SEEK and crew.anything_for("hungry")
-		if s["t"] <= 0.0 or thirsty or hungry:
+		if s["t"] <= 0.0 or thirsty or hungry or a.health < 0.3:
 			a.job = {}
 		return
-	if s.has("who") and not s["who"].able() and s["who"].alive:
+	if verb == "nap":
+		_nap(a, s, dt)
+		return
+	if verb == "treat":
+		# Only while they still lie there.
+		if crew.health.place_of(s["who"]) == "":
+			_skip(a, s)
+			return
+	elif s.has("who") and not s["who"].able() and s["who"].alive:
 		pass
 	elif s.has("who"):
 		_skip(a, s)
@@ -824,7 +894,8 @@ func _do_take(a: Astronaut, s: Dictionary, dt: float) -> void:
 		return
 	var got_any := false
 	for item in s["items"]:
-		var room := maxi(0, CARRY - a.carried_count())
+		# What a rescue needs always fits.
+		var room := maxi(0, (CARRY if a.job["kind"] == "rescue" else a.hands(CARRY)) - a.carried_count())
 		var got: int = World.take(s["b"], item, mini(room, int(s["items"][item])))
 		if got > 0:
 			a.carry[item] = int(a.carry.get(item, 0)) + got
@@ -844,6 +915,7 @@ func _do_give(a: Astronaut, s: Dictionary, dt: float) -> void:
 		for item in s["items"]:
 			var has := mini(int(a.carry.get(item, 0)), int(s["items"][item]))
 			var took: int = World.insert(b, item, has) if has > 0 else 0
+			a.practise("hauling", HAUL_PRACTICE * took)
 			if took >= int(a.carry.get(item, 0)):
 				a.carry.erase(item)
 			else:
@@ -861,6 +933,7 @@ func _do_work(a: Astronaut, s: Dictionary, dt: float) -> void:
 		_next(a)
 		return
 	var time := float(b.def.get("build_time", 3.0))
+	a.practise("building", BUILD_PRACTICE * dt)
 	b.progress = 1.0 if time <= 0.0 else b.progress + dt * crew.work_speed(a) / time
 	if b.progress >= 0.9999:
 		World.finish(b)
@@ -881,6 +954,7 @@ func _do_dismantle(a: Astronaut, s: Dictionary, dt: float) -> void:
 		return
 	var done: float = float(_taken_apart.get(b.id, 0.0)) + dt * crew.work_speed(a)
 	_taken_apart[b.id] = done
+	a.practise("building", BUILD_PRACTICE * dt)
 	if done >= float(b.def.get("build_time", 3.0)) * 0.5 - 0.0001:
 		_taken_apart.erase(b.id)
 		World.remove(b, true)
@@ -893,19 +967,53 @@ func _do_consume(a: Astronaut, s: Dictionary, dt: float) -> void:
 			drop(a)
 			return
 		s["taken"] = true
-	if _pause(a, s, 2.0, dt):
-		crew.nourish(a, s["item"])
+	if _pause(a, s, 2.0 * Mood.break_length(a), dt):
 		_next(a)
+		crew.nourish(a, s["item"])
 
 
 func _do_sleep(a: Astronaut, s: Dictionary, dt: float) -> void:
-	if _pause(a, s, SLEEP_TIME, dt):
+	if _pause(a, s, _sleep_time(a), dt):
 		a.awake = 0.0
+		a.slept = true
+		_next(a)
+
+
+func _nap(a: Astronaut, s: Dictionary, dt: float) -> void:
+	a.job_text = "Resting on the floor"
+	if a.moving():
+		return
+	if _pause(a, s, float(s["t"]), dt):
+		a.awake = minf(a.awake, FLOOR_LEFT * Sim.DAY)
+		a.slept = false
+		_next(a)
+	elif s.has("ill") and _must_eat(a):
+		a.job = {}
+
+
+## Too hungry or thirsty to stay lying down.
+func _must_eat(a: Astronaut) -> bool:
+	return a.need_retry <= 0.0 and ((a.water < crew.SEEK and crew.anything_for("thirsty")) or (a.food < crew.SEEK and crew.anything_for("hungry")))
+
+
+func _do_rest(a: Astronaut, s: Dictionary, dt: float) -> void:
+	s["paused"] = true
+	a.busy = 1.0
+	a.awake = maxf(0.0, a.awake - dt * Sim.DAY / SLEEP_TIME)
+	a.slept = true
+	if crew.Health.rested(a) or _must_eat(a):
+		_next(a)
+
+
+func _do_treat(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if _pause(a, s, TREAT_TIME / crew.care_speed(a), dt):
+		crew.health.treat(s["who"], crew.care_speed(a))
+		a.practise("medicine", CARE_PRACTICE)
 		_next(a)
 
 
 func _do_aid(a: Astronaut, s: Dictionary, dt: float) -> void:
-	if not _pause(a, s, 1.5, dt):
+	if not _pause(a, s, 1.5 / crew.care_speed(a), dt):
 		return
 	var v: Astronaut = s["who"]
 	var given: Array = []
@@ -924,6 +1032,7 @@ func _do_aid(a: Astronaut, s: Dictionary, dt: float) -> void:
 		drop(a)
 		return
 	crew.revive(v, 0.3)
+	a.practise("medicine", CARE_PRACTICE)
 	_next(a)
 
 
@@ -937,9 +1046,10 @@ func _do_admit(a: Astronaut, s: Dictionary, dt: float) -> void:
 	if s["who"].carried_by != a:
 		drop(a)
 		return
-	if _pause(a, s, 2.0, dt):
+	if _pause(a, s, 2.0 / crew.care_speed(a), dt):
 		crew.set_down(s["who"], a)
 		crew.revive(s["who"], 1.0)
+		a.practise("medicine", CARE_PRACTICE)
 		_next(a)
 
 
@@ -958,7 +1068,9 @@ func _describe_step(a: Astronaut, s: Dictionary) -> String:
 		"work": return "Building " + what
 		"dismantle": return "Taking down " + what
 		"consume": return "Getting a drink" if kind == "drink" else "Getting food"
-		"sleep": return "Resting"
+		"sleep": return "Sleeping"
+		"rest": return "Recovering in the medical bay" if b.cls() == "medbay" else "Recovering in bed"
+		"treat": return "Looking after " + s["who"].name
 		"aid", "lift": return "Rescuing " + s["who"].name
 		"admit": return "Carrying %s to the %s" % [s["who"].name, what]
 	return ""

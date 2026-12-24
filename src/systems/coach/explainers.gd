@@ -9,12 +9,14 @@ const Words := preload("res://src/systems/coach/words.gd")
 const TEXT := {
 	"death": ["A loss for the colony", "A grave marks the spot, and the crew list keeps the name. Water, food and a bed for everyone keep the others safe."],
 	"relief": ["A relief ship has landed", "A new astronaut has arrived with some food and water. The colony goes on from here."],
+	"hurt": ["Someone is hurt or sick", "They slow down and lie down on their own when it gets bad. A bed helps, and a medical bay heals much faster."],
+	"candidates": ["A choice of crew", "Two astronauts are ready to join. Pick the one whose strengths you need."],
 	"build": ["How building works", "What you place is only a plan at first. The crew brings the parts from storage and puts it together."],
 	"sides": ["Blue in, orange out", Sides.LEGEND + " Tap a machine to see its sides, and use Rotate on its card to turn it."],
 	"scanner": ["The hand scanner", "It finds one kind of ore around the astronaut who uses it. To search elsewhere, send an astronaut there first."],
 	"shadow": ["The dark land", "Dark ground has not been explored and cannot be built on. Astronauts uncover it as they walk."],
 	"hop": ["Belts are no wall", "Astronauts hop over belts and other low things. Machines and walls block their way, so leave them a path."],
-	"arrivals": ["New astronauts", "They come on their own when there is a free bed. There must also be enough food and drinking water for everyone."],
+	"arrivals": ["New astronauts", "With a free bed and enough food and drinking water, two astronauts offer to join. Pick one in Crew, or let anyone come."],
 	"power": ["Power", "From now on machines need power to run at full speed. Build a generator, feed it, and place power poles near the machines."],
 	"level": ["The second level", "Raised platforms make a floor above your belts. Stairs bring the crew up and belt lifts bring goods."],
 	"trains": ["Trains", "Lay track between stations and a train carries goods between them. Astronauts wait for a passing train."],
@@ -37,6 +39,11 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 	match id:
 		"death":
 			return Facts.living() > 0 and Facts.crew_list().any(func(a: Object) -> bool: return not a.alive)
+		"hurt":
+			return Facts.crew_list().any(func(a: Object) -> bool: return a.alive and a.get("conditions") is Array and not a.conditions.is_empty())
+		"candidates":
+			var crew := Sim.sys("crew")
+			return crew != null and crew.get("candidates") is Array and not crew.candidates.is_empty()
 		# Set by the coach when somebody lands in an empty colony.
 		"relief": return did.has("relief")
 		"build": return not f.sites.is_empty()

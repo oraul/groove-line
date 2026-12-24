@@ -145,6 +145,19 @@ static func paint(ci: CanvasItem, what: String, centre: Vector2, px: float, col:
 			line.call([12, 2, 12, 21])
 			line.call([6, 21.5, 12, 6, 18, 21.5])
 			line.call([4, 21.5, 20, 21.5])
+		"health":
+			dot.call(8, 8.8, 4.9)
+			dot.call(16, 8.8, 4.9)
+			fill.call([3.8, 11.4, 12, 9, 20.2, 11.4, 12, 20.8])
+		"mood":
+			arc.call(12, 12, 8.8, 0, 360)
+			dot.call(8.8, 9.6, 1.5)
+			dot.call(15.2, 9.6, 1.5)
+			arc.call(12, 12.2, 4.4, 20, 160)
+		"hurt":
+			dot.call(12, 12, 10.5)
+			ci.draw_rect(Rect2(o + Vector2(10, 6) * s, Vector2(4, 12) * s), Color.WHITE)
+			ci.draw_rect(Rect2(o + Vector2(6, 10) * s, Vector2(12, 4) * s), Color.WHITE)
 		"finger":
 			dot.call(12, 9, 4)
 			arc.call(12, 9, 8, 0, 360)

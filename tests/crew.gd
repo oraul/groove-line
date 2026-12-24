@@ -92,6 +92,7 @@ func run(_main: Node) -> bool:
 	Sim.running = false
 	World.alert.connect(_hear)
 	content()
+	crew.auto_choose = true
 	check(crew.astronauts.size() == 2 and crew.astronauts[0].name != crew.astronauts[1].name, "a new game has two astronauts")
 	for t in ["paths", "walking", "stairs", "meeting", "stand_aside", "walled_in", "building", "belts_in_one_trip",
 			"dismantling", "hauling", "needs", "canteen", "rescue", "medbay", "death", "arrivals", "relief", "sleep", "orders", "saving"]:

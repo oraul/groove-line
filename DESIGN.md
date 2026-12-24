@@ -202,11 +202,63 @@ dead. About one in-game day without water or three without food before collapse,
 minutes of countdown. Another astronaut can bring supplies to a collapsed one or carry them to the
 medical bay. A grave marker stays where an astronaut died and the crew panel keeps the name.
 
-The game pauses when the app is closed. Low stocks raise an alert before anyone is hungry. New
-astronauts arrive at the landing pad when there is a free bed and enough food and water; each arrival
-costs a delivery of goods. If the whole crew dies the base stays; after a delay a relief ship lands
+The game pauses when the app is closed. Low stocks raise an alert before anyone is hungry. Two
+candidates offer to come when there is a free bed and enough food and water; the chosen one arrives at
+the landing pad and costs a delivery of goods. If the whole crew dies the base stays; after a delay a relief ship lands
 one astronaut with rations. Expeditions: an astronaut sent into the shadow carries rations and water;
 too long a trip ends in a collapse. An astronaut walled in is flagged in the crew panel.
+
+Traits: everyone has two or three, at least one strength and one weakness, never two that contradict.
+They are data in src/data/traits.gd.
+
+| Strength | Effect | Weakness | Effect |
+| --- | --- | --- | --- |
+| Strong back | Carries 6 items, not 4 | Weak arms | Carries 3 items |
+| Quick hands | Builds 30% faster | Two left hands | Builds 20% slower |
+| Light eater | Hungry 25% slower | Big appetite | Hungry 25% faster |
+| Night owl | Half the sleep | Heavy sleeper | Sleeps twice as long |
+| Pathfinder | Sees 3 tiles further, rough ground is no slower | Short-sighted | Sees 2 tiles less far |
+| Long legs | Walks 15% faster | Slow walker | Walks 20% slower |
+| Sure-footed | Half the accidents | Clumsy | Twice the accidents |
+| Hardy | Loses 30% less health | Frail | Has 30% less health to lose |
+| Cheerful | Better mood at all times | Gloomy | Worse mood at all times |
+| Medic | Treats and revives twice as fast | Dry throat | Thirsty 20% faster |
+| Music lover | Twice the lift from a shipment | Loner | Unhappy when every bed is taken |
+| Quick study | Skills rise 50% faster | Homesick | Unhappy more than 40 tiles from the hub |
+| Iron stomach | Unclean water rarely hurts | Feels the cold | Frostnip twice as fast |
+
+Skills: building, hauling, scouting and medicine, 0 to 10. Newcomers start between 0 and 3 and rise with
+practice, slower the higher they are. At 10 they build, walk with a load or treat others 50% faster, or see
+50% further into the shadow.
+
+Health: a bar apart from food and water. Injuries and illnesses are named conditions:
+
+| Condition | Comes from | Does | Mostly |
+| --- | --- | --- | --- |
+| Sprained ankle | Landing badly after a hop, only when exhausted or starving | Walks 30% slower | Minor |
+| Strained back | More than two days of work without sleep | Carries 2 items fewer | Minor |
+| Bruised ribs | A train that comes while they are on the track | Walks and works 20% slower | Serious |
+| Stomach bug | Unclean water | Works 25% slower, thirstier | Minor |
+| Frostnip | Minutes on the frost flats away from any bed | Builds 30% slower, worse in the cold | Minor |
+
+Unclean water: a still boils water but does not clean it. While the colony has a still and no water purifier
+(2.5), every drink has a small chance (3%) of a stomach bug. The bottles packed for the landing are clean.
+
+Minor conditions heal in two or three days of ordinary work. Serious ones do not heal without rest and
+drain health. Below half health or with something serious, astronauts lie down on their own, in a medical
+bay if there is room, else a bed, else the floor, and get up only to eat and drink. A bed heals six times
+faster than walking about, a medical bay fifteen times, and a visit from another astronaut speeds it up
+again. The unwell get a bed first when there are too few. At no health they collapse, with the usual rescue.
+With beds nobody dies of an injury unless the player keeps sending them on.
+
+Mood: from hot meals or only rations, a bed or the floor, sleep, long shifts, a full house, a death, a
+shipment (a day's lift), pain, hunger, and nature. It follows slowly. High mood works up to 10% faster, low
+mood up to 20% slower with longer breaks. Nobody breaks down or refuses to work. The card lists the main
+reasons. Without a bed astronauts sleep on the floor, later and less well.
+
+Choosing arrivals: two candidates are shown side by side with traits and skills. The game goes on; they wait
+as long as it takes, and the crew panel brings the choice back. "Let anyone come" there skips the choice. The
+first two astronauts are a builder and a carrier with gentle weaknesses. A relief ship brings whoever it can.
 
 ## Factory rules
 

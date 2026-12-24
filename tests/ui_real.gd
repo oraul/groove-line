@@ -52,6 +52,7 @@ func run(main: Node) -> bool:
 	await frames()
 	await _sheets(g)
 	await _cards(g)
+	await _people(g)
 	await _scan(g)
 	await _aim()
 	hud.set_muted(true)
@@ -89,6 +90,59 @@ func _sheets(g: Object) -> void:
 	await frames()
 	check(words(hud.sheet).contains("Iron ore"), "the scan sheet lists iron ore")
 	hud.close_sheet()
+
+
+## Traits, conditions and mood on an astronaut's card, and choosing who comes next.
+func _people(g: Object) -> void:
+	var crew: Object = g.crew
+	var a: Object = crew.astronauts[0]
+	var Traits: Object = crew.Traits
+	crew.health.afflict(a, "sprained_ankle", "", 0.5)
+	crew.mood.look(a)
+	hud.select_astronaut(a)
+	await frames()
+	var said := words(hud.card)
+	for id in a.traits:
+		check(said.contains(Traits.ALL[id]["name"]), "the card names the trait %s" % id)
+	check(said.contains("Sprained ankle") and said.contains("Limps") and said.contains(a.mood_why[0][0]), "and what is wrong: " + said)
+	hud.card._person.explain(a.traits[0])
+	await frames()
+	check(words(hud.card).contains(Traits.ALL[a.traits[0]]["desc"]), "a tap on a tag explains it")
+	for b in hud.card._person._tags.get_children():
+		check(b.size.x >= 88.0 and b.size.y >= 88.0, "tags are large enough to tap: %s" % b.size)
+	hud.open_sheet("crew")
+	await frames()
+	check(words(hud.sheet).contains("Hurt") and not hud.sheet._waiting.visible, "the crew sheet marks the hurt")
+	hud.close_sheet()
+	a.conditions.clear()
+	a.changed()
+
+	crew.auto_choose = false
+	crew.candidates = crew.recruits.pair()
+	await frames(4)
+	check(hud.sheet_name == "arrival", "the choice comes up by itself")
+	for c in crew.candidates:
+		check(words(hud.sheet).contains(c.name), "%s can be chosen" % c.name)
+	hud.close_sheet()
+	await frames(4)
+	check(hud.sheet == null, "and stays away once closed")
+	hud.open_sheet("crew")
+	await frames()
+	check(hud.sheet._waiting.visible and words(hud.sheet).contains("New arrival waiting"), "the crew sheet keeps it at hand")
+	hud.open_sheet("arrival")
+	await frames()
+	check(hud.sheet._buttons.get_child(0).disabled == (crew.arrival_block() != ""), "nobody can be chosen without a bed")
+	World.place("habitat", Sim.sys("coach")._facts.free_spot("habitat", World.start_cell), 0, 0, true)
+	World.stock_add("drinking_water", 60)
+	World.stock_add("ration", 60)
+	Sim.step(1)
+	hud.refresh()
+	var second: Object = crew.candidates[1]
+	check(not hud.sheet._buttons.get_child(1).disabled, "with a bed and supplies they can: " + crew.arrival_block())
+	hud.sheet.choose(1)
+	await frames(4)
+	check(crew.astronauts[-1] == second and hud.sheet == null, "choosing lands them and closes the sheet")
+	crew.auto_choose = true
 
 
 func _cards(g: Object) -> void:

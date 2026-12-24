@@ -11,7 +11,8 @@ const CREW_ENOUGH := 12
 ## Problems that can wait: id -> [seconds they stay on the card, seconds until they come back]. A player
 ## who knows and does not mind is not nagged, and still sees the next step.
 const PATIENCE := {"site_stuck": [90.0, 300.0], "no_recipe": [90.0, 300.0], "unpowered": [120.0, 300.0], "no_bed": [60.0, 600.0],
-	"storage_full": [180.0, 180.0]}
+	"storage_full": [180.0, 180.0], "hurt": [120.0, 300.0], "low_mood": [90.0, 600.0]}
+const LOW_MOOD := 0.3
 
 var f: Facts
 var p: Planner
@@ -45,10 +46,12 @@ func _turn(s: Dictionary, id: String, title: String, otherwise: String) -> Dicti
 func list(step: Dictionary) -> Array:
 	var out: Array = []
 	_people(out)
+	_unwell(out)
 	_sites(out)
 	_machines(out, step)
 	_storage(out)
 	_beds(out)
+	_mood(out)
 	for a in Facts.crew_list():
 		if a.alive and a.get("stuck") == true and a.state != "collapsed":
 			out.append(_make("walled_in", "%s is walled in" % a.name, "There is no way back to the hub. Use Remove on something next to them to open a path.",
@@ -99,6 +102,64 @@ func _people(out: Array) -> void:
 		out.append(_turn(p.source("drinking_water"), "low_water", "Water runs out within a day", "Drinking water is made too slowly. Build another pump and still."))
 	if f.days_of(false) < n and not (bare and hungry) and not _flowing("meal"):
 		out.append(_turn(p.source("meal"), "low_food", "Food runs out within a day", "Meals are made too slowly. Build another crop dome and kitchen."))
+
+
+## Someone seriously hurt or sick has nowhere to get well.
+func _unwell(out: Array) -> void:
+	var crew := Sim.sys("crew")
+	if crew == null or crew.get("health") == null or not f.built("medbay").is_empty():
+		return
+	for a in Facts.crew_list():
+		if not a.alive or a.state == "collapsed" or not crew.health.needs_rest(a) or a.has_bed and Facts.unlocked("medbay").is_empty():
+			continue
+		var sick: bool = not a.conditions.is_empty() and crew.Conditions.ALL[a.conditions[0]["id"]]["sick"]
+		var title := "%s is badly %s" % [a.name, "sick" if sick else "hurt"]
+		var more := {"target_cell": Vector2i(a.pos.round())}
+		var s := {}
+		for cls in ["medbay", "habitat"]:
+			var homes := Facts.unlocked(cls)
+			if s.is_empty() and not homes.is_empty():
+				var id := p.cheapest(homes)
+				s = p.ensure(id, "A medical bay heals fast." if cls == "medbay" else "They need a bed to get well.", f.free_spot(id, f.home())) if cls == "medbay" \
+					else p.place(id, "They need a bed to get well.", f.free_spot(id, f.home()), {})
+		if s.is_empty():
+			s = _make("hurt", title, "There is no bed for them. Let them rest; they get well slowly on the floor.", more)
+		out.append(_turn(s, "hurt", title, ""))
+		return
+
+
+## The whole crew is unhappy: name the main reason and what helps.
+func _mood(out: Array) -> void:
+	var sum := 0.0
+	var n := 0
+	var reasons := {}
+	for a in Facts.crew_list():
+		if a.alive and a.get("mood") != null:
+			n += 1
+			sum += a.mood
+			for w in a.mood_why:
+				if w[1] < 0.0:
+					reasons[w[0]] = float(reasons.get(w[0], 0.0)) + w[1]
+	if n == 0 or sum / n >= LOW_MOOD:
+		return
+	var worst := ""
+	for r in reasons:
+		if worst == "" or reasons[r] < reasons[worst]:
+			worst = r
+	var text := "Hot meals, a bed for everyone and a shipment cheer them up."
+	var more := {"sheet": "crew"}
+	match worst:
+		"Sleeping on the floor", "Every bed is taken":
+			text = "There are too few beds. Open Build and place another habitat."
+			more = {"sheet": "build", "def_id": p.cheapest(Facts.unlocked("habitat"))} if not Facts.unlocked("habitat").is_empty() else more
+		"Nothing but packed rations", "Hungry":
+			text = "Hot meals help most. Grow crops in a dome and cook them in a kitchen."
+		"Thirsty":
+			text = "They need more drinking water. Build another pump and still."
+		"Tired, needs sleep", "Long shift without a break":
+			text = "They have worked too long. Stop sending them places for a while so they can sleep."
+	more["hint"] = "" if worst == "" else "Mostly: %s" % Words.Words.lower_first(worst)
+	out.append(_make("low_mood", "The crew is unhappy", text, more))
 
 
 func _flowing(item: String) -> bool:

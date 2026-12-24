@@ -62,7 +62,12 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 	if a.landing > 0.0:
 		_oval(ci, feet + Vector2(0, 5), 5.0, 12.0 + 4.0 * sin(view.clock * 40.0), Color(1.0, 0.75, 0.3, 0.9))
 	elif a.next >= 0 and lift < 1.0:
-		feet.y -= absf(sin(view.clock * 9.0 + a.name.length())) * 3.5
+		if a.mod("pace") < 0.75:
+			# A limp: slow, and heavier on one foot.
+			var s := sin(view.clock * 5.0)
+			feet.y -= 4.5 * s if s > 0.0 else -1.2 * s
+		else:
+			feet.y -= absf(sin(view.clock * 9.0 + a.name.length())) * 3.5
 	elif not a.job.is_empty() and a.next < 0 and a.job["steps"].size() > 0 and _hands_on(a.job["steps"][0]):
 		# Working: a quick small nod and a few sparks.
 		feet.y -= absf(sin(view.clock * 14.0)) * 2.0
@@ -86,7 +91,9 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		top.y -= 34.0
 	if a.state == "hungry" or a.state == "thirsty":
 		_warning(ci, top - Vector2(0, 12), a.state, view.clock)
-	elif a.job.get("kind", "") == "sleep" and a.busy > 0.0:
+	elif not a.conditions.is_empty():
+		_plaster(ci, top - Vector2(0, 8))
+	elif a.job.get("kind", "") in ["sleep", "rest"] and a.busy > 0.0:
 		for i in 2:
 			var s := fmod(view.clock * 0.6 + i * 0.5, 1.0)
 			_zed(ci, top + Vector2(12.0 + 10.0 * s, -18.0 * s), 5.0 + 4.0 * s, Color(1, 1, 1, 1.0 - s))
@@ -124,6 +131,14 @@ func _warning(ci: CanvasItem, at: Vector2, state: String, clock: float) -> void:
 		ci.draw_line(at + Vector2(-1, -8), at + Vector2(-1, -2), col, 2.0)
 		ci.draw_line(at + Vector2(-7, -2), at + Vector2(-1, -2), col, 2.0)
 		ci.draw_line(at + Vector2(6, -8), at + Vector2(6, 8), col, 3.0)
+
+
+## A white cross on red: injured or sick.
+func _plaster(ci: CanvasItem, at: Vector2) -> void:
+	ci.draw_circle(at, 13.0, Color(0.1, 0.08, 0.09, 0.9))
+	ci.draw_circle(at, 11.0, Color("d8483c"))
+	ci.draw_rect(Rect2(at - Vector2(2.2, 7), Vector2(4.4, 14)), Color.WHITE)
+	ci.draw_rect(Rect2(at - Vector2(7, 2.2), Vector2(14, 4.4)), Color.WHITE)
 
 
 func _lying(ci: CanvasItem, view: WorldView, a: Astronaut, ground: Vector2, lift: float) -> void:

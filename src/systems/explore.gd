@@ -1,8 +1,8 @@
 extends Node
 ## System "explore": lifting the shadow and finding deposits.
 ##
-## SHADOW: every living astronaut clears SIGHT cells around them as they walk; a finished building of
-## class "dish" clears params.radius (default 40) once.
+## SHADOW: every living astronaut clears SIGHT cells around them as they walk, more or less by trait
+## and skill; a finished building of class "dish" clears params.radius (default 40) once.
 ##
 ## FINDING: a deposit is drawn once it is `found` and its cell is out of the shadow. Scans and radars
 ## reach into the shadow: a deposit found there is remembered, has a ping to walk towards, and appears
@@ -141,7 +141,9 @@ func _watch_crew() -> void:
 		var key := a.get_instance_id()
 		if _last.get(key) != c:
 			_last[key] = c
-			World.reveal(c, SIGHT)
+			var fresh := World.reveal(c, a.sight(SIGHT) if a.has_method("sight") else SIGHT)
+			if fresh > 0 and crew.has_method("scouted"):
+				crew.scouted(a, fresh)
 		var dep: Dictionary = World.deposits.get(c, {})
 		if not dep.is_empty() and dep["found"] and not dep["quality_known"]:
 			for k in cluster_at(c):

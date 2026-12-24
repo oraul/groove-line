@@ -2,6 +2,13 @@ extends RefCounted
 ## One member of the crew. Other systems read the first block; the rest belongs to the crew system.
 
 const Nav := preload("res://src/systems/crew/nav.gd")
+const Traits := preload("res://src/data/traits.gd")
+const Conditions := preload("res://src/data/conditions.gd")
+
+const SKILLS := ["building", "hauling", "scouting", "medicine"]
+const SKILL_TOP := 10.0
+## Everything a skill speeds up is this much faster at the top.
+const SKILL_GAIN := 0.5
 
 var name: String = ""
 ## Fractional cell.
@@ -21,6 +28,17 @@ var carry: Dictionary = {}
 ## Seconds left before a collapsed astronaut dies.
 var countdown: float = 0.0
 var has_bed: bool = true
+## Trait ids, see src/data/traits.gd.
+var traits: Array = []
+## building, hauling, scouting and medicine, each 0..10.
+var skills: Dictionary = {"building": 0.0, "hauling": 0.0, "scouting": 0.0, "medicine": 0.0}
+## 0..1, apart from food and water. See health.gd.
+var health: float = 1.0
+## [{id, severity}], see src/data/conditions.gd.
+var conditions: Array = []
+## 0..1, and what moves it: [[text, amount]], the strongest first. See mood.gd.
+var mood: float = 0.5
+var mood_why: Array = []
 
 # --- walking ---
 ## The node last reached, and the one being walked to (-1 = standing).
@@ -66,6 +84,77 @@ var warned: float = 0.0
 var hub_check: float = 5.0
 var cut_off: float = -1.0
 var look: String = "astronautA"
+## The last food, "meal" or "ration", and how long ago.
+var ate: String = ""
+var ate_ago: float = 0.0
+var slept: bool = false
+## Seconds of work since the last break.
+var toil: float = 0.0
+## Seconds spent in the cold.
+var cold: float = 0.0
+## How well someone has treated them, and for how much longer it helps.
+var care: float = 0.0
+var care_left: float = 0.0
+## The track cell seen without a train while crossing it.
+var clear_node: int = -1
+## Effects of traits and conditions put together; emptied by changed().
+var _mods: Dictionary = {}
+var _mods_known: bool = false
+
+
+## A number with everything that traits and conditions do to it.
+func mod(key: String, base: float = 1.0) -> float:
+	if not _mods_known:
+		_mods_known = true
+		_mods.clear()
+		for id in traits:
+			_gather(Traits.ALL[id]["effects"])
+		for c in conditions:
+			_gather(Conditions.ALL[c["id"]]["effects"])
+	if not _mods.has(key):
+		return base
+	return base + _mods[key] if Traits.ADDED.has(key) else base * _mods[key]
+
+
+func _gather(effects: Dictionary) -> void:
+	for k in effects:
+		if Traits.ADDED.has(k):
+			_mods[k] = float(_mods.get(k, 0.0)) + float(effects[k])
+		else:
+			_mods[k] = float(_mods.get(k, 1.0)) * float(effects[k])
+
+
+## Call after changing `traits` or `conditions`.
+func changed() -> void:
+	_mods_known = false
+
+
+## 1 for a beginner, 1.5 at the top.
+func skill(what: String) -> float:
+	return 1.0 + SKILL_GAIN * float(skills[what]) / SKILL_TOP
+
+
+## Skills rise with practice, slower the higher they are. `amount` is in levels for a beginner.
+func practise(what: String, amount: float) -> void:
+	var now := float(skills[what])
+	skills[what] = minf(SKILL_TOP, now + amount * mod("learn") / (1.0 + 0.5 * now))
+
+
+## How many items fit in their hands.
+func hands(base: int) -> int:
+	return maxi(1, int(mod("carry", base)))
+
+
+## Cells of shadow lifted around them.
+func sight(base: float) -> float:
+	return maxf(2.0, mod("sight", base * skill("scouting")))
+
+
+func condition(id: String) -> Dictionary:
+	for c in conditions:
+		if c["id"] == id:
+			return c
+	return {}
 
 
 func put_at(n: int) -> void:

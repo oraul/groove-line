@@ -108,19 +108,26 @@ func move(a: Astronaut, dt: float) -> void:
 			left = 0.0
 		else:
 			left -= need
+			var hop := Nav.walk(a.node) == Nav.HOP
 			a.node = a.next
 			a.next = -1
 			a.t = 0.0
 			a.forced = false
 			a.level = Nav.level(a.node)
+			if hop and Nav.can_rest(a.node):
+				crew.health.landed(a)
+				if not a.able():
+					break
 	_place(a)
+	if a.lift > 0.0:
+		crew.health.watch_track(a)
 
 
 func _rate(a: Astronaut) -> float:
 	var r: float = SPEED * crew.pace(a)
 	if not a.forced:
 		match Nav.walk(a.next):
-			Nav.SLOW: r *= 0.5
+			Nav.SLOW: r *= minf(1.0, 0.5 * a.mod("rough"))
 			Nav.FREE:
 				if Nav.paved(a.next): r *= 1.25
 	return r

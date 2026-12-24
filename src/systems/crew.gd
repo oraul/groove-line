@@ -1,8 +1,12 @@
 extends Node
 ## The crew: astronauts, what they need, how they live and die, and who joins them.
 ##
-## Walking is in crew/walker.gd (rules in crew/nav.gd), jobs in crew/work.gd, drawing in
-## crew/painter.gd. Dead astronauts stay in `astronauts` with alive = false.
+## Walking is in crew/walker.gd (rules in crew/nav.gd), jobs in crew/work.gd, drawing in crew/painter.gd,
+## injuries and illness in crew/health.gd, mood in crew/mood.gd, who comes with what traits in
+## crew/recruits.gd. Dead astronauts stay in `astronauts` with alive = false.
+##
+## ARRIVALS: when there is a bed and enough supplies, two `candidates` wait for the player to pick one with
+## choose_candidate(). With `auto_choose`, or without a HUD, the first one simply lands.
 
 const Nav := preload("res://src/systems/crew/nav.gd")
 const PathSearch := preload("res://src/systems/crew/path_search.gd")
@@ -10,9 +14,16 @@ const Astronaut := preload("res://src/systems/crew/astronaut.gd")
 const Walker := preload("res://src/systems/crew/walker.gd")
 const Work := preload("res://src/systems/crew/work.gd")
 const Painter := preload("res://src/systems/crew/painter.gd")
+const Health := preload("res://src/systems/crew/health.gd")
+const Mood := preload("res://src/systems/crew/mood.gd")
+const Recruits := preload("res://src/systems/crew/recruits.gd")
+const Traits := preload("res://src/data/traits.gd")
+const Conditions := preload("res://src/data/conditions.gd")
 
 signal astronaut_died(a: Object)
 signal astronaut_arrived(a: Object)
+## Two astronauts offer to come: the same list as `candidates`.
+signal candidates_ready(list: Array)
 
 const NAMES := ["Ada", "Amara", "Anouk", "Bao", "Bruno", "Carmen", "Chidi", "Dalia", "Dmitri", "Elena", "Emeka", "Farid",
 	"Freya", "Goran", "Hana", "Hugo", "Ines", "Ivo", "Jaya", "Jonas", "Kaito", "Kemi", "Lars", "Leila", "Luca", "Mei",
@@ -38,13 +49,29 @@ const RELIEF_DELAY := 120.0
 const FOOD_EACH := 2
 const WATER_EACH := 4
 const STUCK_AFTER := 30.0
+## Ticks between looks at health and mood.
+const SLOW := 10
+const SCOUTING_PER_CELL := 0.004
 
 var astronauts: Array = []
 ## [{cell: Vector2i, name: String}]
 var graves: Array = []
 ## The astronaut the player picked; drawn with a ring. Set by the HUD.
 var selected: Object = null
+## Who could come next: two astronauts who have not landed, or empty.
+var candidates: Array = []
+## The player lets anyone come. Kept for the next colony too.
+var auto_choose: bool = false
+## Seconds the lift from the last shipment and the grief over the last death go on.
+var cheer_left: float = 0.0
+var grief_left: float = 0.0
+var grief_name: String = ""
+## Every bed is taken.
+var crowded: bool = false
 
+var health: Health
+var mood: Mood
+var recruits: Recruits
 var walker: Walker
 var work: Work
 var painter: Painter
@@ -61,6 +88,9 @@ func _init() -> void:
 	walker = Walker.new(self)
 	work = Work.new(self, walker)
 	painter = Painter.new(self)
+	health = Health.new(self)
+	mood = Mood.new(self)
+	recruits = Recruits.new(self)
 
 
 func _ready() -> void:
@@ -69,6 +99,13 @@ func _ready() -> void:
 	World.building_removed.connect(work.forget)
 	World.world_reset.connect(_clear)
 	_clear()
+	_listen.call_deferred()
+
+
+func _listen() -> void:
+	var progress := Sim.sys("progress")
+	if progress != null and progress.has_signal("shipment_sent"):
+		progress.connect("shipment_sent", func(_i: int) -> void: cheer_left = Mood.SHIP_LASTS * Sim.DAY)
 
 
 func _clear() -> void:
@@ -79,6 +116,11 @@ func _clear() -> void:
 		a.carried_by = null
 	astronauts.clear()
 	graves.clear()
+	candidates.clear()
+	cheer_left = 0.0
+	grief_left = 0.0
+	grief_name = ""
+	crowded = false
 	selected = null
 	walker.clear()
 	work.clear()
@@ -99,24 +141,29 @@ func new_game() -> void:
 	_clear()
 	for offset in [Vector2i(-1, 0), Vector2i(-1, 1)]:
 		spawn(World.start_cell + offset)
+	recruits.shape_pair(astronauts[0], astronauts[1])
 
 
-## Adds an astronaut on the nearest free cell.
+## Adds a plain astronaut, without traits or skills, on the nearest free cell.
 func spawn(at: Vector2i, given_name: String = "") -> Astronaut:
 	var a := Astronaut.new()
 	a.name = given_name if given_name != "" else _pick_name()
+	_put_down(a, at)
+	return a
+
+
+func _put_down(a: Astronaut, at: Vector2i) -> void:
 	a.look = "astronautA" if astronauts.size() % 2 == 0 else "astronautB"
 	var n := Nav.nearest_rest(Nav.node(at), 30, func(x: int) -> bool: return walker.claimed(x))
 	a.put_at(n if n >= 0 else Nav.node(at))
 	# Spread bedtimes out so the crew does not all rest at once.
 	a.awake = fmod(astronauts.size() * 0.37, 0.8) * Sim.DAY
 	astronauts.append(a)
-	return a
 
 
-func _pick_name() -> String:
+func _pick_name(others: Array = []) -> String:
 	var used := {}
-	for a in astronauts:
+	for a in astronauts + others:
 		used[a.name] = true
 	var left: Array = NAMES.filter(func(n: String) -> bool: return not used.has(n))
 	if not left.is_empty():
@@ -210,25 +257,36 @@ func describe(b: Building) -> String:
 			for f in Work.FOODS:
 				food += int(b.inv.get(f, 0))
 			return "Food: %d. Drinking water: %d." % [food, int(b.inv.get(Work.WATER, 0))]
-		"medbay": return "Collapsed astronauts are brought here." if World.flags.get("rescue", false) else "Rescue is not available yet."
+		"medbay": return "Injuries and illness heal fastest here. Patients: %d of %d." % [work.patients_in(b), int(b.def["params"].get("beds", 1))]
 		"landing_pad": return _arrival_text()
+		"machine":
+			if b.recipe == "drinking_water" and health.unclean():
+				return "Boiled water still makes someone sick now and then. A water purifier puts an end to that."
 	return ""
 
 
 func _arrival_text() -> String:
+	var why := arrival_block()
+	if why != "":
+		return why
+	return "A new astronaut is on the way." if candidates.is_empty() else "Two astronauts wait for your choice. Open Crew to pick one."
+
+
+## Why nobody can land right now, or "".
+func arrival_block() -> String:
 	if living() >= CREW_CAP:
 		return "The crew is complete."
 	if beds() <= living():
 		return "New astronauts need a free bed."
 	if not _supplies_allow():
 		return "New astronauts need more food and drinking water."
-	return "A new astronaut is on the way."
+	return ""
 
 
 # ---------------------------------------------------------------- speed
 
-## Walking speed factor.
-func pace(a: Astronaut) -> float:
+## How quick they are at anything: slower when hungry, faster after a good meal.
+func _vigour(a: Astronaut) -> float:
 	var f := 1.0
 	if a.state == "hungry" or a.state == "thirsty":
 		f = 0.6
@@ -237,9 +295,27 @@ func pace(a: Astronaut) -> float:
 	return f
 
 
+## Walking speed factor. Practice at hauling shows when they carry something.
+func pace(a: Astronaut) -> float:
+	var f := _vigour(a) * a.mod("pace")
+	if not a.carry.is_empty():
+		f *= a.skill("hauling") * a.mod("work") * Mood.speed(a)
+	return f
+
+
 ## Building speed factor.
 func work_speed(a: Astronaut) -> float:
-	return pace(a) * (1.0 if a.has_bed else 0.85)
+	return _vigour(a) * (1.0 if a.has_bed else 0.85) * a.mod("build") * a.mod("work") * a.skill("building") * Mood.speed(a)
+
+
+## Speed of treating and reviving others.
+func care_speed(a: Astronaut) -> float:
+	return a.mod("heal") * a.skill("medicine")
+
+
+## Explore reports how much shadow someone has just lifted.
+func scouted(a: Object, cells: int) -> void:
+	a.practise("scouting", SCOUTING_PER_CELL * cells)
 
 
 # ---------------------------------------------------------------- tick
@@ -254,6 +330,14 @@ func tick(dt: float) -> void:
 	for a in astronauts:
 		if a.alive:
 			_needs(a, dt)
+	cheer_left = maxf(0.0, cheer_left - dt)
+	grief_left = maxf(0.0, grief_left - dt)
+	for i in astronauts.size():
+		if (World.tick + i) % SLOW == 0:
+			if astronauts[i].able():
+				health.tick(astronauts[i], dt * SLOW)
+			if astronauts[i].able():
+				mood.tick(astronauts[i], dt * SLOW)
 	work.assign()
 	for a in astronauts:
 		if a.able() and a.landing <= 0.0:
@@ -280,10 +364,14 @@ func tick(dt: float) -> void:
 
 func _share_beds() -> void:
 	var left := beds()
-	for a in astronauts:
-		if a.alive:
-			a.has_bed = left > 0
-			left -= 1
+	var n := living()
+	crowded = n >= Mood.CROWD_FROM and left <= n
+	# When there are too few, those who need one to get well come first.
+	for unwell in [true, false]:
+		for a in astronauts:
+			if a.alive and Health.needs_rest(a) == unwell:
+				a.has_bed = left > 0
+				left -= 1
 
 
 # ---------------------------------------------------------------- needs
@@ -303,8 +391,8 @@ func _needs(a: Astronaut, dt: float) -> void:
 	var drain := dt / Sim.DAY
 	if World.biome_at(a.cell()) == COLD_BIOME:
 		drain *= COLD_DRAIN
-	a.water = maxf(0.0, a.water - drain / WATER_DAYS)
-	a.food = maxf(0.0, a.food - drain / FOOD_DAYS)
+	a.water = maxf(0.0, a.water - drain * a.mod("water") / WATER_DAYS)
+	a.food = maxf(0.0, a.food - drain * a.mod("food") / FOOD_DAYS)
 	if a.water <= 0.0 or a.food <= 0.0:
 		_collapse(a)
 		return
@@ -338,12 +426,17 @@ func supply(item: String) -> int:
 ## The effect of eating or drinking one item.
 func nourish(a: Astronaut, item: String) -> void:
 	match item:
-		"drinking_water": a.water = 1.0
+		"drinking_water":
+			a.water = 1.0
+			health.drank(a)
 		"meal":
 			a.food = 1.0
 			if World.flags.get("better_meals", false):
 				a.boost = Sim.DAY
 		_: a.food = minf(1.0, a.food + RATION_FOOD)
+	if item != "drinking_water":
+		a.ate = "meal" if item == "meal" else "ration"
+		a.ate_ago = 0.0
 
 
 func _collapse(a: Astronaut) -> void:
@@ -361,6 +454,7 @@ func revive(a: Astronaut, amount: float) -> void:
 	a.state = "fine"
 	a.countdown = 0.0
 	a.need_retry = 0.0
+	health.patch_up(a, clampf(amount, 0.4, 0.8))
 	World.say("good", "%s is back on their feet." % a.name, a.cell())
 
 
@@ -381,6 +475,8 @@ func _die(a: Astronaut) -> void:
 	a.carry = {}
 	a.stuck = false
 	graves.append({"cell": a.cell(), "name": a.name})
+	grief_left = Mood.GRIEF_LASTS * Sim.DAY
+	grief_name = a.name
 	if selected == a:
 		selected = null
 	World.say("crew", "%s has died." % a.name, a.cell())
@@ -495,11 +591,32 @@ func _arrivals(dt: float) -> void:
 	if _arrival_in > 0.0:
 		return
 	_arrival_in = ARRIVAL_CHECK
-	if _since_arrival < ARRIVAL_GAP - 0.01 or living() >= CREW_CAP or living() >= beds() or not _supplies_allow():
+	if _since_arrival < ARRIVAL_GAP - 0.01 or arrival_block() != "":
 		return
+	if candidates.is_empty():
+		candidates = recruits.pair()
+		if not _anyone_may_come():
+			World.say("good", "Two astronauts are ready to join. Open Crew to pick one.", _landing_cell())
+		candidates_ready.emit(candidates)
+	if not candidates.is_empty() and _anyone_may_come():
+		choose_candidate(0)
+
+
+func _anyone_may_come() -> bool:
+	return auto_choose or Sim.main == null or Sim.main.get("hud") == null
+
+
+## Lets one of the candidates land and sends the other away. False when there is no such candidate, or no
+## bed or not enough supplies any more; they go on waiting then.
+func choose_candidate(index: int) -> bool:
+	if index < 0 or index >= candidates.size() or arrival_block() != "":
+		return false
+	var who: Astronaut = candidates[index]
+	candidates = []
 	_spend(arrival_cost())
-	var a := _land()
-	World.say("good", "%s has joined the crew." % a.name, a.cell())
+	_land(who)
+	World.say("good", "%s has joined the crew." % who.name, who.cell())
+	return true
 
 
 ## Enough for everyone, the newcomer included, for more than a day. Canteens count as much as storage.
@@ -517,22 +634,28 @@ func _spend(cost: Dictionary) -> void:
 				left -= World.take(places[id], item, left)
 
 
-func _land() -> Astronaut:
-	_since_arrival = 0.0
+func _landing_cell() -> Vector2i:
 	var at := World.start_cell
 	var pads: Array = World.of_class("landing_pad")
 	if pads.is_empty():
 		pads = World.of_class("hub")
 	if not pads.is_empty():
 		at = Vector2i(pads[0].centre().round())
-	var a := spawn(at)
+	return at
+
+
+func _land(a: Astronaut) -> void:
+	_since_arrival = 0.0
+	_put_down(a, _landing_cell())
 	a.landing = 1.5
 	astronaut_arrived.emit(a)
-	return a
 
 
 func _relief_ship() -> void:
-	_land()
+	var a := Astronaut.new()
+	a.name = _pick_name()
+	recruits.shape(a)
+	_land(a)
 	for item in ["ration", Work.WATER]:
 		if Defs.items.has(item):
 			World.refund(item, 6)
@@ -553,21 +676,61 @@ func save_state() -> Dictionary:
 		for s in a.job.get("steps", []):
 			if s["do"] == "goto":
 				goal = int(s["node"])
-		list.append({"name": a.name, "node": a.next if a.next >= 0 else a.node, "alive": a.alive, "food": a.food, "water": a.water,
+		list.append(_person(a).merged({"node": a.next if a.next >= 0 else a.node, "alive": a.alive, "food": a.food, "water": a.water,
 			"state": a.state, "carry": a.carry.duplicate(), "countdown": a.countdown, "awake": a.awake, "boost": a.boost,
-			"facing": a.facing, "look": a.look, "stuck": a.stuck, "cut_off": a.cut_off, "goal": goal})
+			"facing": a.facing, "look": a.look, "stuck": a.stuck, "cut_off": a.cut_off, "goal": goal}))
 	var stones: Array = []
 	for g in graves:
 		stones.append({"cell": World.pack(g["cell"]), "name": g["name"]})
-	return {"astronauts": list, "graves": stones, "arrival_in": _arrival_in, "since_arrival": _since_arrival,
+	return {"astronauts": list, "graves": stones, "candidates": candidates.map(_person), "auto_choose": auto_choose,
+		"cheer_left": cheer_left, "grief_left": grief_left, "grief_name": grief_name, "arrival_in": _arrival_in, "since_arrival": _since_arrival,
 		"empty_for": _empty_for, "food_said": _food_said, "water_said": _water_said, "rng": str(_rng.state)}
+
+
+## What makes someone who they are, and how they are doing.
+func _person(a: Astronaut) -> Dictionary:
+	return {"name": a.name, "traits": a.traits.duplicate(), "skills": a.skills.duplicate(), "health": a.health,
+		"conditions": a.conditions.duplicate(true), "mood": a.mood, "ate": a.ate, "ate_ago": a.ate_ago, "slept": a.slept,
+		"toil": a.toil, "cold": a.cold, "care": a.care, "care_left": a.care_left}
+
+
+func _load_person(a: Astronaut, e: Dictionary) -> void:
+	a.name = e["name"]
+	# Traits and conditions the game no longer knows are left out.
+	a.traits = e.get("traits", []).filter(func(id: String) -> bool: return Traits.ALL.has(id))
+	for s in a.skills:
+		a.skills[s] = float(e.get("skills", {}).get(s, 0.0))
+	for c in e.get("conditions", []):
+		if Conditions.ALL.has(c["id"]):
+			a.conditions.append({"id": c["id"], "severity": float(c["severity"])})
+	a.health = float(e.get("health", 1.0))
+	a.mood = float(e.get("mood", Mood.START))
+	a.ate = e.get("ate", "")
+	a.ate_ago = float(e.get("ate_ago", 0.0))
+	a.slept = e.get("slept", false)
+	a.toil = float(e.get("toil", 0.0))
+	a.cold = float(e.get("cold", 0.0))
+	a.care = float(e.get("care", 0.0))
+	a.care_left = float(e.get("care_left", 0.0))
+	a.changed()
 
 
 func load_state(d: Dictionary) -> void:
 	_clear()
+	for e in d.get("candidates", []):
+		var c := Astronaut.new()
+		_load_person(c, e)
+		candidates.append(c)
+	auto_choose = d.get("auto_choose", false)
+	cheer_left = float(d.get("cheer_left", 0.0))
+	grief_left = float(d.get("grief_left", 0.0))
+	grief_name = d.get("grief_name", "")
+	var plain: Array = []
 	for e in d.get("astronauts", []):
 		var a := Astronaut.new()
-		a.name = e["name"]
+		_load_person(a, e)
+		if not e.has("traits") and e["alive"]:
+			plain.append(a)
 		a.alive = e["alive"]
 		a.food = float(e["food"])
 		a.water = float(e["water"])
@@ -597,3 +760,9 @@ func load_state(d: Dictionary) -> void:
 	_food_said = float(d["food_said"])
 	_water_said = float(d["water_said"])
 	_rng.state = int(d["rng"])
+	# A colony from before astronauts had traits.
+	for a in plain:
+		recruits.shape(a)
+	_share_beds()
+	for a in astronauts:
+		mood.look(a)

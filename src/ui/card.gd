@@ -7,6 +7,7 @@ const Kit := preload("res://src/ui/kit.gd")
 const Tool := preload("res://src/ui/tool.gd")
 const Sides := preload("res://src/ui/sides.gd")
 const CrewSheet := preload("res://src/ui/crew_sheet.gd")
+const PersonPanel := preload("res://src/ui/crew/person_panel.gd")
 const MAX_BODY := 520.0
 const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
 
@@ -29,6 +30,7 @@ var _bars: VBoxContainer
 var _buttons: GridContainer
 var _food: CrewSheet.Meter
 var _water: CrewSheet.Meter
+var _person: PersonPanel
 
 
 func _init(h: Control) -> void:
@@ -58,11 +60,13 @@ func _init(h: Control) -> void:
 	_water = CrewSheet.Meter.new("water", Kit.BLUE, 300)
 	_bars.add_child(_food)
 	_bars.add_child(_water)
+	_person = PersonPanel.new()
+	_person.visible = false
 	_text = Kit.column(4)
 	_sides = Kit.column(0)
 	_items = Kit.column(8)
 	_recipes = Kit.column(8)
-	for c in [_bars, _text, _sides, _items, _recipes]:
+	for c in [_text, _bars, _person, _sides, _items, _recipes]:
 		_body.add_child(c)
 	_buttons = GridContainer.new()
 	_buttons.columns = 2
@@ -104,6 +108,7 @@ func _reset() -> void:
 	_sides.visible = false
 	astronaut = null
 	deposit = Vector2i(-1, -1)
+	_person.visible = false
 	_choosing = false
 	_scroll.scroll_vertical = 0
 
@@ -343,11 +348,18 @@ func _recipe_row(id: String, chosen: bool, action: Callable, note: String = "") 
 func _refresh_astronaut() -> void:
 	var a := astronaut
 	var col := CrewSheet.state_color(a.state)
-	_set_picture(["a", a.state], func() -> Control: return Kit.Icon.new("crew", 80, col))
+	var state: String = CrewSheet.STATE_TEXT.get(a.state, str(a.state).capitalize())
+	if a.state == "fine" and CrewSheet.unwell(a) != "":
+		col = Kit.BAD
+		state = CrewSheet.unwell(a)
+	_set_picture(["a", a.state, state], func() -> Control: return Kit.Icon.new("crew", 80, col))
 	_title.text = a.name
-	_tag.text = CrewSheet.STATE_TEXT.get(a.state, str(a.state).capitalize())
+	_tag.text = state
 	_tag.add_theme_color_override("font_color", col)
-	_bars.visible = a.alive
+	_person.visible = a.alive and a.get("traits") != null
+	if _person.visible:
+		_person.show_person(a)
+	_bars.visible = a.alive and not _person.visible
 	_food.value = a.food
 	_water.value = a.water
 	_items.visible = false

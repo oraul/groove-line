@@ -354,7 +354,7 @@ static func _crew(all: Dictionary) -> void:
 		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "sprite_scale": 0.95, "tint": Color("ffd0a0"), "capacity": 160, "build_time": 14.0,
 		"cost": {"frame": 6, "plastic": 25, "steel_plate": 25}, "params": {"stores": true, "accept": ["ration", "meal", "drinking_water"]},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2)]})
-	_add(all, "medbay", "Medical bay", "crew", "medbay", "Astronauts who collapsed get well here.", {
+	_add(all, "medbay", "Medical bay", "crew", "medbay", "The hurt, the sick and the collapsed get well here.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_roundB", "sprite_scale": 1.68, "tint": Color("ffb0b8"), "power": 4.0, "build_time": 14.0,
 		"cost": {"steel_plate": 25, "concrete": 30, "copper_plate": 20}, "params": {"beds": 2}})
 	_add(all, "locker", "Personal locker", "crew", "storage", "A small locker for the crew.", {
