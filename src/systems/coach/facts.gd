@@ -1,0 +1,340 @@
+extends RefCounted
+## What the coach knows about the colony. Buildings are indexed as they come and go, so a refresh only
+## touches storage, blueprints and machines, never the whole map.
+
+const NONE := Vector2i(-1, -1)
+## Long lines of these are only counted once built, never walked through.
+const PLAIN := ["belt", "pipe", "track", "foundation", "platform", "walkway", "deco"]
+const SEARCH := 40
+
+## class -> {id: Building}, built ones of every class outside PLAIN.
+var by_class: Dictionary = {}
+## class -> how many are built, PLAIN ones included.
+var counts: Dictionary = {}
+## id -> Building, blueprints.
+var sites: Dictionary = {}
+## id -> [Sim.time, units still wanted]: since when a blueprint has not received anything.
+var site_since: Dictionary = {}
+## Item -> how many are in storage.
+var stock: Dictionary = {}
+## Item -> how many astronauts have in their hands.
+var carried: Dictionary = {}
+## Items in storage, and how many fit.
+var stored: int = 0
+var room: int = 0
+
+var _known: Dictionary = {}
+var _stale: bool = true
+## "definition|cell" -> a free spot found earlier.
+var _spots: Dictionary = {}
+
+
+func connect_world() -> void:
+	World.building_added.connect(_index)
+	World.building_changed.connect(_index)
+	World.building_removed.connect(_forget)
+	World.world_reset.connect(_restart)
+	World.world_loaded.connect(_restart)
+
+
+func _restart() -> void:
+	_stale = true
+	forget_spots()
+
+
+## Something new was found on the map: look again for places.
+func forget_spots() -> void:
+	_spots.clear()
+
+
+func _index(b: Building) -> void:
+	if _stale or _known.get(b.id) == b.built:
+		return
+	_forget(b)
+	_known[b.id] = b.built
+	if not b.built:
+		sites[b.id] = b
+		site_since[b.id] = [Sim.time, b.count(b.wants)]
+		return
+	var c := b.cls()
+	counts[c] = int(counts.get(c, 0)) + 1
+	if not PLAIN.has(c):
+		if not by_class.has(c):
+			by_class[c] = {}
+		by_class[c][b.id] = b
+
+
+func _forget(b: Building) -> void:
+	if _stale or not _known.has(b.id):
+		return
+	var c := b.cls()
+	if _known[b.id]:
+		counts[c] = int(counts.get(c, 0)) - 1
+		if by_class.has(c):
+			by_class[c].erase(b.id)
+	_known.erase(b.id)
+	sites.erase(b.id)
+	site_since.erase(b.id)
+
+
+func refresh() -> void:
+	if _stale:
+		_stale = false
+		for d in [by_class, counts, sites, site_since, _known]:
+			d.clear()
+		for id in World.buildings:
+			_index(World.buildings[id])
+	stock.clear()
+	stored = 0
+	room = 0
+	for c in World.STORAGE_CLASSES:
+		for b in built(c):
+			if not b.def["params"].has("accept"):
+				stored += b.count(b.inv)
+				room += int(b.def.get("capacity", 0))
+			for k in b.inv:
+				stock[k] = int(stock.get(k, 0)) + int(b.inv[k])
+	carried.clear()
+	for a in crew_list():
+		var load: Variant = a.get("carry")
+		if a.alive and load is Dictionary:
+			for k in load:
+				carried[k] = int(carried.get(k, 0)) + int(load[k])
+	for id in sites:
+		var left: int = sites[id].count(sites[id].wants)
+		if site_since[id][1] != left:
+			site_since[id] = [Sim.time, left]
+
+
+# ---------------------------------------------------------------- stock and buildings
+
+func have(item: String) -> int:
+	return int(stock.get(item, 0))
+
+
+func can_pay(cost: Dictionary) -> bool:
+	for k in cost:
+		if have(k) < int(cost[k]):
+			return false
+	return true
+
+
+func built(cls: String) -> Array:
+	return by_class.get(cls, {}).values()
+
+
+func has_built(def_id: String) -> bool:
+	return built_of(def_id) != null
+
+
+func built_of(def_id: String) -> Building:
+	for b in built(Defs.buildings.get(def_id, {}).get("class", "")):
+		if b.def_id == def_id:
+			return b
+	return null
+
+
+## The first blueprint that passes a test, or null.
+func site_where(test: Callable) -> Building:
+	for id in sites:
+		if test.call(sites[id]):
+			return sites[id]
+	return null
+
+
+func hub() -> Building:
+	var list := built("hub")
+	return null if list.is_empty() else list[0]
+
+
+func home() -> Vector2i:
+	var h := hub()
+	return Vector2i(h.centre()) if h != null else World.start_cell
+
+
+# ---------------------------------------------------------------- who makes what
+
+static func is_fluid(item: String) -> bool:
+	return Defs.items.get(item, {}).get("fluid", false)
+
+
+## Built machines set to a recipe that gives this item.
+func makers(item: String) -> Array:
+	return built("machine").filter(func(b: Building) -> bool:
+		return Defs.recipes.get(b.recipe, {}).get("out", {}).has(item))
+
+
+func diggers(item: String) -> Array:
+	# A new one learns what it digs only when it first runs.
+	return built("miner").filter(func(b: Building) -> bool:
+		return (b.data["item"] if b.data.get("item", "") != "" else deposit_under(b)) == item)
+
+
+## In storage, on its way or being made.
+func is_supplied(item: String) -> bool:
+	return have(item) > 0 or int(carried.get(item, 0)) > 0 or not makers(item).is_empty() or not diggers(item).is_empty()
+
+
+## What an extractor blueprint will dig.
+static func deposit_under(b: Building) -> String:
+	for c in b.cells():
+		var d: Dictionary = World.deposits.get(c, {})
+		if d.get("found", false) and b.def.get("needs_deposit", []).has(d["item"]):
+			return d["item"]
+	return ""
+
+
+## Unlocked building ids of one class that pass a test.
+static func unlocked(cls: String, test: Callable = Callable()) -> Array:
+	var out: Array = []
+	for id in World.unlocked_buildings:
+		var def: Dictionary = Defs.buildings.get(id, {})
+		if def.get("class", "") == cls and (not test.is_valid() or test.call(def)):
+			out.append(id)
+	return out
+
+
+static func machines_for(group: String) -> Array:
+	return unlocked("machine", func(d: Dictionary) -> bool: return d.get("machine", "") == group)
+
+
+static func extractors_for(item: String) -> Array:
+	return unlocked("miner", func(d: Dictionary) -> bool: return d.get("needs_deposit", []).has(item))
+
+
+static func is_raw(item: String) -> bool:
+	for id in Defs.buildings:
+		if Defs.buildings[id].get("needs_deposit", []).has(item):
+			return true
+	return false
+
+
+## The easiest unlocked recipe for an item: one a standing machine can run, then one whose machine can be
+## paid for, then one that is not done by hand. "" when there is none.
+func recipe_for(item: String) -> String:
+	var best := ""
+	var best_score := -1
+	for id in World.unlocked_recipes:
+		var r: Dictionary = Defs.recipes.get(id, {})
+		if not r.get("out", {}).has(item):
+			continue
+		var score := 0
+		for def_id in machines_for(r["machine"]):
+			var def: Dictionary = Defs.buildings[def_id]
+			var fit := 1
+			if float(def.get("power", 0.0)) > 0.0:
+				fit += 1
+			if can_pay(def["cost"]):
+				fit += 4
+			if has_built(def_id):
+				fit += 3
+			score = maxi(score, fit)
+		if score > best_score:
+			best = id
+			best_score = score
+	return best
+
+
+## Whether an input port of a kind ("belt" or "pipe") is still open. Returns its index or -1.
+static func open_port(b: Building, io: String, kind: String) -> int:
+	var list: Array = b.def.get("ports", [])
+	var system := Sim.sys("pipes" if kind == "pipe" else "belts")
+	for i in list.size():
+		if list[i]["io"] == io and list[i]["kind"] == kind:
+			if system == null or not system.has_method("port_connected") or not system.port_connected(b, i):
+				return i
+	return -1
+
+
+static func has_port(b: Building, io: String, kind: String) -> bool:
+	return b.def.get("ports", []).any(func(p: Dictionary) -> bool: return p["io"] == io and p["kind"] == kind)
+
+
+# ---------------------------------------------------------------- places on the map
+
+## Cells around a centre, ring by ring.
+static func _ring(r: int) -> Array:
+	if r == 0:
+		return [Vector2i.ZERO]
+	var out: Array = []
+	for i in range(-r, r):
+		out.append_array([Vector2i(i, -r), Vector2i(r, i), Vector2i(-i, r), Vector2i(-r, -i)])
+	return out
+
+
+## Nearest uncovered deposit cell near the hub where an extractor fits, or NONE.
+func deposit_spot(def_id: String, item: String) -> Vector2i:
+	return _find(def_id + "|" + item, home(), func(c: Vector2i) -> bool:
+		return World.deposits.get(c, {}).get("item", "") == item and World.can_place(def_id, c)["ok"], 0, SEARCH)
+
+
+## A deposit that a scan has found but that still lies in the shadow, or NONE.
+func shaded_deposit(item: String) -> Vector2i:
+	return _find("shade|" + item, home(), func(c: Vector2i) -> bool:
+		var d: Dictionary = World.deposits.get(c, {})
+		return d.get("item", "") == item and d.get("found", false) and not World.is_seen(c), 0, SEARCH)
+
+
+## A good free place for a building: near `near`, with some room around it and off the ore.
+func free_spot(def_id: String, near: Vector2i, gap: int = 3) -> Vector2i:
+	var size: Vector2i = Defs.buildings[def_id]["size"]
+	return _find("%s|%s" % [def_id, near], near, func(c: Vector2i) -> bool:
+		if not World.can_place(def_id, c)["ok"]:
+			return false
+		for y in range(-1, size.y + 1):
+			for x in range(-1, size.x + 1):
+				var at := c + Vector2i(x, y)
+				if World.object_at(at) != null or World.deposits.has(at):
+					return false
+		return true, gap, 14)
+
+
+func _find(key: String, mid: Vector2i, test: Callable, from: int, to: int) -> Vector2i:
+	# The place offered stays the same for as long as it is good. A search that failed rests a while.
+	var old: Array = _spots.get(key, [])
+	if not old.is_empty():
+		if old[0] == NONE and Time.get_ticks_msec() - int(old[1]) < 1500 and World.unlocked_buildings.size() == old[2]:
+			return NONE
+		if old[0] != NONE and test.call(old[0]):
+			return old[0]
+	var found := NONE
+	for r in range(from, to + 1):
+		var best := 1 << 30
+		for d in _ring(r):
+			var c: Vector2i = mid + d
+			if d.length_squared() < best and World.in_bounds(c) and test.call(c):
+				best = d.length_squared()
+				found = c
+		if found != NONE:
+			break
+	_spots[key] = [found, Time.get_ticks_msec(), World.unlocked_buildings.size()]
+	return found
+
+
+# ---------------------------------------------------------------- crew
+
+static func crew_list() -> Array:
+	var crew := Sim.sys("crew")
+	var list: Variant = crew.get("astronauts") if crew != null else null
+	return list if list is Array else []
+
+
+static func living() -> int:
+	var n := 0
+	for a in crew_list():
+		if a.alive:
+			n += 1
+	return n
+
+
+## Food or water in storage and canteens, counted in astronaut-days.
+func days_of(water: bool) -> float:
+	var items: Array = ["drinking_water"] if water else ["ration", "meal"]
+	var amount := 0.0
+	for item in items:
+		var n := have(item)
+		for b in built("canteen"):
+			n += int(b.inv.get(item, 0))
+		amount += n * (0.6 if item == "ration" else 1.0)
+	# One helping lasts from the moment they go to eat or drink until they do again.
+	return amount * 0.65 * (1.0 if water else 3.0)

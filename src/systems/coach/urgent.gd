@@ -1,0 +1,255 @@
+extends RefCounted
+## Problems that come before the next step, worst first. Each says what is wrong and one thing to do.
+
+const Planner := preload("res://src/systems/coach/planner.gd")
+const Facts := preload("res://src/systems/coach/facts.gd")
+const Words := preload("res://src/systems/coach/words.gd")
+const NONE := Vector2i(-1, -1)
+const SITE_WAIT := 60.0
+## No more than this many beds are asked for.
+const CREW_ENOUGH := 12
+## Problems that can wait: id -> [seconds they stay on the card, seconds until they come back]. A player
+## who knows and does not mind is not nagged, and still sees the next step.
+const PATIENCE := {"site_stuck": [90.0, 300.0], "no_recipe": [90.0, 300.0], "unpowered": [120.0, 300.0], "no_bed": [60.0, 600.0],
+	"storage_full": [180.0, 180.0]}
+
+var f: Facts
+var p: Planner
+
+
+func _init(facts: Facts, planner: Planner) -> void:
+	f = facts
+	p = planner
+
+
+static func _make(id: String, title: String, text: String, more: Dictionary = {}) -> Dictionary:
+	var s := Planner.make(id, title, text, more)
+	s["urgent"] = true
+	return s
+
+
+## Gives an ordinary step an urgent name. `otherwise` is used when there is nothing to build for it.
+func _turn(s: Dictionary, id: String, title: String, otherwise: String) -> Dictionary:
+	if s.is_empty():
+		return _make(id, title, otherwise)
+	if not s["blocked"]:
+		s["hint"] = "First step: %s" % Words.Words.lower_first(s["title"])
+	s["id"] = id
+	s["title"] = title
+	s["urgent"] = true
+	s["blocked"] = false
+	return s
+
+
+## Everything wrong right now, worst first. `step` is the ordinary next step.
+func list(step: Dictionary) -> Array:
+	var out: Array = []
+	_people(out)
+	_sites(out)
+	_machines(out, step)
+	_storage(out)
+	_beds(out)
+	for a in Facts.crew_list():
+		if a.alive and a.get("stuck") == true and a.state != "collapsed":
+			out.append(_make("walled_in", "%s is walled in" % a.name, "There is no way back to the hub. Use Remove on something next to them to open a path.",
+				{"target_cell": Vector2i(a.pos.round())}))
+			break
+	return out
+
+
+func _people(out: Array) -> void:
+	var crew := Sim.sys("crew")
+	var people := Facts.crew_list()
+	if crew == null or people.is_empty():
+		return
+	var able := 0
+	var down: Object = null
+	for a in people:
+		if a.alive and a.state == "collapsed":
+			if down == null or float(a.get("countdown")) < float(down.get("countdown")):
+				down = a
+		elif a.alive:
+			able += 1
+	if able == 0 and down == null:
+		out.append(_make("all_dead", "Nobody is left", "A relief ship with a new astronaut lands after a short while. Everything you built is still here."))
+		return
+	var dry := f.days_of(true) <= 0.0
+	var bare := f.days_of(false) <= 0.0
+	if down != null:
+		var text := "Someone from the crew will bring water and food if there is any in storage. Make sure they can walk there."
+		if able == 0:
+			text = "Nobody else is there to help. If the worst happens, a relief ship brings a new astronaut."
+		elif World.flags.get("rescue", false) and not f.built("medbay").is_empty():
+			text = "Someone from the crew will carry them to the medical bay. Make sure the way there is open."
+		elif dry and down.water <= 0.0:
+			text = "Help needs drinking water and there is none in storage. %s" % _first(p.source("drinking_water"), "The next bottle is on its way.")
+		elif bare and down.food <= 0.0:
+			text = "Help needs food and there is none in storage. %s" % _first(p.source("meal"), "The next meal is on its way.")
+		var left := float(down.get("countdown")) if down.get("countdown") != null else 0.0
+		out.append(_make("collapsed", "%s has collapsed" % down.name, text, {"target_cell": Vector2i(down.pos.round()),
+			"hint": "" if left <= 0.0 else ("About %d min left to help" % ceili(left / 60.0) if left > 60.0 else "Less than a minute left to help")}))
+	var thirsty := people.any(func(a: Object) -> bool: return a.alive and a.state == "thirsty")
+	var hungry := people.any(func(a: Object) -> bool: return a.alive and a.state == "hungry")
+	var n := maxi(1, Facts.living())
+	if dry and thirsty:
+		out.append(_turn(p.source("drinking_water"), "no_water", "There is nothing to drink", "Drinking water is on its way, but too slowly. Build another pump and still."))
+	if bare and hungry:
+		out.append(_turn(p.source("meal"), "no_food", "There is nothing to eat", "Meals are on their way, but too slowly. Build another crop dome and kitchen."))
+	if f.days_of(true) < n and not (dry and thirsty) and not _flowing("drinking_water"):
+		out.append(_turn(p.source("drinking_water"), "low_water", "Water runs out within a day", "Drinking water is made too slowly. Build another pump and still."))
+	if f.days_of(false) < n and not (bare and hungry) and not _flowing("meal"):
+		out.append(_turn(p.source("meal"), "low_food", "Food runs out within a day", "Meals are made too slowly. Build another crop dome and kitchen."))
+
+
+func _flowing(item: String) -> bool:
+	return f.makers(item).any(func(b: Building) -> bool: return b.data.get("working", false))
+
+
+static func _first(s: Dictionary, otherwise: String) -> String:
+	return "First step: %s." % Words.Words.lower_first(s["title"]) if Planner.usable(s) else otherwise
+
+
+func _sites(out: Array) -> void:
+	for id in f.sites:
+		var b: Building = f.sites[id]
+		if b.wants.is_empty() or Sim.time - float(f.site_since[id][0]) < SITE_WAIT:
+			continue
+		for item in b.wants:
+			if f.is_supplied(item):
+				var knot := _knot(item)
+				if not knot.is_empty():
+					out.append(knot)
+					return
+				continue
+			var s := p.source(item, int(b.wants[item]))
+			var title := "The %s waits for %s" % [Words.thing(b.def_id), Words.many(item)]
+			if not Planner.usable(s):
+				s = _make("site_stuck", title, "Nobody can make %s yet. Remove something you do not need to get its parts back." % Words.many(item), {"target_cell": Vector2i(b.centre())})
+			else:
+				s = _turn(s, "site_stuck", title, "Storage has run out of %s. The crew goes on as soon as more arrive." % Words.many(item))
+			s["hint"] = "Still missing: %s" % Words.amounts(b.wants)
+			out.append(s)
+			return
+
+
+## Goods stuck behind an unfinished belt that waits for those same goods.
+func _knot(item: String) -> Dictionary:
+	if f.have(item) > 0 or int(f.carried.get(item, 0)) > 0:
+		return {}
+	var at := NONE
+	var maker: Building = null
+	for b in f.makers(item) + f.diggers(item):
+		if b.data.get("working", false) or int(b.outbuf.get(item, 0)) <= 0:
+			return {}
+		var ports: Array = b.ports()
+		for i in ports.size():
+			var next := World.object_at(ports[i]["to"], b.level)
+			if ports[i]["io"] == "out" and next != null and next.built:
+				at = ports[i]["to"]
+				maker = b
+	if maker == null:
+		return {}
+	return _make("site_stuck", "An unfinished belt blocks the %s" % Words.thing(maker.def_id),
+		"The crew leaves goods to a belt once it is attached, so the %s are stuck. Use Remove on the marked piece and the crew carries them again." % Words.many(item),
+		{"target_cell": at})
+
+
+## Storage is full: everything that carries goods there comes to a stop.
+func _storage(out: Array) -> void:
+	if f.room <= 0 or f.stored < f.room - mini(20, f.room / 20) \
+			or f.site_where(func(b: Building) -> bool: return b.cls() == "storage") != null:
+		return
+	var best := ""
+	for id in Facts.unlocked("storage", func(d: Dictionary) -> bool: return not d["params"].has("accept")):
+		if f.can_pay(Defs.buildings[id]["cost"]) and (best == "" or int(Defs.buildings[id]["capacity"]) > int(Defs.buildings[best]["capacity"])):
+			best = id
+	var most := ""
+	for k in f.stock:
+		if most == "" or f.have(k) > f.have(most):
+			most = k
+	var s := _make("storage_full", "Storage is full", "Nothing else fits in, so work comes to a stop. Use up some %s or remove what makes too much." % Words.many(most))
+	var digger: Building = null
+	for b in f.diggers(most):
+		# One on a belt feeds a machine directly; without it that machine would starve.
+		if Facts.open_port(b, "out", "belt") >= 0 and (digger == null or b.def["cost"].size() < digger.def["cost"].size()):
+			digger = b
+	if digger != null and f.have(most) * 4 > f.stored:
+		s["text"] = "Most of it is %s, and nothing else fits in. Use Remove on the marked %s; you can build it again when the ore runs low." % [Words.many(most), Words.thing(digger.def_id)]
+		s["target_cell"] = Vector2i(digger.centre())
+	elif best != "":
+		s["text"] = "Nothing else fits in, so work comes to a stop. Open Build and place a %s near the hub." % Words.thing(best)
+		s["sheet"] = "build"
+		s["def_id"] = best
+		s["target_cell"] = f.free_spot(best, f.home())
+	s["hint"] = "Mostly %s: %d of %d" % [Words.many(most), f.have(most), f.stored]
+	out.append(s)
+
+
+func _machines(out: Array, step: Dictionary) -> void:
+	var idle: Building = null
+	var dark: Building = null
+	var many := 0
+	var grid: bool = World.flags.get("power_grid", false)
+	for b in f.built("machine"):
+		if b.recipe == "" and idle == null:
+			idle = b
+	if grid:
+		for cls in ["machine", "miner", "radar", "medbay", "station"]:
+			for b in f.built(cls):
+				if not b.powered and float(b.def.get("power", 0.0)) > 0.0:
+					many += 1
+					if dark == null:
+						dark = b
+	# The next step may be about this very machine, and says it better.
+	if idle != null and not step.get("id", "").begins_with("recipe:"):
+		var s := p.choose(idle, p.wanted_from(idle.def.get("machine", "")))
+		s["id"] = "no_recipe"
+		s["title"] = "The %s has nothing to do" % Words.thing(idle.def_id)
+		s["urgent"] = true
+		out.append(s)
+	if dark != null:
+		out.append(_power(dark, many))
+
+
+func _power(b: Building, many: int) -> Dictionary:
+	var title := "The %s has no power" % Words.thing(b.def_id) if many == 1 else "%d machines have no power" % many
+	var gens := f.built("generator")
+	var slow := "Without power machines run slowly."
+	var hint := "Without power they run at a third of their speed"
+	if gens.is_empty():
+		for id in Facts.unlocked("generator"):
+			var s := p.ensure(id, slow, f.free_spot(id, f.home()))
+			return _turn(s, "unpowered", title, slow)
+		return _make("unpowered", title, slow)
+	for g in gens:
+		var fuels: Dictionary = g.def["params"].get("fuel", {})
+		if not fuels.is_empty() and not fuels.keys().any(func(k: String) -> bool: return int(g.inv.get(k, 0)) > 0 or f.is_supplied(k)):
+			var fuel: String = fuels.keys()[0]
+			return _turn(p.source(fuel), "unpowered", title, "The %s has run out of %s." % [Words.thing(g.def_id), Words.many(fuel)])
+	var poles := Facts.unlocked("pole")
+	var power := Sim.sys("power")
+	if power != null and power.has_method("summary"):
+		var sum: Dictionary = power.summary()
+		if float(sum.get("use", 0.0)) > float(sum.get("gen", 0.0)) * 0.9 or poles.is_empty():
+			return _make("unpowered", title, "The machines ask for more power than there is. Open Build and add another generator, or give the ones you have more fuel.",
+				{"hint": hint, "sheet": "build", "def_id": gens[0].def_id})
+	return _make("unpowered", title, "Power reaches only what is near a power pole. Open Build and place poles from the generator to the marked building.",
+		{"hint": hint, "sheet": "build", "def_id": poles[0], "target_cell": Vector2i(b.centre())})
+
+
+func _beds(out: Array) -> void:
+	var crew := Sim.sys("crew")
+	var homes := Facts.unlocked("habitat")
+	if crew == null or homes.is_empty() or not Defs.milestone_order.all(func(id: String) -> bool:
+			return int(Defs.milestones[id]["tier"]) > 0 or World.milestones_done.has(id)):
+		return
+	var n := Facts.living()
+	if n == 0 or n >= CREW_ENOUGH or crew.beds() > n or f.site_where(func(b: Building) -> bool: return b.cls() == "habitat") != null:
+		return
+	var id := p.cheapest(homes)
+	var s := p.place(id, "New astronauts only come when there is a free bed.", f.free_spot(id, f.home()), {})
+	# Only once the parts are there: until then the next step is worth more.
+	if s["id"] == "place:" + id:
+		s = _turn(s, "no_bed", "No free bed", "")
+		s["hint"] = "%d astronauts, %d beds" % [n, crew.beds()]
+		out.append(s)
