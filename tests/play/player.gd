@@ -20,6 +20,8 @@ var log: Array = []
 var each_wait: Callable
 var collapses: int = 0
 var deaths: int = 0
+## Name -> when they got an instrument of their own.
+var owners: Dictionary = {}
 var _stage_from: float = 0.0
 var _down: Dictionary = {}
 var _searched: Dictionary = {}
@@ -83,6 +85,10 @@ func _watch() -> void:
 			printerr("  %s: %s collapsed (food %.2f, water %.2f)" % [clock(), a.name, a.food, a.water])
 		elif a.state != "collapsed":
 			_down.erase(a.name)
+		if not a.owns.is_empty() and not owners.has(a.name):
+			owners[a.name] = Sim.time
+			if not quiet:
+				print("  %7s  + %s owns %s" % [clock(), a.name, a.owns["item"]])
 	deaths = crew.graves.size()
 
 

@@ -338,6 +338,12 @@ static func _structures(all: Dictionary) -> void:
 		"height": "low", "sprite": "desk_computerScreen", "sprite_scale": 1.1, "cost": {"iron_plate": 2, "iron_rod": 1}, "build_time": 1.0})
 	_add(all, "arch", "Arch", "structures", "deco", "A proud gate astronauts can step through.", {
 		"height": "low", "sprite": "gate_complex", "sprite_scale": 1.3, "cost": {"steel_beam": 4, "steel_plate": 4}, "build_time": 4.0})
+	_add(all, "music_circle", "Music circle", "crew", "music_spot", "A lamp to sit around. Up to 4 play, others come to listen.", {
+		"size": Vector2i(2, 2), "height": "low", "sprite": "platform_large", "sprite_scale": 1.05, "tint": Color("e8b890"), "rotatable": false,
+		"cost": {"iron_plate": 8, "iron_rod": 6}, "build_time": 5.0, "params": {"players": 4, "radius": 6}})
+	_add(all, "bandstand", "Bandstand", "crew", "music_spot", "A stage for 7 players, and room for everyone to listen.", {
+		"size": Vector2i(3, 3), "height": "low", "sprite": "platform_large", "sprite_scale": 1.55, "tint": Color("d8a888"), "rotatable": false,
+		"cost": {"board": 20, "steel_beam": 8, "concrete": 30}, "build_time": 12.0, "params": {"players": 7, "radius": 10}})
 	# No milestone brings this one: the crew system unlocks it when someone has died.
 	_add(all, "memorial", "Memorial", "structures", "deco", "A quiet place to remember those we lost.", {
 		"height": "tall", "sprite": "pipe_supportLow", "sprite_scale": 1.0, "tint": Color(0.8, 1.05, 2.2), "rotatable": false, "cost": {"concrete": 6, "iron_plate": 2}, "build_time": 4.0})

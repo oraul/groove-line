@@ -1,18 +1,28 @@
 extends RefCounted
 ## Plays the real game with every system, the real content and the generated map: once from landing to the
-## second shipment, and once to the first shipment with a save and load on the way.
+## second shipment, and once to the first shipment with a save and load on the way. With --music it builds a music
+## circle as well, to see what the evenings cost.
 
 const Game := preload("res://tests/play/game.gd")
 const SAVE_AT := "power"
 const LAST := "first_shipment"
 ## Seconds. Something small goes up between the big shipments.
 const LONGEST_SILENCE := 900.0
+## With --music somebody has an instrument of their own by then.
+const OWNED_BY := 3600.0
 
 
 func run(main: Node) -> bool:
 	var g := Game.new(main)
 	if not g.play():
 		return false
+	var band := Sim.sys("band")
+	if band != null:
+		print("  %d evenings with the band, %d own an instrument" % [band.sessions.number,
+			Sim.sys("crew").astronauts.filter(func(a: Object) -> bool: return not a.owns.is_empty()).size()])
+		if main.args.has("music") and (g.owners.is_empty() or g.owners.values().min() > OWNED_BY):
+			printerr("  FAIL: nobody owned an instrument within the first hour")
+			return false
 	if g.collapses > 0 or g.deaths > 0:
 		printerr("  FAIL: %d astronauts collapsed and %d died in a colony that did everything right" % [g.collapses, g.deaths])
 		return false

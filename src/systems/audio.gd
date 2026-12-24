@@ -63,6 +63,8 @@ var phrase: int = -1
 ## Tests set this to move the music with Sim.step instead of with real time.
 var by_tick: bool = false
 var config_path: String = CONFIG
+## How loud the crew's band is from here, 0..1. The band system keeps it up to date while it plays.
+var session_near: float = 1.0
 ## Working machines on the screen play soft notes. Change it through set_factory_music, which stores it.
 var factory_music: bool = true
 var beds := Beds.new(self)
@@ -75,6 +77,10 @@ var _factory_voices: Array[Voice] = []
 var _queue: Array = []
 var _next: int = 0
 var _clock: float = 0.0
+## What the crew's band plays, beside the elevator's music and always behind it.
+var _session: Array = []
+var _session_next: int = 0
+var _session_clock: float = 0.0
 var _muted: bool = false
 ## False until the browser allows sound.
 var _awake: bool = true
@@ -219,7 +225,29 @@ func _add_notes(list: Array, lead: float) -> void:
 		_queue.append(n)
 
 
+## Plays one phrase of the crew's band: notes as from Score.build, sorted. The elevator goes first. False when
+## nothing will be heard.
+func play_session(notes: Array) -> bool:
+	if _muted or not _awake or notes_waiting() > 0:
+		return false
+	_session = notes
+	_session_next = 0
+	_session_clock = -0.15
+	return true
+
+
+## The band stops; notes that have begun ring out.
+func stop_session() -> void:
+	_session = []
+	_session_next = 0
+
+
+func session_waiting() -> int:
+	return _session.size() - _session_next
+
+
 func stop_music() -> void:
+	stop_session()
 	_queue = []
 	_next = 0
 	for v in _voices:
@@ -294,12 +322,27 @@ func _advance(dt: float) -> void:
 	for v in _sfx_voices:
 		_age(v, dt)
 	_places(dt)
+	_advance_session(dt)
 	if _next >= _queue.size():
 		return
 	_clock += dt
 	while _next < _queue.size() and float(_queue[_next]["t"]) <= _clock:
 		_play_note(_queue[_next])
 		_next += 1
+
+
+func _advance_session(dt: float) -> void:
+	if session_waiting() <= 0:
+		return
+	if Sim.speed == 0:
+		stop_session()
+		return
+	_session_clock += dt
+	while _session_next < _session.size() and float(_session[_session_next]["t"]) <= _session_clock:
+		var n: Dictionary = _session[_session_next]
+		_session_next += 1
+		if session_near > 0.02:
+			_play_note(n.merged({"db": float(n["db"]) + linear_to_db(session_near)}, true))
 
 
 func _age(v: Voice, dt: float) -> void:
@@ -357,6 +400,8 @@ func _places(dt: float) -> void:
 		return
 	if notes_waiting() > 0:
 		patter.follow(_clock)
+	elif session_waiting() > 0:
+		patter.follow(_session_clock)
 	else:
 		patter.advance(dt, beds.machines, Beds.closeness(view))
 

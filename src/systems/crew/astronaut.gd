@@ -99,8 +99,13 @@ var care: float = 0.0
 var care_left: float = 0.0
 
 # --- who they are, see life.gd ---
-## {line: a sentence or two, job, instrument, plays: bool}. Empty until life.give().
+## {line: a sentence or two, job, hobby, instrument (the word for it), favourite (its item id), plays: bool}. Empty
+## until life.give().
 var life: Dictionary = {}
+## Their own instrument, {item, day} or {}; how well they play (0..10) and how many evenings they played. See band.gd.
+var owns: Dictionary = {}
+var music: float = 0.0
+var sessions: int = 0
 ## The day of the colony's year they have their birthday on.
 var born: int = 0
 ## Which of Suit.COLORS the trim of their suit has.

@@ -9,6 +9,7 @@ const Traits := preload("res://src/data/traits.gd")
 const Conditions := preload("res://src/data/conditions.gd")
 const Mood := preload("res://src/systems/crew/mood.gd")
 const StoryPanel := preload("res://src/ui/crew/story_panel.gd")
+const FavouriteRow := preload("res://src/ui/band/favourite_row.gd")
 const REASONS := 4
 
 var _who: Object = null
@@ -23,6 +24,7 @@ var _hurt: VBoxContainer
 var _tags: HFlowContainer
 var _says: Label
 var _skills: Dictionary = {}
+var _favourite: FavouriteRow
 var _feels: Label
 var _why: GridContainer
 
@@ -56,6 +58,8 @@ func _init() -> void:
 	var skills := Parts.grid(2)
 	_skills = Parts.skill_grid(skills)
 	_now.add_child(skills)
+	_favourite = FavouriteRow.new()
+	_now.add_child(_favourite)
 	_feels = Kit.label("", 26)
 	_now.add_child(_feels)
 	_why = Parts.grid(2)
@@ -98,6 +102,7 @@ func show_person(a: Object) -> void:
 	_says.text = Traits.ALL[_open]["desc"] if _open != "" else "Tap a tag to see what it does."
 	for s in _skills:
 		_skills[s].value = float(a.skills[s]) / 10.0
+	_favourite.show_person(a)
 	_feels.text = "Feels %s" % Mood.word(a.mood).to_lower()
 	var why: Array = a.mood_why.slice(0, REASONS)
 	Kit.sync(_why, why.map(func(w: Array) -> Array: return [w[0], w[1] > 0.0]), func() -> void:

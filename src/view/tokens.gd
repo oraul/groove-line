@@ -59,15 +59,24 @@ static func paint(ci: CanvasItem, id: String, pos: Vector2, size: float) -> void
 	_show(ci, parts[1], pos, h)
 
 
+## An item somebody holds: turned, without a shadow, with a rim of its own colour and everything in the light `tone`.
+static func paint_turned(ci: CanvasItem, id: String, pos: Vector2, size: float, turn: float, rim: Color, tone: Color) -> void:
+	var h := size * 0.5
+	var parts := _parts(id, minf(size * RIM, RIM_MOST) / h)
+	if rim.a > 0.0:
+		_show(ci, parts[0], pos, h, rim, turn)
+	_show(ci, parts[1], pos, h, Color.TRANSPARENT, turn, tone)
+
+
 ## Only the outline of an item, filled with one colour.
 static func paint_silhouette(ci: CanvasItem, id: String, pos: Vector2, size: float, color: Color) -> void:
 	_show(ci, _parts(id, minf(size * RIM, RIM_MOST) / (size * 0.5))[0], pos, size * 0.5, color)
 
 
-static func _show(ci: CanvasItem, parts: Array, pos: Vector2, h: float, one: Color = Color.TRANSPARENT) -> void:
-	var to := Transform2D(0.0, Vector2(h, h), 0.0, pos)
+static func _show(ci: CanvasItem, parts: Array, pos: Vector2, h: float, one: Color = Color.TRANSPARENT, turn: float = 0.0, tone: Color = Color.WHITE) -> void:
+	var to := Transform2D(turn, Vector2(h, h), 0.0, pos)
 	for p in parts:
-		var c: Color = p[2] if one.a == 0.0 else one
+		var c: Color = p[2] * tone if one.a == 0.0 else one
 		if p[1] > 0.0:
 			ci.draw_polyline(to * (p[0] as PackedVector2Array), c, p[1] * h)
 		else:

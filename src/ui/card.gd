@@ -452,6 +452,12 @@ func _refresh_astronaut() -> void:
 		list.append(["home", "Show home", "", func() -> void:
 			hud.select_building(home)
 			hud.go_to(home.centre())])
+	var band := Sim.sys("band")
+	if band != null and a.get("owns") != null and band.can_give(a):
+		list.append(["give", band.give_label(a), "", func() -> void:
+			band.give(a)
+			hud.forget_stock()
+			refresh()])
 	_set_buttons(list)
 
 

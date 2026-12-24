@@ -161,6 +161,8 @@ func _instruments() -> void:
 	build("bell_foundry", near_hub(6, -6), "bell")
 	build("constructor", near_hub(6, -2), "tone_bar")
 	build("habitat", near_hub(-5, 12))
+	if main.args.has("music"):
+		build("music_circle", near_hub(-9, 6))
 	finish_building("bell foundry, elevator site and beds", 900.0)
 	stage("bell foundry and elevator site stand")
 	buy("2.1", 600.0)
