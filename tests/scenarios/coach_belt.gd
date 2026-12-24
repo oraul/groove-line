@@ -11,6 +11,6 @@ func setup(main: Node) -> void:
 	Sim.step(1)
 	var s := World.place("smelter", coach._facts.free_spot("smelter", World.of_class("miner")[0].cell), 0, 0, true)
 	Sim.sys("machines").set_recipe(s, "iron_ingot")
-	World.stock_add("iron_ingot", 20)
+	preload("res://tests/play/depot.gd").give("iron_ingot", 20)
 	coach.current()
 	main.hud.start_tool("belt")

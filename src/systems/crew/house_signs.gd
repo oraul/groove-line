@@ -77,13 +77,18 @@ func collect(view: WorldView, out: Array) -> void:
 		if view.zoom < SIGN_FROM:
 			continue
 		var up := 0.0
-		if b.cls() == "canteen" or (b.cls() == "hub" and not tables):
+		if b.cls() == "canteen" or (b.cls() == "hub" and not tables and _feeds(b)):
 			view.add_sign(_stock.bind(view, b))
 			up = 40.0
 		if view.zoom >= HEADS_FROM:
 			var who: Array = crew.astronauts.filter(func(a: Astronaut) -> bool: return a.inside == b.id and a.indoor > 0.5)
 			if not who.is_empty():
 				view.add_sign(_heads.bind(view, b, who, up))
+
+
+## The hub carries the sign while its landing supplies last, and when nobody has anything left.
+func _feeds(hub: Building) -> bool:
+	return crew.needs.table() in ["hub", ""] or hub.inv.has("drinking_water")
 
 
 # ---------------------------------------------------------------- doors

@@ -31,9 +31,11 @@ extends Node
 ##                            where people go in, like a port; shift draws the door that much nearer to the middle of the wall, in cells;
 ##                            wall draws a door for pictures without one, that far back from the edge, step pixels up.
 ##                            Classes hub, habitat, canteen and medbay have one in the middle of the front without it
-##   capacity: int            total items a storage holds (of each item with params.each = true), or per-item buffer size
+##   capacity: int            total items a storage holds (of each item with params.each = true; params.kinds = how many
+##                            different ones, params.accept = the only ones), or per-item buffer size
 ##   needs_deposit: Array     item ids, for extractors that must stand on a deposit
 ##   on_rough: bool           may be placed on rough ground without a foundation
+##   retired: bool            only stands in old saves: no milestone brings it and it is not offered
 ##   params: Dictionary       anything else the owning system needs }
 ##   Defs fills in `id` and `unlock` (the milestone id that unlocks it, "" if available from the start).
 ##

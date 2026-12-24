@@ -53,14 +53,19 @@ func lasts(portions: float, a_day: float) -> String:
 	return "about %d day%s for %s" % [d, "" if d == 1 else "s", who]
 
 
-## The place where the crew eats and drinks: "canteen", "hub", or "" when there is neither.
+## Where the crew eats and drinks: "canteen"; without one "hub" while the landing supplies last, then "storage";
+## "" when there is nothing.
 func table() -> String:
 	if not crew.work.canteens.is_empty():
 		return "canteen"
+	var out := ""
 	for id in crew.work.stores:
-		if crew.work.stores[id].cls() == "hub":
-			return "hub"
-	return ""
+		var b: Building = crew.work.stores[id]
+		if int(b.inv.get(WATER, 0)) > 0 or as_meals(b.inv) > 0.0:
+			if b.cls() == "hub":
+				return "hub"
+			out = "storage"
+	return out
 
 
 # ---------------------------------------------------------------- what someone is doing
@@ -118,6 +123,8 @@ func outlook(a: Astronaut) -> String:
 		out.append("Eats and drinks in the canteen.")
 	elif at == "hub":
 		out.append("Will drink at the hub: there is no canteen yet.")
+	elif at == "storage":
+		out.append("Eats and drinks from storage: there is no canteen yet.")
 	if doing != "sleep":
 		var home: Building = World.buildings.get(a.home)
 		out.append("Sleeps in the %s." % called(home) if home != null else "No free bed: sleeps on the floor by the hub.")
@@ -183,7 +190,7 @@ func at_home(b: Building) -> String:
 
 func at_hub(b: Building) -> String:
 	var who: Array = crew.indoors.residents(b).map(func(a: Astronaut) -> String: return a.name)
-	var text := "" if not crew.work.canteens.is_empty() else "The crew eats and drinks here until there is a canteen."
+	var text := "The crew eats and drinks here until there is a canteen." if table() == "hub" else ""
 	if not who.is_empty():
 		text += ("\n" if text != "" else "") + "Sleeps here: %s." % ", ".join(who)
 	return text

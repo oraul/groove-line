@@ -21,6 +21,7 @@ const SYSTEMS := [
 	["belts", "res://src/systems/belts.gd", 40],
 	["pipes", "res://src/systems/pipes.gd", 45],
 	["crew", "res://src/systems/crew.gd", 50],
+	["storage", "res://src/systems/storage.gd", 58],
 	["progress", "res://src/systems/progress.gd", 60],
 	["trains", "res://src/systems/trains.gd", 70],
 	["audio", "res://src/systems/audio.gd", 80],

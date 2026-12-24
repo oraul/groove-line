@@ -216,34 +216,42 @@ func _knot(item: String) -> Dictionary:
 		{"target_cell": at})
 
 
-## Storage is full: everything that carries goods there comes to a stop.
+## Goods wait because no storage has room for them: name them and the store to build.
 func _storage(out: Array) -> void:
-	if f.room <= 0 or f.stored < f.room - mini(20, f.room / 20) \
-			or f.site_where(func(b: Building) -> bool: return b.cls() == "storage") != null:
+	var crew := Sim.sys("crew")
+	var waiting: Array = crew.work.homeless() if crew != null and crew.get("work") != null else []
+	if waiting.is_empty() or f.site_where(func(b: Building) -> bool: return b.cls() == "storage") != null:
 		return
+	var item: String = waiting[0]
+	var from: Building = null
+	for b in f.makers(item) + f.diggers(item) + f.built("pile"):
+		if int(b.outbuf.get(item, 0)) > 0 or b.inv.has(item):
+			from = b
+			break
+	var near := Vector2i(from.centre()) if from != null else f.home()
+	var s := _make("storage_full", "No room for the %s" % Words.many(item), "Use up some of what is stored, or remove what makes too much of it.")
 	var best := ""
-	for id in Facts.unlocked("storage", func(d: Dictionary) -> bool: return not d["params"].has("accept")):
-		if f.can_pay(Defs.buildings[id]["cost"]) and (best == "" or int(Defs.buildings[id]["capacity"]) > int(Defs.buildings[best]["capacity"])):
+	for id in Facts.stores_for(item):
+		if f.can_pay(Defs.buildings[id]["cost"]):
 			best = id
-	var most := ""
-	for k in f.stock:
-		if most == "" or f.have(k) > f.have(most):
-			most = k
-	var s := _make("storage_full", "Storage is full", "Nothing else fits in, so work comes to a stop. Use up some %s or remove what makes too much." % Words.many(most))
-	var digger: Building = null
-	for b in f.diggers(most):
-		# One on a belt feeds a machine directly; without it that machine would starve.
-		if Facts.open_port(b, "out", "belt") >= 0 and (digger == null or b.def["cost"].size() < digger.def["cost"].size()):
-			digger = b
-	if digger != null and f.have(most) * 4 > f.stored:
-		s["text"] = "Most of it is %s, and nothing else fits in. Use Remove on the marked %s; you can build it again when the ore runs low." % [Words.many(most), Words.thing(digger.def_id)]
-		s["target_cell"] = Vector2i(digger.centre())
-	elif best != "":
-		s["text"] = "Nothing else fits in, so work comes to a stop. Open Build and place a %s near the hub." % Words.thing(best)
+	if best != "":
+		s["text"] = "Every store is full or takes other goods. Open Build and place a %s on the marked spot." % Words.thing(best)
 		s["sheet"] = "build"
 		s["def_id"] = best
-		s["target_cell"] = f.free_spot(best, f.home())
-	s["hint"] = "Mostly %s: %d of %d" % [Words.many(most), f.have(most), f.stored]
+		s["target_cell"] = f.free_spot(best, near)
+	else:
+		# Nothing can be built: stop the largest pile of ore from growing.
+		var most := ""
+		for k in f.stock:
+			if not f.diggers(k).is_empty() and (most == "" or f.have(k) > f.have(most)):
+				most = k
+		for b in f.diggers(most):
+			# One on a belt feeds a machine directly; without it that machine would starve.
+			if Facts.open_port(b, "out", "belt") >= 0:
+				s["text"] = "Most of what is stored is %s. Use Remove on the marked %s; its parts pay for new storage." % [Words.many(most), Words.thing(b.def_id)]
+				s["target_cell"] = Vector2i(b.centre())
+				break
+	s["hint"] = "Also waiting: %s" % Words.shorten(waiting.slice(1).map(Words.many)) if waiting.size() > 1 else ""
 	out.append(s)
 
 

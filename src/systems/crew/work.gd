@@ -29,16 +29,28 @@ const FOODS := ["meal", "ration"]
 ## Outputs smaller than a full load are fetched after this many seconds.
 const PATIENCE := 8.0
 ## Nobody carries more of an item to storage than this, or a forgotten dig site would fill every store with
-## ore and keep the crew busy for ever. Belts have no such limit.
+## ore and keep the crew busy for ever. Belts have no such limit. With little storage it is less, see share().
 const ENOUGH_RAW := 120
 const ENOUGH := 200
-const ENOUGH_INSTRUMENTS := 20
+const ENOUGH_INSTRUMENTS := 8
+const ENOUGH_SETS := 4
+## Instruments and sets stored beyond what is ordered.
+const SPARE_ORDERED := 2
+## Each kind of goods may take up one part in this many of the storage the crew fills, one in as many as there are
+## kinds when there are more, and never less than SHARE_LEAST.
+const SHARE_PARTS := 4
+const SHARE_LEAST := 12
+## Ticks after which "nobody has room for this" is old news.
+const NEWS := 100
+## Seconds someone waits with goods that fit nowhere before laying them down.
+const HOLD := 5.0
 const SPARE_FROM := 20
 const SPARE_TO := 100
 ## Ticks before trying again to reach something that could not be reached.
 const AVOID_TICKS := 200
 const SITES_PER_PASS := 40
 const HAULS_PER_PASS := 30
+const HAULS_AT_LEAST := 4
 ## With this much of a product in storage, the machine that makes it can wait until the others are served.
 const PLENTY := 60
 ## Ticks between looks at what is short.
@@ -64,7 +76,7 @@ const BUILD_PRACTICE := 0.05
 const HAUL_PRACTICE := 0.008
 const CARE_PRACTICE := 0.4
 ## Classes that never need anything carried to or from them.
-const PASSIVE := ["storage", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift",
+const PASSIVE := ["storage", "hub", "pile", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift",
 	"pipe", "valve", "tank", "foundation", "platform", "stairs", "walkway", "deco", "pole", "switch", "battery",
 	"habitat", "landing_pad", "dish", "radar", "track", "station"]
 const UNCOUNTED := ["ore", "water", "coal", "limestone", "concrete", "plastic", "wire", "cable", "wood", "quartz",
@@ -77,6 +89,8 @@ var sites: Dictionary = {}
 var marked: Dictionary = {}
 var active: Dictionary = {}
 var stores: Dictionary = {}
+## Those among the stores that are to be emptied: loose goods on the ground, and what the player wants cleared.
+var clearing: Dictionary = {}
 var canteens: Dictionary = {}
 var medbays: Dictionary = {}
 var bed_homes: Dictionary = {}
@@ -88,11 +102,28 @@ var _output_since: Dictionary = {}
 ## Building id -> seconds of dismantling done.
 var _taken_apart: Dictionary = {}
 ## Active buildings by how pressing their carrying is, see _rank(), and where each round goes on.
-var _ranks: Array = [[], [], []]
-var _haul_at: Array = [0, 0, 0]
+var _ranks: Array = [[], [], [], []]
+var _haul_at: Array = [0, 0, 0, 0]
 var _ranked: int = -RANK_EVERY
 ## Items a site or the elevator is waiting for and storage does not have enough of.
 var _missed: Dictionary = {}
+## Stores that belts use: the crew brings them only what their filter names.
+var _by_belt: Dictionary = {}
+## Room in the stores the crew fills: in those that take anything, and item -> in those meant for it.
+var _room: int = 0
+var _room_own: Dictionary = {}
+var _kinds: int = 0
+## Item -> the most that a goal, the elevator or the sites ask for.
+var _asked: Dictionary = {}
+## Item -> tick when the crew last left it: as much is stored as it may be, or nothing has room for it.
+var _plenty: Dictionary = {}
+var _homeless: Dictionary = {}
+var _raw: Dictionary = {}
+var _raw_for: int = 0
+var _sets: Dictionary = {}
+var _sets_for: int = 0
+## Astronaut -> tick since when they hold goods that fit nowhere.
+var _holding: Dictionary = {}
 # Totals of what current jobs will still do, refreshed before planning.
 var _out: Dictionary = {}
 var _in: Dictionary = {}
@@ -105,11 +136,12 @@ func _init(owner: Node, walk: RefCounted) -> void:
 
 
 func clear() -> void:
-	for d in [sites, marked, active, stores, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands]:
+	for d in [sites, marked, active, stores, clearing, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands,
+			_by_belt, _room_own, _asked, _plenty, _homeless, _raw, _holding]:
 		d.clear()
 	_ready_to_index = false
-	_ranks = [[], [], []]
-	_haul_at = [0, 0, 0]
+	_ranks = [[], [], [], []]
+	_haul_at = [0, 0, 0, 0]
 	_ranked = -RANK_EVERY
 	_missed.clear()
 
@@ -126,6 +158,9 @@ func index(b: Building) -> void:
 	var c := b.cls()
 	if World.STORAGE_CLASSES.has(c):
 		stores[b.id] = b
+		if c == "pile" or b.data.get("clearing", false):
+			clearing[b.id] = b
+		_ranked = -RANK_EVERY
 	if c == "canteen":
 		canteens[b.id] = b
 	elif c == "medbay":
@@ -137,7 +172,7 @@ func index(b: Building) -> void:
 
 
 func forget(b: Building) -> void:
-	for d in [sites, marked, active, stores, canteens, medbays, bed_homes]:
+	for d in [sites, marked, active, stores, clearing, canteens, medbays, bed_homes]:
 		d.erase(b.id)
 
 
@@ -205,24 +240,98 @@ func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictiona
 	return best
 
 
-func _drop_off(item: String, from: Vector2i, a: Astronaut = null) -> Building:
+## The nearest storage that takes `item`, one with room for all `n` before one with less, or null. Storage on a
+## belt only counts when its filter names the item, or whatever is lying about would end up on the belt.
+func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1) -> Building:
 	var best: Building = null
 	var best_d := 1e12
 	for id in stores:
 		var b: Building = stores[id]
-		if b.remove_marked or b.def["params"].get("belts_only", false) or not World.accepts(b, item) or (a != null and _avoided(a, b)):
+		if _by_belt.has(id) and not b.data.get("filter", []).has(item) or (a != null and _avoided(a, b)):
 			continue
-		var d := Vector2(b.cell - from).length_squared()
+		var room := room_for(b, item)
+		if room <= 0:
+			continue
+		var d := b.centre().distance_squared_to(from) + (1e9 if room < n else 0.0)
 		if d < best_d:
 			best = b; best_d = d
 	return best
 
 
-## How much of an item the crew piles up in storage by hand.
-static func _enough(from: Building, item: String) -> int:
-	if from.cls() == "miner":
-		return ENOUGH_RAW
-	return ENOUGH_INSTRUMENTS if Art.is_instrument(item) else ENOUGH
+## Room for an item in a storage, less what is already on its way there.
+func room_for(b: Building, item: String) -> int:
+	var n: int = World.room_in(b, item)
+	var coming: Dictionary = _in.get(b.id, {})
+	if n <= 0 or coming.is_empty():
+		return n
+	var params: Dictionary = b.def["params"]
+	if params.has("kinds") and not b.inv.has(item) and not coming.has(item):
+		var kinds := b.inv.size()
+		for k in coming:
+			if not b.inv.has(k):
+				kinds += 1
+		if kinds >= int(params["kinds"]):
+			return 0
+	for k in coming:
+		if k == item or not params.get("each", false):
+			n -= int(coming[k])
+	return maxi(0, n)
+
+
+## How much of an item the crew piles up in storage by hand: what is meant for it alone, else a fair part of the
+## room there is, and always enough for what the goals and sites ask.
+func share(item: String) -> int:
+	if _ranked < 0:
+		_rank()
+	var asked := int(_asked.get(item, 0))
+	var most := ENOUGH
+	if _is_raw(item):
+		most = ENOUGH_RAW
+	elif _is_instrument(item):
+		most = maxi(ENOUGH_INSTRUMENTS, asked + SPARE_ORDERED)
+	elif _is_set(item):
+		most = maxi(ENOUGH_SETS, asked + SPARE_ORDERED)
+	var part := maxi(_room / maxi(SHARE_PARTS, _kinds), SHARE_LEAST)
+	return maxi(maxi(mini(part, most), mini(asked, ENOUGH)), int(_room_own.get(item, 0)))
+
+
+static func _is_instrument(item: String) -> bool:
+	return Art.is_instrument(item)
+
+
+## Whether an item is packed from instruments, or from such sets.
+func _is_set(item: String, deep: int = 0) -> bool:
+	if _sets_for != Defs.recipes.size():
+		_sets_for = Defs.recipes.size()
+		_sets.clear()
+	if not _sets.has(item):
+		var found := false
+		for id in Defs.recipes:
+			if Defs.recipes[id]["out"].has(item):
+				for k in Defs.recipes[id]["in"]:
+					found = found or _is_instrument(k) or (deep < 3 and _is_set(k, deep + 1))
+		_sets[item] = found
+	return _sets[item]
+
+
+func _is_raw(item: String) -> bool:
+	if _raw_for != Defs.buildings.size():
+		_raw_for = Defs.buildings.size()
+		_raw.clear()
+		for id in Defs.buildings:
+			for k in Defs.buildings[id].get("needs_deposit", []):
+				_raw[k] = true
+	return _raw.has(item)
+
+
+## Items the crew brings no more of at present, because enough of them is stored.
+func plenty() -> Array:
+	return _plenty.keys().filter(func(k: String) -> bool: return World.tick - int(_plenty[k]) < NEWS)
+
+
+## Items that wait because no storage has room for them.
+func homeless() -> Array:
+	return _homeless.keys().filter(func(k: String) -> bool: return World.tick - int(_homeless[k]) < NEWS)
 
 
 func _avoided(a: Astronaut, b: Building) -> bool:
@@ -296,7 +405,8 @@ func _nearest(free: Array, to: Building, places: Array) -> Astronaut:
 	var best: Astronaut = null
 	var best_d := 1e12
 	for a in free:
-		var ok := true
+		# Whoever still holds something puts that down first, see personal().
+		var ok: bool = a.carry.is_empty()
 		for p in places:
 			if _avoided(a, p):
 				ok = false
@@ -323,12 +433,25 @@ func personal(a: Astronaut) -> bool:
 	if not a.carry.is_empty():
 		var steps: Array = []
 		for item in a.carry:
-			var s := _drop_off(item, a.cell(), a)
+			var s := _drop_off(item, a.pos, a, int(a.carry[item]))
 			if s != null:
 				steps.append({"do": "give", "b": s, "items": {item: a.carry[item]}})
+			else:
+				_homeless[item] = World.tick
 		if not steps.is_empty():
+			_holding.erase(a)
 			_start(a, "stow", steps)
 			return true
+		if not _holding.has(a):
+			_holding[a] = World.tick
+		elif (World.tick - int(_holding[a])) * Sim.TICK >= HOLD:
+			# Nobody can work with full hands.
+			_holding.erase(a)
+			for item in a.carry:
+				World.drop_loose(item, int(a.carry[item]), a.cell())
+			a.carry = {}
+	else:
+		_holding.erase(a)
 	if crew.Health.needs_rest(a):
 		var bed := _sick_bed(a)
 		_start(a, "rest", [{"do": "rest", "b": bed} if bed != null else {"do": "nap", "t": SLEEP_TIME, "ill": true}])
@@ -693,13 +816,17 @@ func demand(b: Building) -> Dictionary:
 
 ## The crew does not feed the last of an item to a machine whose product is already plentiful: with a pile of
 ## frames and no beams, the beams go to storage, where builders and milestones can have them.
-static func spared(b: Building, item: String) -> bool:
+func spared(b: Building, item: String) -> bool:
 	if b.cls() != "machine" or not Defs.recipes.has(b.recipe):
 		return false
 	var least := 1 << 30
 	for p in Defs.recipes[b.recipe]["out"]:
-		least = mini(least, World.stock(p))
-	return least >= SPARE_FROM and World.stock(item) < mini(least, SPARE_TO)
+		var have := World.stock(p)
+		if have < int(_asked.get(p, 0)):
+			return false
+		least = mini(least, have)
+	# With little storage an item may never pile up beyond its share.
+	return least >= SPARE_FROM and World.stock(item) < mini(mini(least, SPARE_TO), share(item) - CARRY)
 
 
 ## With less than this at hand a building is supplied at once; with more it waits until a full load fits.
@@ -717,10 +844,13 @@ func _assign_hauls(free: Array) -> void:
 	if World.tick - _ranked >= RANK_EVERY or World.tick < _ranked:
 		_ranked = World.tick
 		_rank()
+	if not clearing.is_empty():
+		_assign_clearing(free)
 	var left := HAULS_PER_PASS
 	for r in _ranks.size():
 		var ids: Array = _ranks[r]
-		for i in mini(left, ids.size()):
+		# Even what is least pressing gets a look now and then.
+		for i in mini(maxi(left, HAULS_AT_LEAST), ids.size()):
 			if free.is_empty():
 				return
 			left -= 1
@@ -733,9 +863,90 @@ func _assign_hauls(free: Array) -> void:
 			_haul_to(b, free)
 
 
+## Puts goods from the ground, and from storage the player wants empty, where there is room. No more than half the
+## crew does this at once.
+func _assign_clearing(free: Array) -> void:
+	var busy := 0
+	for a in crew.astronauts:
+		if a.job.has("clear"):
+			busy += 1
+	if busy * 2 >= crew.living():
+		return
+	for id in clearing:
+		if free.is_empty():
+			return
+		var b: Building = clearing[id]
+		for item in b.inv:
+			var n := available(b, item)
+			if n <= 0:
+				continue
+			var a := _nearest(free, b, [b])
+			if a == null:
+				break
+			n = mini(n, a.hands(CARRY))
+			var dest := _drop_off(item, b.centre(), a, n)
+			if dest == null:
+				_homeless[item] = World.tick
+				continue
+			n = mini(n, room_for(dest, item))
+			_start(a, "haul", [{"do": "take", "b": b, "items": {item: n}}, {"do": "give", "b": dest, "items": {item: n}}])
+			a.job["clear"] = true
+			free.erase(a)
+			return
+
+
+## Looks up how much room there is, for how many kinds of goods, and how much of each the colony is after.
+func _survey() -> void:
+	_by_belt.clear()
+	_room_own.clear()
+	_asked.clear()
+	_room = 0
+	var kinds := {}
+	for id in stores:
+		var b: Building = stores[id]
+		if b.cls() != "storage":
+			continue
+		var only: Array = World.filter_of(b)
+		if World.on_belt(b):
+			_by_belt[id] = true
+			if b.data.get("filter", []).is_empty():
+				continue
+		if b.remove_marked or b.data.get("clearing", false):
+			continue
+		var cap := int(b.def.get("capacity", 0))
+		if only.is_empty():
+			_room += cap
+			for k in b.inv:
+				kinds[k] = true
+		else:
+			for k in only:
+				_room_own[k] = int(_room_own.get(k, 0)) + ceili(float(cap) / only.size())
+	_kinds = kinds.size()
+	var ask := func(cost: Dictionary) -> void:
+		for k in cost:
+			_asked[k] = maxi(int(_asked.get(k, 0)), int(cost[k]))
+	var progress := Sim.sys("progress")
+	if progress != null and progress.has_method("available"):
+		for id in progress.available():
+			ask.call(Defs.milestones[id].get("cost", {}))
+	var all := {}
+	for id in sites:
+		for k in sites[id].wants:
+			all[k] = int(all.get(k, 0)) + int(sites[id].wants[k])
+	ask.call(all)
+	for id in active:
+		if active[id].cls() == "elevator":
+			ask.call(active[id].wants)
+			# What goes up next can be made while the tower still grows.
+			if progress != null and progress.get("stage") == "build" and progress.section < Defs.elevator.size():
+				ask.call(Defs.elevator[progress.section].get("ship", {}))
+
+
 ## Sorts active buildings: first what keeps the colony alive and what leads to a part some site is waiting for,
 ## then whatever makes something storage has little of, then the rest.
 func _rank() -> void:
+	_ranked = World.tick
+	_survey()
 	var stock := {}
 	for id in stores:
 		var inv: Dictionary = stores[id].inv
@@ -761,24 +972,27 @@ func _rank() -> void:
 				for item in r["in"]:
 					if int(stock.get(item, 0)) < PLENTY:
 						wanted[item] = true
-	_ranks = [[], [], []]
+	_ranks = [[], [], [], []]
 	for id in active:
 		_ranks[_rank_of(active[id], wanted, stock)].append(id)
 
 
-static func _rank_of(b: Building, wanted: Dictionary, stock: Dictionary) -> int:
+## 0 for what the elevator has ordered, 1 for what keeps people and machines going and what leads to a missing
+## part, 3 for machines whose goods lie about in plenty.
+func _rank_of(b: Building, wanted: Dictionary, stock: Dictionary) -> int:
 	var makes: Array = []
 	match b.cls():
 		"machine": makes = Defs.recipes.get(b.recipe, {}).get("out", {}).keys()
 		"miner": makes = b.outbuf.keys()
-		"generator", "canteen": return 0
-		_: return 1
-	var rank := 2
+		"elevator": return 0
+		"generator", "canteen": return 1
+		_: return 2
+	var rank := 3
 	for item in makes:
 		if wanted.has(item):
-			return 0
-		if int(stock.get(item, 0)) < PLENTY:
-			rank = 1
+			return 1
+		if int(stock.get(item, 0)) < mini(maxi(PLENTY, int(_asked.get(item, 0))), share(item)):
+			rank = 2
 	return rank
 
 
@@ -806,13 +1020,21 @@ func _haul_from(b: Building, free: Array) -> bool:
 			var c: Building = active[id]
 			if c == b or not c.built or _avoided(a, c):
 				continue
+			if _missed.has(item) and c.cls() == "machine" and not _makes_missed(c):
+				continue
 			var d := (c.centre() - b.centre()).length_squared()
 			if d < best_d and int(demand(c).get(item, 0)) >= n and hand_fed(c):
 				dest = c; best_d = d
-		if dest == null and World.stock(item) < _enough(b, item):
-			dest = _drop_off(item, b.cell, a)
 		if dest == null:
-			continue
+			if World.stock(item) >= share(item):
+				_plenty[item] = World.tick
+				continue
+			dest = _drop_off(item, b.centre(), a, n)
+			if dest == null:
+				_homeless[item] = World.tick
+				continue
+			_homeless.erase(item)
+			n = mini(n, room_for(dest, item))
 		_output_since.erase(b.id)
 		_start(a, "haul", [{"do": "take", "b": b, "items": {item: n}}, {"do": "give", "b": dest, "items": {item: n}}])
 		free.erase(a)
@@ -1027,9 +1249,18 @@ func _do_take(a: Astronaut, s: Dictionary, dt: float) -> void:
 			a.carry[item] = int(a.carry.get(item, 0)) + got
 			got_any = true
 	if got_any:
+		_note_trip(s["b"])
 		_next(a)
 	else:
 		drop(a)
+
+
+## Storage counts how often somebody comes.
+static func _note_trip(b: Building) -> void:
+	if World.STORAGE_CLASSES.has(b.cls()):
+		var storage := Sim.sys("storage")
+		if storage != null:
+			storage.trip(b)
 
 
 func _do_give(a: Astronaut, s: Dictionary, dt: float) -> void:
@@ -1038,6 +1269,7 @@ func _do_give(a: Astronaut, s: Dictionary, dt: float) -> void:
 		if not _pause(a, s, 0.2, dt):
 			return
 		s["given"] = true
+		_note_trip(b)
 		for item in s["items"]:
 			var has := mini(int(a.carry.get(item, 0)), int(s["items"][item]))
 			var took: int = World.insert(b, item, has) if has > 0 else 0

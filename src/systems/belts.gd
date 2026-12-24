@@ -151,12 +151,17 @@ func _on_changed(b: Building) -> void:
 
 
 func _on_removed(b: Building) -> void:
+	_unhook(b)
 	if CLASSES.has(b.cls()):
 		# Whatever was riding on it goes to storage with the rest of its parts.
 		for key: String in ["items", "items2"]:
-			for it: Array in b.data.get(key, []):
-				World.refund(it[0], 1)
+			var riding: Array = b.data.get(key, [])
 			b.data.erase(key)
+			for it: Array in riding:
+				World.refund(it[0], 1, b.cell)
+
+
+func _unhook(b: Building) -> void:
 	if _full:
 		return
 	if CLASSES.has(b.cls()):
@@ -444,6 +449,15 @@ func _link(p: Piece) -> void:
 			lane.from_building[s] = f[0]
 			lane.sources += 1
 		lane.feeders += 1
+	# Goods leave storage only on a belt that starts there. Other belts may run past it without picking anything up,
+	# or every store beside a line would spill its goods onto it.
+	for lane: Lane in p.lanes:
+		if lane.from_lane.any(func(l: Lane) -> bool: return l != null):
+			for s: int in [0, 1, 3]:
+				if lane.from_building[s] != null and lane.from_building[s].cls() == "storage":
+					lane.from_building[s] = null
+					lane.sources -= 1
+					lane.feeders -= 1
 	if p.lanes[0].feeders > 1:
 		if not b.data.has("served"):
 			b.data["served"] = [0, 0, 0, 0]
@@ -737,7 +751,8 @@ func port_connected(b: Building, port_index: int) -> bool:
 	if p == null or not p.built:
 		return false
 	var i := _entry(p, b.level, port["dir"])
-	return i >= 0 and _leads_on(p.lanes[mini(i, p.lanes.size() - 1)])
+	var lane: Lane = p.lanes[mini(i, p.lanes.size() - 1)] if i >= 0 else null
+	return lane != null and (b.cls() != "storage" or lane.from_building.has(b)) and _leads_on(lane)
 
 
 ## Whether the finished belts from here on reach a building (or a splitter). A line that is still being

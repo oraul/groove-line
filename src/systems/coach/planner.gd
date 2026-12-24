@@ -18,7 +18,7 @@ var claims: Dictionary = {}
 ## What has been holding up a goal: item -> [seconds, Sim.time last seen, how many make it].
 var short: Dictionary = {}
 
-## Building id -> [whether a belt can reach the hub, Sim.time of the check].
+## Building id -> [whether a belt can reach storage, Sim.time of the check].
 var _ways: Dictionary = {}
 var _in_more: bool = false
 
@@ -151,20 +151,35 @@ func _clogged(item: String) -> Building:
 	return null
 
 
-## A belt from there to the hub, if one can be laid.
+## A belt from there into storage, if one can be laid.
 func _carry_off(b: Building, item: String) -> Dictionary:
 	var belts := Facts.unlocked("belt")
 	var router := Sim.sys("belts")
-	if belts.is_empty() or f.hub() == null or router == null:
+	if belts.is_empty() or router == null:
 		return {}
-	var s := link(belts[0], b, f.hub(), "Connect the %s and the hub" % Words.thing(b.def_id),
-		"The crew cannot carry the %s fast enough." % Words.many(item))
+	var why := "The crew cannot carry the %s fast enough." % Words.many(item)
+	var to := f.belt_store(item, b.centre())
+	if to == null:
+		return belt_end(b, item, why)
+	var s := link(belts[0], b, to, "Connect the %s and the %s" % [Words.thing(b.def_id), Words.thing(to.def_id)], why)
 	if s["ends"].is_empty():
 		return s
 	# Looking for a way costs time, so the answer is kept for a while.
 	if not _ways.has(b.id) or absf(Sim.time - float(_ways[b.id][1])) > (20.0 if _ways[b.id][0] else 120.0):
 		_ways[b.id] = [not router.plan_route(belts[0], s["ends"][0], s["ends"][1], b.level).is_empty(), Sim.time]
 	return s if _ways[b.id][0] else {}
+
+
+## A storage near `from` for a belt with `item` to run into; {} when none is known yet.
+func belt_end(from: Building, item: String, why: String) -> Dictionary:
+	var defs := Facts.stores_for(item, true)
+	if defs.is_empty():
+		return {}
+	var id := cheapest(defs)
+	var site := f.site_where(func(b: Building) -> bool: return b.def_id == id)
+	if site != null:
+		return site_step(site)
+	return place(id, why, f.free_spot(id, Vector2i(from.centre())), {}, "Build %s for the %s" % [Words.a_thing(id), Words.many(item)])
 
 
 ## Follows a slow item down to the one that is really scarce.
@@ -212,7 +227,7 @@ func _wait_for(item: String, hint: String) -> Dictionary:
 			text = "The %s is at work and the %s go%s to storage. Another %s would make it faster." % [name, many, "" if Words.is_are(item) == "are" else "es", name]
 		elif _clogged(item) != null:
 			text = "The %s is full and waits for the crew to carry the %s away.%s" % [name, many,
-				"" if Facts.unlocked("belt").is_empty() else " A belt to the hub would be faster."]
+				"" if Facts.unlocked("belt").is_empty() else " A belt into a crate would be faster."]
 		else:
 			var why := String(machines.describe(best)).get_slice("\n", 0)
 			# Between two rounds it says what it makes, which is no reason to have paused.
@@ -430,7 +445,7 @@ func place(def_id: String, because: String, spot: Vector2i, seen: Dictionary, ti
 				parts["title"] = "Save up for %s" % Words.a_thing(def_id)
 			return parts
 	var where := "near the hub"
-	if def.has("needs_deposit"):
+	if def.has("needs_deposit") or def["class"] == "storage":
 		where = "on the marked spot"
 	return make("place:" + def_id, title if title != "" else "Build %s" % Words.a_thing(def_id),
 		"%s Open Build, choose the %s and place it %s." % [because, Words.thing(def_id), where],

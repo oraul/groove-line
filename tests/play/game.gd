@@ -18,6 +18,8 @@ func play(from: String = STEPS[0], last: String = STEPS[-1]) -> bool:
 
 func _landing() -> void:
 	buy("0.1", 1.0)
+	var ore := deposit_cells("iron_ore")
+	build("pallet", Vector2(ore[0]) + (hub.centre() - Vector2(ore[0])).limit_length(2.0), "", 0)
 	mine("iron_ore", "dig_site")
 	mine("iron_ore", "dig_site")
 	buy("0.2", 240.0)
@@ -28,7 +30,10 @@ func _first_machines() -> void:
 		var m := mine(item + "_ore")
 		if failed:
 			return
-		join("smelter", item + "_ingot", m, m.centre() + (hub.centre() - m.centre()).limit_length(3.0), hub, "belt", false)
+		join("smelter", item + "_ingot", m, m.centre() + (hub.centre() - m.centre()).limit_length(3.0), null, "belt", false)
+	# Ingots lie next to the hub until there are belts.
+	build("pallet", near_hub(0, -3))
+	build("pallet", near_hub(1, -3))
 	buy("0.3")
 
 
@@ -38,9 +43,10 @@ func _moving_goods() -> void:
 		for o in World.of_class("miner", false):
 			if o.def_id == "miner" and (m == null or o.centre().distance_to(b.centre()) < m.centre().distance_to(b.centre())):
 				m = o
-		if connect_up("belt", m, b).is_empty() or connect_up("belt", b, hub).is_empty():
+		if failed or connect_up("belt", m, b).is_empty() or connect_up("belt", b, sink(b.centre())).is_empty():
 			fail("no belt line through the smelter at %s" % b.cell)
 			return
+	build("crate", near_hub(-3, 1))
 	buy("0.4")
 
 
@@ -71,6 +77,7 @@ func _shelter() -> void:
 func _workbench() -> void:
 	build("workbench", near_hub(-3, -3), "hand_iron_rod")
 	build("workbench", near_hub(3, -3), "hand_iron_plate")
+	build("crate", near_hub(-3, -1))
 	buy("1.1", 900.0)
 
 
@@ -105,6 +112,7 @@ func pipe_to(def_id: String, recipe: String) -> Building:
 func _farming() -> void:
 	pipe_to("crop_dome", "crops")
 	pipe_to("kitchen", "meal")
+	build("food_store", near_hub(3, 4))
 	finish_building("dome and kitchen", 600.0)
 	until("the first meal", 300.0, func() -> bool: return crew.supply("meal") > 0)
 	stage("the first meal")
@@ -135,6 +143,7 @@ func _concrete() -> void:
 	build("bell_foundry", near_hub(6, -10), "chime_set")
 	until("the first two bells", 600.0, func() -> bool: return have("bell", 2))
 	buy("1.6", 900.0)
+	build("container", near_hub(-4, -5))
 	buy("2.6", 900.0)
 	buy("2.2", 900.0)
 

@@ -11,6 +11,8 @@ const TEXT := {
 	"relief": ["A relief ship has landed", "A new astronaut has arrived with some food and water. The colony goes on from here."],
 	"hurt": ["Someone is hurt or sick", "They slow down and lie down on their own when it gets bad. A bed helps, and a medical bay heals much faster."],
 	"low_water": ["Water is running low", "Less than a day of drinking water is left. Open Crew: the water row shows what is missing, from the pump to the cup."],
+	"storage": ["Your first storage", "The crew brings goods to the nearest store with room, so build stores where things are made. Tap one to see what it holds and to choose what goes in."],
+	"loose": ["Goods on the ground", "Nothing had room for these. They keep, and the crew puts them away as soon as you build more storage."],
 	"canteen": ["The first canteen", "Astronauts bring food and bottled water here from storage and come in to eat and drink. The sign above it shows how much is left."],
 	"inside": ["Where did they go", "Astronauts go inside to eat, drink and sleep. The little heads above a building show who is in."],
 	"candidates": ["A choice of crew", "Two astronauts are ready to join. Pick the one whose strengths you need."],
@@ -51,6 +53,8 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 		"hurt":
 			return Facts.crew_list().any(func(a: Object) -> bool: return a.alive and a.get("conditions") is Array and not a.conditions.is_empty())
 		"low_water": return Facts.living() > 0 and f.days_of(true) < Facts.living()
+		"storage": return int(f.counts.get("storage", 0)) > 0
+		"loose": return int(f.counts.get("pile", 0)) > 0
 		"canteen": return int(f.counts.get("canteen", 0)) > 0
 		"inside": return Facts.crew_list().any(func(a: Object) -> bool: return a.alive and a.get("inside"))
 		"candidates":

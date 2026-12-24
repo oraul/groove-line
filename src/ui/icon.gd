@@ -1,6 +1,8 @@
 extends Control
 ## A simple line picture for buttons, drawn in code on a 24 by 24 grid.
 
+const StorePainter := preload("res://src/systems/storage/painter.gd")
+
 var icon: String = "":
 	set(v):
 		if icon != v:
@@ -223,6 +225,14 @@ class Piece extends Control:
 		elif kind == "pipe" or kind == "valve":
 			draw_line(c - Vector2(w, w * 0.5) * 0.8, c + Vector2(w, w * 0.5) * 0.8, body.darkened(0.35), w * 0.4, true)
 			draw_line(c - Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), c + Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), body.lightened(0.2), w * 0.16, true)
+		elif kind == "pile":
+			for i in StorePainter.HEAP.size():
+				Art.draw_item(self, ["iron_ore", "iron_ingot", "iron_plate"][i % 3], c + (StorePainter.HEAP[i] + Vector2(0, 8)) * w / 42.0, w * 0.75)
+		elif kind == "storage":
+			var k := w / 65.0
+			var at := func(p: Vector2, h: float) -> Vector2:
+				return c + Vector2((p.x - p.y) * Iso.HALF_W, (p.x + p.y) * Iso.HALF_H - h) * k * 1.25
+			StorePainter.draw_pallet(self, at, {"iron_ore": 12, "iron_ingot": 6}, tint, k * 1.25)
 		elif def.get("height", "tall") == "tall":
 			_slab(c + Vector2(0, w * 0.1), w * 0.8, w * 0.7, body)
 		else:

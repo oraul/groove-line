@@ -15,6 +15,9 @@ func check(cond: bool, what: String) -> void:
 func clear() -> void:
 	for id in World.buildings.keys():
 		World.remove(World.buildings[id], false)
+	# What was riding on the belts lies on the ground now.
+	for b in World.of_class("pile"):
+		World.remove(b, false)
 	made = 0
 
 

@@ -16,7 +16,7 @@ const Dialog := preload("res://src/ui/dialog.gd")
 const Arrivals := preload("res://src/ui/crew/arrivals.gd")
 const SHEETS := {
 	"build": preload("res://src/ui/build_sheet.gd"), "crew": preload("res://src/ui/crew_sheet.gd"),
-	"scan": preload("res://src/ui/scan_sheet.gd"), "goals": preload("res://src/ui/goals_sheet.gd"),
+	"scan": preload("res://src/ui/scan_sheet.gd"), "stock": preload("res://src/ui/stock_sheet.gd"), "goals": preload("res://src/ui/goals_sheet.gd"),
 	"arrival": preload("res://src/ui/crew/arrival_sheet.gd"),
 }
 
@@ -219,7 +219,7 @@ func _build_bar() -> void:
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	line.offset_left = 8; line.offset_right = -8; line.offset_top = 8; line.offset_bottom = -SAFE_BOTTOM
 	back.add_child(line)
-	for e in [["build", "Build"], ["remove", "Remove"], ["crew", "Crew"], ["scan", "Scan"], ["goals", "Goals"]]:
+	for e in [["build", "Build"], ["remove", "Remove"], ["crew", "Crew"], ["stock", "Stock"], ["scan", "Scan"], ["goals", "Goals"]]:
 		var b := Kit.icon_button(e[0], _bar_pressed.bind(e[0]), e[1], "Bare", Vector2(Kit.TAP, 108))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(b)
@@ -467,7 +467,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 # ---------------------------------------------------------------- sheets
 
-## name: "build", "crew", "scan", "goals" or "arrival" (while candidates wait).
+## name: "build", "crew", "stock", "scan", "goals" or "arrival" (while candidates wait).
 func open_sheet(what: String) -> void:
 	end_tool()
 	close_sheet()

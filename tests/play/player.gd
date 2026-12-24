@@ -266,12 +266,9 @@ func _joint(def_id: String, from: Building, near: Vector2, to: Building, line: S
 	return best
 
 
-## Where a new belt can end: the hub while one of its sides is free, then a delivery port near `near`.
+## A store of its own for a new belt, on the way from `near` to the hub.
 func sink(near: Vector2) -> Building:
-	for p in hub.ports():
-		if World.can_place("belt", p["to"])["ok"]:
-			return hub
-	return build("delivery_port", near + (hub.centre() - near).limit_length(9.0))
+	return build("crate", near + (hub.centre() - near).limit_length(9.0))
 
 
 ## A line: miner on `item`, then the given [building, recipe] pairs, then `to` (or a sink), all joined by belts.

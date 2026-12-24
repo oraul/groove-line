@@ -2,6 +2,7 @@ extends "res://tests/scenarios/story_common.gd"
 ## Events: when they come, that every choice of every event works, requests, radio, the log and saving.
 
 const Checks := preload("res://src/systems/events/checks.gd")
+const Depot := preload("res://tests/play/depot.gd")
 var fails: int = 0
 var events: Node
 
@@ -60,6 +61,7 @@ func _run_for(main: Node, seed: int, seconds: float) -> Array:
 	var got: Array = []
 	var hear := func(e: Dictionary) -> void: got.append([snappedf(Sim.time, 0.1), e["id"], e["names"]["a"]])
 	events.event_started.connect(hear)
+	Depot.put()
 	World.stock_add("ration", 90)
 	World.stock_add("drinking_water", 90)
 	Sim.step(int(seconds / Sim.TICK))
@@ -93,6 +95,7 @@ func _every_choice(main: Node) -> void:
 			var at := World.start_cell
 			World.reveal(at, 14.0)
 			_place_near("t_beds")
+			Depot.put()
 			for r in ["t_make", "t_still"]:
 				var m := _place_near("t_works")
 				m.recipe = r
@@ -162,6 +165,7 @@ func _requests(main: Node) -> void:
 	Defs.add_item("t_gong", {"name": "Gong"})
 	events.open_request("t_gong", 3, 60.0, [["drop", {"iron_rod": 9}]])
 	check(not events.can_send_request() and not events.send_request(), "nothing to send yet")
+	Depot.put()
 	World.stock_add("t_gong", 4)
 	Sim.step(10)
 	check(events.can_send_request() and events.send_request(), "then it is sent")
@@ -197,6 +201,7 @@ func _log() -> void:
 
 func _save(main: Node) -> void:
 	main.new_game(1)
+	Depot.put()
 	World.stock_add("ration", 60)
 	World.stock_add("drinking_water", 60)
 	Sim.step(6000)

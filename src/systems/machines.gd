@@ -292,7 +292,7 @@ func set_recipe(b: Building, recipe_id: String) -> bool:
 		back.append(Defs.recipes[b.recipe]["in"])
 	for buf in back:
 		for k in buf:
-			World.refund(k, int(buf[k]))
+			World.refund(k, int(buf[k]), b.cell)
 	b.inbuf = {}
 	b.outbuf = {}
 	b.data["busy"] = false

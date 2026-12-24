@@ -5,6 +5,8 @@ const STEP := 10
 const TURN := 14
 ## Extra cost for a pipe that would brush against a pipe it was not asked to join.
 const NEAR_PIPE := 30
+## Extra cost for a belt past the door of a building it does not serve: that building would put its goods on it.
+const NEAR_PORT := 60
 ## Cells looked at before giving up, so a hopeless request cannot stall a phone.
 const MAX_VISITS := 5000
 ## How far outside the box around both ends a route may wander.
@@ -80,6 +82,8 @@ func plan(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir: in
 			var c := cost + STEP + (TURN if dir >= 0 and d != dir else 0)
 			if _class == "pipe" and _brushes(n) and not goals.has(n):
 				c += NEAR_PIPE
+			elif _class == "belt" and _brushes(n) and not goals.has(n):
+				c += NEAR_PORT
 			if c < int(best.get(ns, 1 << 30)):
 				best[ns] = c
 				parent[ns] = state
@@ -131,15 +135,20 @@ func _can(c: Vector2i) -> bool:
 	return v
 
 
-## True when a cell touches a pipe already on the map.
+## True when a cell touches a pipe already on the map, or for a belt when it lies in front of somebody's belt port.
 func _brushes(c: Vector2i) -> bool:
 	var v: Variant = _touching.get(c)
 	if v == null:
 		v = false
 		for d in Iso.DIRS:
 			var o := World.object_at(c + d, _level)
-			if o != null and (o.cls() == "pipe" or o.cls() == "valve"):
-				v = true
+			if o == null:
+				continue
+			if _class == "pipe":
+				v = o.cls() == "pipe" or o.cls() == "valve"
+			elif not o.def["ports"].is_empty():
+				v = o.ports().any(func(p: Dictionary) -> bool: return p["kind"] == "belt" and p["to"] == c)
+			if v:
 				break
 		_touching[c] = v
 	return v

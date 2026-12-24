@@ -213,7 +213,7 @@ func water() -> Dictionary:
 	rep.links = [_piece("source", pump, pumps),
 		_link("pipe", {"piece": "pipe"}, "Joined" if not fed.is_empty() else "None", fed if not fed.is_empty() else made, "", "Pipes", "Pipes"),
 		_piece("maker", still, made),
-		_link("stock", {"icon": "bottle"}, str(stored), World.of_class("hub"), "", "Bottles in storage", "Bottles"),
+		_link("stock", {"icon": "bottle"}, str(stored), _holders([WATER]), "", "Bottles in storage", "Bottles"),
 		_piece("canteen", of_kind("canteen"), canteens, str(on_table) if not canteens.is_empty() else "0"),
 		_link("crew", {"icon": "cup"}, "%d/day" % ceili(crew.needs.drinks_a_day()), [], "", "The crew drinks", "Drunk")]
 	rep.links[1]["build"] = "pipe" if Defs.buildings.has("pipe") and fed.is_empty() else ""
@@ -251,9 +251,9 @@ func food() -> Dictionary:
 	var stored := World.stock(MEAL)
 	var on_table := _count(canteens, [MEAL, RATION])
 	var rations := World.stock(RATION)
-	rep.links = [_link("rations", {"item": RATION}, str(rations), World.of_class("hub"), "", "Rations left", "Rations"),
+	rep.links = [_link("rations", {"item": RATION}, str(rations), _holders([RATION]), "", "Rations left", "Rations"),
 		_piece("source", dome, domes), _piece("maker", kitchen, kitchens),
-		_link("stock", {"item": MEAL}, str(stored), World.of_class("hub"), "", "Meals in storage", "Meals"),
+		_link("stock", {"item": MEAL}, str(stored), _holders([MEAL]), "", "Meals in storage", "Meals"),
 		_piece("canteen", of_kind("canteen"), canteens, str(on_table) if not canteens.is_empty() else "0"),
 		_link("crew", {"icon": "bowl"}, "%d/day" % ceili(crew.needs.meals_a_day()), [], "", "The crew eats", "Eaten")]
 	# While there are enough rations a missing kitchen is no emergency.
@@ -316,11 +316,11 @@ func _table(rep: Report, of: String, canteens: Array, stored: int, on_table: int
 		var id := of_kind("canteen")
 		var pile: bool = a_day > 0.0 and stored > a_day * PILE_DAYS
 		var making := not rep.links.any(func(l: Dictionary) -> bool: return l["id"] == "maker" and l["state"] == "bad")
-		var why := "There is no canteen yet: the crew %s at the hub." % ("drinks" if of == "water" else "eats")
+		var why := "There is no canteen yet: the crew %s %s." % ["drinks" if of == "water" else "eats", _at()]
 		if pile and World.is_unlocked(id):
 			why = "%s are piling up in storage: build a canteen near where people work." % ("Bottles" if of == "water" else what.capitalize())
 		elif making and of == "water" and stored > 0:
-			why = "There is water but nobody has built a canteen yet: the crew drinks at the hub."
+			why = "There is water but nobody has built a canteen yet: the crew drinks %s." % _at()
 		if _blueprint_of(id) != null:
 			why = "The canteen is still being built."
 		rep.blame("canteen", "low", why)
@@ -335,6 +335,22 @@ func _table(rep: Report, of: String, canteens: Array, stored: int, on_table: int
 			rep.text = "%s left: %s." % ["Water" if of == "water" else "Food", how]
 		else:
 			rep.text = "All is well. %s last %s." % ["Bottles" if of == "water" else "Supplies", how] if how != "" else "Nobody is here to %s." % ("drink" if of == "water" else "eat")
+
+
+## Where they go without a canteen.
+func _at() -> String:
+	return "at the hub" if crew.needs.table() == "hub" else "from storage"
+
+
+## Whatever holds some of these goods, the fullest first; the hub when nothing does.
+static func _holders(items: Array) -> Array:
+	var out: Array = []
+	for c in World.STORAGE_CLASSES:
+		for b in World.of_class(c):
+			if _count([b], items) > 0:
+				out.append(b)
+	out.sort_custom(func(x: Building, y: Building) -> bool: return _count([x], items) > _count([y], items))
+	return out if not out.is_empty() else World.of_class("hub")
 
 
 static func _count(places: Array, items: Array) -> int:

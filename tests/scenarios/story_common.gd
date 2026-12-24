@@ -35,4 +35,4 @@ static func visit(s: Dictionary, who: int = 0) -> void:
 
 static func parts() -> void:
 	for item in ["iron_plate", "copper_plate", "steel_plate", "iron_rod", "motor", "meal", "bell"]:
-		World.stock_add(item, 40)
+		preload("res://tests/play/depot.gd").give(item, 40)

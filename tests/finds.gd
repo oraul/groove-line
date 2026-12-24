@@ -2,6 +2,7 @@ extends "res://tests/scenarios/story_common.gd"
 ## Discoveries: where they are put, how they are spotted, what they give and that all of it survives a save.
 
 const SEEDS := [1, 2, 3, 7, 42, 987654321]
+const Depot := preload("res://tests/play/depot.gd")
 var fails: int = 0
 var finds: Node
 
@@ -113,6 +114,7 @@ func _machines(main: Node) -> void:
 	visit(p)
 	check(p["state"] == "choice" and finds.options(p).size() == 2, "a probe asks for a decision")
 	World.of_class("hub")[0].inv.clear()
+	Depot.put()
 	check(not finds.decide(p["id"], "repair"), "repairs need parts")
 	parts()
 	var dark := World.seen.count(0)

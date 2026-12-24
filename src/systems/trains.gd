@@ -228,7 +228,7 @@ func _pack_up(t: Train) -> void:
 		if car["n"] > 0 and t.cargo == "solid":
 			back[car["item"]] = int(back.get(car["item"], 0)) + car["n"]
 	for item in back:
-		World.stock_add(item, back[item])
+		World.refund(item, back[item])
 
 
 func _cost() -> Dictionary:

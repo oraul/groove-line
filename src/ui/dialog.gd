@@ -5,8 +5,8 @@ extends Control
 const Kit := preload("res://src/ui/kit.gd")
 
 const WELCOME := [
-	["home", "You have two astronauts, a hub and a few supplies."],
-	["build", "Dig ore, smelt it and build machines. The crew does the work."],
+	["home", "You have two astronauts, a hub to live in and a few supplies."],
+	["build", "Lay out storage, dig ore, smelt it and build machines. The crew does the work."],
 	["tower", "Raise the space elevator and ship music up it."],
 ]
 const HELP := [
@@ -17,8 +17,9 @@ const HELP := [
 	["area", "Floors fill the area between two taps."],
 	["single", "With a tool in hand, use two fingers to move the map."],
 	["crew", "The crew finds work on its own. Tap an astronaut to check on them or send them somewhere."],
+	["stock", "Goods go into the storage you build, never into the hub. Stores near the work save long walks. Stock lists it all."],
 	["bottle", "Water goes from a pump through pipes to a still, which fills bottles. The crew brings them to the canteen."],
-	["cup", "Astronauts walk into the canteen to eat and drink. Without one they use the hub."],
+	["cup", "Astronauts walk into the canteen to eat and drink. Until there is one they help themselves from the hub and from storage."],
 	["bed", "They sleep in a habitat. Little heads above a roof show who is inside."],
 	["scan", "Scan finds deposits near an astronaut. Miners must stand on one."],
 	["goals", "Goals lists what to deliver next and what it unlocks."],

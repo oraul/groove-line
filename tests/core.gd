@@ -35,7 +35,9 @@ func run(main: Node) -> bool:
 	check(int(sm.inbuf.get("iron_ore", 0)) == 2, "inputs land in the input buffer")
 	sm.outbuf["iron_ingot"] = 2
 	check(World.output_item(sm) == "iron_ingot" and World.take(sm, "iron_ingot", 5) == 2, "outputs come from the output buffer")
-	World.insert(hub, "iron_plate", 7)
+	check(World.insert(hub, "iron_plate", 7) == 0 and not World.accepts(hub, "iron_plate"), "the hub takes no goods")
+	var crate := World.place("crate", o + Vector2i(14, 4), 0, 0, true)
+	World.insert(crate, "iron_plate", 7)
 	check(World.stock("iron_plate") == 7 and World.stock_take({"iron_plate": 5}) and World.stock("iron_plate") == 2, "colony stock")
 	check(not World.can_place("miner", o + Vector2i(12, 0))["ok"], "miner needs a deposit")
 	World.deposits[o + Vector2i(12, 0)] = {"item": "iron_ore", "quality": 1, "found": true, "quality_known": false}

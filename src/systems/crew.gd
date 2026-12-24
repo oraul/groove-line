@@ -619,7 +619,7 @@ func _die(a: Astronaut) -> void:
 	a.job_text = "Died"
 	a.countdown = 0.0
 	for item in a.carry:
-		World.refund(item, int(a.carry[item]))
+		World.refund(item, int(a.carry[item]), a.cell())
 	a.carry = {}
 	a.stuck = false
 	graves.append({"cell": a.cell(), "name": a.name})
@@ -773,7 +773,7 @@ func _spend(cost: Dictionary) -> void:
 	for item in cost:
 		var left := int(cost[item])
 		for places in [work.stores, work.canteens]:
-			for id in places:
+			for id in places.keys():
 				left -= World.take(places[id], item, left)
 
 
@@ -801,7 +801,7 @@ func _relief_ship() -> void:
 	_land(a)
 	for item in ["ration", Work.WATER]:
 		if Defs.items.has(item):
-			World.refund(item, 6)
+			World.refund(item, 6, a.cell())
 	World.say("good", "A relief ship has landed.", World.start_cell)
 
 
