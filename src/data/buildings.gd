@@ -54,7 +54,9 @@ static func _machine(all: Dictionary, id: String, b_name: String, category: Stri
 
 static func _base(all: Dictionary) -> void:
 	_add(all, "hub", "Hub", "base", "hub", "The centre of the colony. Stores parts and pays for milestones.", {
-		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "rotatable": false, "capacity": 400,
+		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "rotatable": false,
+			# A limit for each item: a hub full of ore must still take the plates everything is waiting for.
+			"capacity": 120, "params": {"each": true},
 		"ports": [_in(0, 1, 2), _in(0, 0, 2), _in(1, 0, 3), _in(0, 1, 1)]})
 	_add(all, "dish", "Satellite dish", "base", "dish", "Clears the shadow far around it once.", {
 		"sprite": "satelliteDish", "sprite_scale": 1.5, "cost": {"iron_plate": 20, "copper_plate": 20, "concrete": 10},
@@ -90,7 +92,7 @@ static func _extraction(all: Dictionary) -> void:
 		"size": Vector2i(2, 2), "sprite": "rocket_baseB", "sprite_scale": 1.55, "capacity": 50, "on_rough": true, "power": 16.0, "build_time": 16.0,
 		"needs_deposit": ORES.duplicate(), "cost": {"motor": 6, "frame": 4, "steel_plate": 20},
 		"ports": [_out(1, 0, 0)], "params": {"rate": 2.0}})
-	_add(all, "water_pump", "Water pump", "extraction", "miner", "Pumps water from the ground.", {
+	_add(all, "water_pump", "Water pump", "extraction", "miner", "Pumps water from the ground. Lead it on with pipes.", {
 		"sprite": "pipe_ringHighEnd", "tint": Color("8fcfff"), "capacity": 20, "on_rough": true, "power": 2.0, "build_time": 4.0,
 		"needs_deposit": ["water"], "cost": {"iron_plate": 3, "copper_ingot": 3},
 		"ports": [_out(0, 0, 0, "pipe")], "params": {"rate": 0.8}})
@@ -232,9 +234,9 @@ static func _belts(all: Dictionary) -> void:
 
 static func _pipes(all: Dictionary) -> void:
 	_add(all, "pipe", "Pipe", "pipes", "pipe", "Carries fluids.", {
-		"height": "low", "rotatable": false, "cost": {"copper_plate": 1}, "build_time": 0.6})
+		"on_rough": true, "height": "low", "rotatable": false, "cost": {"copper_ingot": 1}, "build_time": 0.6})
 	_add(all, "valve", "Valve", "pipes", "valve", "A pipe you can close.", {
-		"height": "low", "rotatable": false, "cost": {"copper_plate": 2, "iron_rod": 1}, "build_time": 1.0})
+		"on_rough": true, "height": "low", "rotatable": false, "cost": {"copper_plate": 2, "iron_rod": 1}, "build_time": 1.0})
 	_add(all, "water_tank", "Water tank", "pipes", "tank", "Keeps a reserve of water or another fluid.", {
 		"sprite": "rocket_fuelB", "sprite_scale": 1.1, "tint": Color("8fc4ff"), "capacity": 200, "build_time": 6.0,
 		"cost": {"iron_plate": 20, "copper_plate": 10},
@@ -246,13 +248,13 @@ static func _pipes(all: Dictionary) -> void:
 
 
 static func _storage(all: Dictionary) -> void:
-	_add(all, "pallet", "Storage pallet", "storage", "storage", "A simple place to keep a few things.", {
+	_add(all, "pallet", "Storage pallet", "storage", "storage", "A simple place to keep a few things. Too small for belts.", {
 		"height": "low", "sprite": "barrels_rail", "sprite_scale": 1.45, "capacity": 20, "cost": {"iron_plate": 1}, "build_time": 1.5})
 	_add(all, "crate", "Small crate", "storage", "storage", "Holds a few parts. Works with belts.", {
 		"height": "low", "sprite": "barrels", "sprite_scale": 1.45, "tint": Color("b8d8ff"), "capacity": 50, "cost": {"iron_plate": 4}, "build_time": 2.0,
 		"ports": [_in(0, 0, 2), _out(0, 0, 0)]})
-	_add(all, "delivery_port", "Delivery port", "storage", "storage", "Takes goods from belts into colony storage.", {
-		"sprite": "corridor_end", "sprite_scale": 1.0, "capacity": 80, "cost": {"iron_plate": 4}, "build_time": 4.0,
+	_add(all, "delivery_port", "Delivery port", "storage", "storage", "Takes goods from belts into colony storage. The crew puts nothing in it.", {
+		"sprite": "corridor_end", "sprite_scale": 1.0, "capacity": 120, "params": {"belts_only": true, "each": true}, "cost": {"iron_plate": 4}, "build_time": 4.0,
 		"ports": [_in(0, 0, 2), _in(0, 0, 0)]})
 	_add(all, "container", "Storage container", "storage", "storage", "Holds many parts.", {
 		"sprite": "monorail_trainBox", "sprite_scale": 1.15, "capacity": 200, "cost": {"iron_plate": 25, "iron_rod": 10}, "build_time": 6.0,
@@ -283,10 +285,10 @@ static func _power(all: Dictionary) -> void:
 		"sprite": "rocket_fuelA", "sprite_scale": 1.25, "tint": Color("a0f088"), "build_time": 8.0,
 		"cost": {"sulfur": 20, "circuit": 5, "plastic": 20, "copper_wire": 40}, "params": {"store": 3000.0}})
 	_add(all, "power_pole", "Power pole", "power", "pole", "Brings power to buildings around it.", {
-		"height": "tall", "sprite": "pipe_supportHigh", "rotatable": false, "build_time": 1.5,
+		"on_rough": true, "height": "tall", "sprite": "pipe_supportHigh", "rotatable": false, "build_time": 1.5,
 		"cost": {"iron_rod": 3, "copper_plate": 2}, "params": {"range": 4, "link": 8}})
 	_add(all, "power_tower", "Power tower", "power", "pole", "Carries power over long distances.", {
-		"sprite": "chimney_detailed", "sprite_scale": 1.25, "rotatable": false, "build_time": 6.0,
+		"on_rough": true, "sprite": "chimney_detailed", "sprite_scale": 1.25, "rotatable": false, "build_time": 6.0,
 		"cost": {"steel_beam": 6, "steel_cable": 6, "concrete": 10}, "params": {"range": 3, "link": 30}})
 	_add(all, "power_switch", "Power switch", "power", "switch", "A power pole you can turn off.", {
 		"sprite": "pipe_supportLow", "sprite_scale": 1.35, "tint": Color("ff8a78"), "rotatable": false, "build_time": 2.0,
@@ -295,7 +297,7 @@ static func _power(all: Dictionary) -> void:
 
 static func _transport(all: Dictionary) -> void:
 	_add(all, "track", "Track", "transport", "track", "A rail for trains.", {
-		"height": "low", "sprite": "monorail_trackStraight", "sprite_scale": 1.66, "cost": {"steel_beam": 1, "iron_rod": 2}, "build_time": 0.8})
+		"on_rough": true, "height": "low", "sprite": "monorail_trackStraight", "sprite_scale": 1.66, "cost": {"steel_beam": 1, "iron_rod": 2}, "build_time": 0.8})
 	_add(all, "station", "Cargo station", "transport", "station", "Loads and unloads cargo cars.", {
 		"size": Vector2i(2, 1), "sprite": "platform_long", "sprite_turn": 1, "sprite_scale": 1.05, "capacity": 100, "power": 6.0, "build_time": 12.0,
 		"cost": {"frame": 8, "steel_plate": 20, "concrete": 30}, "params": {"cargo": "solid"},

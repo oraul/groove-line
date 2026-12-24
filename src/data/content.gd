@@ -19,10 +19,10 @@ static func buildings() -> Dictionary:
 	return Buildings.buildings()
 
 
-## What the hub holds when the colony lands: food and water for two astronauts for about two days and
-## the parts for the first miners and smelters. Iron plates can only be made again from milestone 0.6.
+## What the hub holds when the colony lands: food for two astronauts for some twenty days, water for about
+## six and the parts for the first miners and smelters. Iron plates can only be made again from milestone 0.6.
 static func start_stock() -> Dictionary:
-	return {"ration": 16, "drinking_water": 16, "iron_plate": 40}
+	return {"ration": 24, "drinking_water": 20, "iron_plate": 40}
 
 
 static func milestones() -> Dictionary:
@@ -33,9 +33,9 @@ static func milestones() -> Dictionary:
 			["miner", "smelter"], ["iron_ingot", "copper_ingot"], ["scanner"]),
 		"0.3": _m("Moving goods", "Let belts carry goods to the hub.", {"iron_ingot": 10},
 			["belt", "delivery_port"]),
-		"0.4": _m("Survival", "Pump water before the packed supplies run out.", {"iron_ingot": 15, "copper_ingot": 5},
-			["water_pump", "still", "canteen"], ["drinking_water"]),
-		"0.5": _m("Shelter", "Build a bed and welcome a second astronaut.", {"iron_ingot": 25, "copper_ingot": 10},
+		"0.4": _m("Survival", "Pump water and pipe it to a still before the packed supplies run out.", {"iron_ingot": 15, "copper_ingot": 5},
+			["water_pump", "pipe", "still", "canteen"], ["drinking_water"]),
+		"0.5": _m("Shelter", "Build more beds and welcome a new astronaut.", {"iron_ingot": 25, "copper_ingot": 10},
 			["habitat", "landing_pad"]),
 		"0.6": _m("Workbench", "Make simple parts by hand.", {"iron_ingot": 30, "copper_ingot": 15},
 			["workbench", "crate"], ["hand_iron_plate", "hand_iron_rod"]),
@@ -81,8 +81,8 @@ static func milestones() -> Dictionary:
 		"3.6": _m("Care", "Treat astronauts who have collapsed.", {"steel_plate": 30, "copper_plate": 60, "drinking_water": 20},
 			["medbay"], [], ["rescue"]),
 
-		"4.1": _m("Wells", "Pump oil and send fluids through pipes.", {"steel_beam": 30, "steel_plate": 60, "copper_plate": 60},
-			["oil_well", "pipe", "valve", "big_pump"]),
+		"4.1": _m("Wells", "Pump oil, and far more water.", {"steel_beam": 30, "steel_plate": 60, "copper_plate": 60},
+			["oil_well", "valve", "big_pump"]),
 		"4.2": _m("Refining", "Turn crude oil into plastic.", {"frame": 15, "steel_plate": 80, "concrete": 100},
 			["refinery"], ["plastic"]),
 		"4.3": _m("Drums", "Make drums, tambourines and drum kits.", {"plastic": 40, "steel_plate": 60},

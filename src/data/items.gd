@@ -7,7 +7,7 @@ static func items() -> Dictionary:
 	return {
 		# Raw resources
 		"iron_ore": _i("Iron ore", "8a4f3d", "ore", {"scan": "0.2", "mass": true}),
-		"copper_ore": _i("Copper ore", "d9742b", "ore", {"scan": "0.2", "mass": true}),
+		"copper_ore": _i("Copper ore", "f08a2c", "ore", {"scan": "0.2", "mass": true}),
 		"limestone": _i("Limestone", "e0d6b8", "ore", {"scan": "2.1", "mass": true}),
 		"coal": _i("Coal", "33333b", "ore", {"scan": "2.2", "mass": true}),
 		"sulfur": _i("Sulfur", "f2de3a", "ore", {"scan": "2.7", "mass": true}),

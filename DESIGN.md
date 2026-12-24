@@ -27,7 +27,7 @@ One 300 by 300 map, five biomes, colony starts in the middle of the red plains b
 | --- | --- | --- | --- |
 | Red plains | Start | Iron, copper, limestone, a little coal, groundwater | Flat, easy to build on |
 | Canyons | 2.7 Lookout | Coal, sulfur | Narrow floors between cliffs |
-| Tar basin | 3.3 Scouting | Crude oil | Soft (rough) ground, most buildings need foundations |
+| Tar basin | 3.3 Scouting | Crude oil | Soft (rough) ground, most buildings need foundations (pipes, poles, tracks and wells do not) |
 | Frost flats | 5.7 Frost expedition | Water ice, bauxite, tin ore (for brass) | Open and cold, astronauts tire faster |
 | Crystal highlands | 6.5 Rich veins | Quartz, rich deposits of every ore | Plateaus behind cliff walls with a few passes |
 
@@ -53,6 +53,8 @@ hop it but wait for a passing train. Trains never crash; they wait.
 
 ## Tiers and milestones
 
+A milestone that opens a new land also lights up its nearest deposit there and points to it.
+
 Milestones are bought at the hub with parts from colony storage. Inside a tier any order, except tier 0
 which runs in order as the tutorial. Tiers 1 and 2 open when tier 0 is complete. Tiers 3 and 4 need
 elevator section 1 built and shipped; tier 5 needs section 2; tier 6 section 3; tier 7 section 4;
@@ -63,8 +65,8 @@ tier 8 section 5.
 | 0 Landing | 0.1 Hub | Hub, hand mining (dig site), storage |
 | | 0.2 First machines | Hand scanner, miner, smelter |
 | | 0.3 Moving goods | Belts, hub delivery port |
-| | 0.4 Survival | Water pump, canteen; packed rations run out |
-| | 0.5 Shelter | First habitat, a second astronaut |
+| | 0.4 Survival | Water pump, pipes, water still, canteen; the packed water runs out |
+| | 0.5 Shelter | First habitat, a new astronaut |
 | | 0.6 Workbench | Hand crafting, small crate |
 | 1 Workshop | 1.1 Shaping | Constructor: plates, rods |
 | | 1.2 Sorting | Splitter, merger |
@@ -85,7 +87,7 @@ tier 8 section 5.
 | | 3.4 Deep mining | Miner Mk2 |
 | | 3.5 Second level | Raised platforms, support pillars, belt lift |
 | | 3.6 Care | Medical bay, rescue of collapsed astronauts |
-| 4 Fluids | 4.1 Wells | Oil well, pipes, pump |
+| 4 Fluids | 4.1 Wells | Oil well, valve, deep water pump |
 | | 4.2 Refining | Refinery: plastic |
 | | 4.3 Drums | Membrane, drum workshop: drum, tambourine, drum kit |
 | | 4.4 Fuel | Fuel generator, fluid tank |
@@ -138,6 +140,12 @@ Machine classes (no recipe has more than four inputs; one recipe per machine at 
 
 Bigger class, bigger footprint, more power, longer to build. Every input has its own belt port.
 
+Storage: the hub and each delivery port hold 120 of every item, so one full item never blocks another.
+Delivery ports only take goods from belts.
+
+Power: when 2.2 Power is reached the supply from the landing lasts another seven minutes (less if a grid
+that reaches every machine is already running); after that a machine without power runs at 30% speed.
+
 Instruments are linked through shared parts; no instrument is an ingredient of another.
 
 | Part | Made from | Used in |
@@ -181,7 +189,9 @@ tuning station; later shipments ask for tuned ones.
 
 The player gives orders; astronauts do the work. The player places a blueprint, an astronaut brings
 the parts from storage and assembles it. Astronauts take jobs from a queue on their own: build, carry,
-eat, drink, sleep. They hop over low pieces and go around tall ones. They do not walk through each
+eat, drink, sleep. Until belts take over they also carry goods, but only pile up so much of each item in
+storage, and they leave the last parts alone when what a machine makes of them is already plentiful.
+The player can hold deliveries to the elevator back on its card. They hop over low pieces and go around tall ones. They do not walk through each
 other. More astronauts build faster and need more food, water and beds.
 
 Needs: drinking water (pump, purifier, canteen), food (crop dome, kitchen, canteen), beds (habitats set
