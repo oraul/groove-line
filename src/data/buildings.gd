@@ -337,6 +337,9 @@ static func _structures(all: Dictionary) -> void:
 		"height": "low", "sprite": "desk_computerScreen", "sprite_scale": 1.1, "cost": {"iron_plate": 2, "iron_rod": 1}, "build_time": 1.0})
 	_add(all, "arch", "Arch", "structures", "deco", "A proud gate astronauts can step through.", {
 		"height": "low", "sprite": "gate_complex", "sprite_scale": 1.3, "cost": {"steel_beam": 4, "steel_plate": 4}, "build_time": 4.0})
+	# No milestone brings this one: the crew system unlocks it when someone has died.
+	_add(all, "memorial", "Memorial", "structures", "deco", "A quiet place to remember those we lost.", {
+		"height": "tall", "sprite": "rock_largeA", "sprite_scale": 0.9, "tint": Color(1.05, 1.3, 1.5), "rotatable": false, "cost": {"concrete": 6, "iron_plate": 2}, "build_time": 4.0})
 
 
 static func _crew(all: Dictionary) -> void:

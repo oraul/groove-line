@@ -255,7 +255,7 @@ func _drums() -> void:
 	build("drum_workshop", near_hub(4, 14), "drum")
 	build("drum_workshop", near_hub(8, 15), "tambourine")
 	build("packing_station", near_hub(0, 15), "drum_kit")
-	finish_building("drum workshops", 1500.0)
+	finish_building("drum workshops", 1200.0)
 	power_up()
 	hold_elevator(false)
 	stage("drum workshops stand")

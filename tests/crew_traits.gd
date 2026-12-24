@@ -421,6 +421,8 @@ func t_water() -> void:
 func t_cold() -> void:
 	fresh(2)
 	World.biome.fill(3)
+	# The middle of a clear day.
+	Sim.time = 0.3 * Sim.DAY
 	var a: Object = crew.astronauts[0]
 	var b: Object = crew.astronauts[1]
 	give(b, ["feels_cold"])
@@ -429,6 +431,16 @@ func t_cold() -> void:
 		for i in 90:
 			crew.health.tick(x, 1.0)
 	check(a.conditions.is_empty() and not b.condition("frostnip").is_empty(), "the cold gets to some sooner")
+	var so_far: float = a.cold
+	a.cold = 0.0
+	crew.health.tick(a, 1.0)
+	var by_day: float = a.cold
+	Sim.time = 0.85 * Sim.DAY
+	a.cold = 0.0
+	crew.health.tick(a, 1.0)
+	check(is_equal_approx(by_day, 1.0) and a.cold > 2.0, "and nights are colder: %.2f and %.2f" % [by_day, a.cold])
+	a.cold = so_far
+	Sim.time = 0.3 * Sim.DAY
 	for i in 70:
 		crew.health.tick(a, 1.0)
 	check(not a.condition("frostnip").is_empty(), "and to everyone in the end")

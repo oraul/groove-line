@@ -191,6 +191,22 @@ func spawn(at: Vector2i, given_name: String = "") -> Astronaut:
 	return a
 
 
+## Someone who was not among the candidates joins: a capsule from orbit, or a person found out there. They come
+## with traits and a life like anybody else. `found`: the first line of their story, when they did not land.
+func join(at: Vector2i, given_name: String = "", from_sky: bool = false, found: String = "") -> Astronaut:
+	var a := Astronaut.new()
+	a.name = given_name if given_name != "" else _pick_name(candidates)
+	recruits.shape(a, candidates)
+	_put_down(a, at)
+	a.landing = 1.5 if from_sky else 0.0
+	if found != "":
+		a.arrived = Life.today()
+		diary.write(a, found, 4)
+	_since_arrival = 0.0
+	astronaut_arrived.emit(a)
+	return a
+
+
 func _put_down(a: Astronaut, at: Vector2i) -> void:
 	var n := Nav.nearest_rest(Nav.node(at), 30, func(x: int) -> bool: return walker.claimed(x))
 	a.put_at(n if n >= 0 else Nav.node(at))
@@ -363,13 +379,19 @@ func _vigour(a: Astronaut) -> float:
 func pace(a: Astronaut) -> float:
 	var f := _vigour(a) * a.mod("pace")
 	if not a.carry.is_empty():
-		f *= a.skill("hauling") * a.mod("work") * Mood.speed(a)
+		f *= a.skill("hauling") * a.mod("work") * Mood.speed(a) * _spirit()
 	return f
 
 
 ## Building speed factor.
 func work_speed(a: Astronaut) -> float:
-	return _vigour(a) * (1.0 if a.has_bed else 0.85) * a.mod("build") * a.mod("work") * a.skill("building") * Mood.speed(a)
+	return _vigour(a) * (1.0 if a.has_bed else 0.85) * a.mod("build") * a.mod("work") * a.skill("building") * Mood.speed(a) * _spirit()
+
+
+## Everyone is a little quicker or slower for a while after some events.
+func _spirit() -> float:
+	var events := Sim.sys("events")
+	return events.work_factor() if events != null and events.has_method("work_factor") else 1.0
 
 
 ## Speed of treating and reviving others.

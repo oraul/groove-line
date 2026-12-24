@@ -109,6 +109,7 @@ const STORY := {
 	"found_first": {"own": ["Found the colony's first {item}."], "all": "{name} found the colony's first {item}."},
 	"found": {"own": ["Found more {item}."], "all": ""},
 	"site": {"own": ["Went out to see: {thing}."], "all": ""},
+	"beacon": {"own": ["Found {other} at a distress beacon."], "all": "{name} found {other} at a distress beacon."},
 	"shipment": {"own": ["Watched shipment {n} ride up into the sky."], "all": ""},
 	"shipment_far": {"own": ["Heard shipment {n} go up from far away."], "all": ""},
 	"friend": {"own": ["Made a friend: {other}."], "all": "{name} and {other} have become friends."},

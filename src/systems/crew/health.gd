@@ -37,6 +37,8 @@ const PURIFIER := "purifier"
 const COLD_AFTER := 150.0
 const COLD_WORSE := 0.003
 const HOME_RANGE := 12.0
+## How cold weather.cold_at() says the flats are on a clear day. Nights and storms bite faster than that.
+const DAY_COLD := 0.3
 
 var crew: Node
 
@@ -114,7 +116,9 @@ func _cold(a: Astronaut, dt: float) -> void:
 	if World.biome_at(a.cell()) != crew.COLD_BIOME or _near_home(a):
 		a.cold = maxf(0.0, a.cold - dt * 2.0)
 		return
-	a.cold = minf(COLD_AFTER, a.cold + dt * a.mod("cold"))
+	var weather := Sim.sys("weather")
+	var chill: float = weather.cold_at(a.cell()) / DAY_COLD if weather != null and weather.has_method("cold_at") else 1.0
+	a.cold = minf(COLD_AFTER, a.cold + dt * a.mod("cold") * maxf(1.0, chill))
 	if a.cold < COLD_AFTER:
 		return
 	var c := a.condition("frostnip")

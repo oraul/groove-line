@@ -58,6 +58,19 @@ func _ready() -> void:
 	var explore := Sim.sys("explore")
 	if explore != null and explore.has_signal("deposits_found"):
 		explore.connect("deposits_found", func(_item: String, _cells: Array) -> void: _facts.forget_spots())
+	_listen.call_deferred()
+
+
+## Moments that pass before anybody could look: a meteor, a voice on the radio.
+func _listen() -> void:
+	var weather := Sim.sys("weather")
+	if weather != null and weather.has_signal("meteor_fell"):
+		weather.connect("meteor_fell", func(_cell: Vector2i, _item: String) -> void: _guide.did["meteor"] = true)
+	var events := Sim.sys("events")
+	if events != null and events.has_signal("logged"):
+		events.connect("logged", func(line: Dictionary) -> void:
+			if line["kind"] == "radio":
+				_guide.did["radio"] = true)
 
 
 func new_game() -> void:

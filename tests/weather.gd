@@ -115,7 +115,6 @@ func _calendar() -> void:
 	one.plan_to(DAY)
 	two.plan_to(DAY)
 	check(one.storms[0]["start"] != two.storms[0]["start"], "another seed, another sky")
-	check(Calendar.way_name(Vector2(0, -5)) == "north" and Calendar.way_name(Vector2(4, 0)) == "east" and Calendar.way_name(Vector2(7, -6)) == "north-east", "directions")
 
 
 func _storm(main: Node) -> void:
@@ -133,7 +132,7 @@ func _storm(main: Node) -> void:
 	Sim.step(5)
 	check(weather.weather_text() == "Clear" and weather.walk_factor() == 1.0, "calm before the warning")
 	Sim.step(10)
-	check(_heard("A dust storm is coming from the ") == 1, "a storm is announced")
+	check(_heard("A dust storm is on its way.") == 1, "a storm is announced")
 	check(weather.weather_text() == "Dusty" and weather.sight_factor() == 1.0, "dust before the storm")
 	_at(s["start"] - 0.5)
 	Sim.step(int((s["end"] - s["start"]) * 5.0))
@@ -237,7 +236,7 @@ func _shower(main: Node) -> void:
 		weather.meteor_fell.disconnect(on_fall)
 		check(cells.size() >= 1 and cells.size() <= plan["impacts"].size(), "%d of %d came down" % [cells.size(), plan["impacts"].size()])
 		check(World.deposits.size() >= deposits + 3 * cells.size(), "each left a deposit")
-		check(_heard("A meteor fell to the ") == cells.size(), "each is announced")
+		check(_heard("A meteor fell ") == cells.size(), "each is announced")
 		if round == 1:
 			check(str(cells) == str(before), "the same seed gives the same craters")
 		before = cells

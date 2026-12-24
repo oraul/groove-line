@@ -114,7 +114,16 @@ func menu() -> void:
 	col.add_child(Kit.button("Resume", close, "Primary"))
 	col.add_child(Kit.button("Save now", _save))
 	col.add_child(Kit.button("How to play", help))
-	col.add_child(Kit.button("Sound off" if not hud.muted else "Sound on", _sound))
+	var fx := Sim.sys("fx")
+	var audio := Sim.sys("audio")
+	var crew := Sim.sys("crew")
+	_switch(col, "Sound", not hud.muted, _sound)
+	if audio != null and audio.has_method("set_factory_music"):
+		_switch(col, "Factory music", audio.factory_music, func() -> void: audio.set_factory_music(not audio.factory_music))
+	if fx != null:
+		_switch(col, "Reduce motion", fx.reduce_motion, func() -> void: fx.set_reduce_motion(not fx.reduce_motion))
+	if crew != null and crew.get("bubbles") != null:
+		_switch(col, "Speech bubbles", crew.bubbles, func() -> void: crew.bubbles = not crew.bubbles)
 	col.add_child(Kit.button("New colony", _ask_new.bind(1)))
 
 
@@ -126,7 +135,15 @@ func _save() -> void:
 
 func _sound() -> void:
 	hud.set_muted(not hud.muted)
-	menu()
+
+
+## A setting that is on or off, as a button that says which.
+func _switch(col: Control, text: String, on: bool, action: Callable) -> void:
+	var b := Kit.button("%s: %s" % [text, "on" if on else "off"], func() -> void:
+		action.call()
+		menu())
+	b.set_meta("switch", text)
+	col.add_child(b)
 
 
 func _ask_new(step: int) -> void:

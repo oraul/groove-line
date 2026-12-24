@@ -47,7 +47,7 @@ var pages: int = 0
 var harp: Vector2i = NONE
 ## Ids of sites whose result nobody has looked at yet, for the interface.
 var fresh: Array = []
-## Site id -> {who: String, left: float, retry: float, tries: int}
+## Site id -> {who: String, left: float, retry: float, tries: int, order: the crew's job for it}
 var walks: Dictionary = {}
 
 var _painter := Painter.new(self)
@@ -173,9 +173,10 @@ func _spot_text(s: Dictionary) -> String:
 	return Stories.TYPES[s["type"]]["spot"] % direction(World.start_cell, s["cell"])
 
 
-## "north-west" and so on, with the map as it lies when the view has not been turned.
+## "north-west" and so on as the map lies on the screen right now: up is north, however the view is turned.
 static func direction(from: Vector2i, to: Vector2i) -> String:
-	var d := Iso.to_screen(Vector2(to - from)) * Vector2(1.0, 2.0)
+	var view: WorldView = Sim.main.get("view") if Sim.main != null else null
+	var d := Iso.to_screen(Vector2(to - from), view.rot if view != null else 0) * Vector2(1.0, 2.0)
 	var i := posmod(roundi(d.angle() / (TAU / 8.0)), 8)
 	return ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"][i]
 
@@ -220,8 +221,13 @@ func investigate(site_id: int, astronaut: Object) -> bool:
 		if walks[id]["who"] == astronaut.name:
 			walks.erase(id)
 	walks[site_id] = {"who": astronaut.name, "left": LOOK_TIME, "retry": RETRY, "tries": 0}
-	crew.send_to(astronaut, s["stand"])
+	_send(walks[site_id], astronaut, s)
 	return true
+
+
+func _send(w: Dictionary, a: Object, s: Dictionary) -> void:
+	Sim.sys("crew").send_to(a, s["stand"])
+	w["order"] = a.get("job")
 
 
 ## Name of whoever is on the way to a site, or "".
@@ -258,17 +264,27 @@ func _walk(id: int, w: Dictionary, dt: float) -> void:
 	if float(w["retry"]) > 0.0:
 		return
 	w["retry"] = RETRY
-	var goal := _heading(a)
-	if goal != NONE and (goal - s["cell"]).length_squared() > 100:
-		# The player asked for something else in the meantime.
+	if _called_away(w, a, s):
 		walks.erase(id)
-	elif goal == NONE and a.state == "fine":
+	elif _heading(a) == NONE and a.state == "fine":
 		w["tries"] = int(w["tries"]) + 1
 		if int(w["tries"]) > TRIES:
 			walks.erase(id)
 			World.say("info", "%s could not find a way there." % a.name, s["cell"])
 		else:
-			Sim.sys("crew").send_to(a, s["stand"])
+			_send(w, a, s)
+
+
+## The player asked for something else in the meantime.
+static func _called_away(w: Dictionary, a: Object, s: Dictionary) -> bool:
+	var job: Variant = a.get("job")
+	if not job is Dictionary or job.get("kind", "") != "order":
+		return false
+	if w.get("order") is Dictionary:
+		return not is_same(job, w["order"])
+	# After loading only the place they are heading for tells.
+	var goal := _heading(a)
+	return goal != NONE and (goal - s["cell"]).length_squared() > 100
 
 
 ## Where the player's order leads, or NONE when they are doing something of their own.
@@ -474,7 +490,7 @@ func _stranded(s: Dictionary) -> void:
 func _welcome(s: Dictionary) -> void:
 	if not Checks.free_bed():
 		return
-	var a := Effects.land(s["stand"], false, s["name"])
+	var a := Effects.land(s["stand"], false, s["name"], "Found at a distress beacon.")
 	if a == null:
 		return
 	_finish(s, Stories.STRANDED.format({"name": a.name}), {}, "%s has joined the crew." % a.name)

@@ -201,6 +201,11 @@ func _walk(main: Node) -> void:
 	crew.send_to(a, World.start_cell + Vector2i(0, 6))
 	Sim.step(80)
 	check(finds.visitor(far["id"]) == "" and far["state"] == "spotted", "another order calls them off")
+	# So does one that is carried out before anybody looks.
+	finds.investigate(far["id"], a)
+	crew.send_to(a, a.cell() + Vector2i(1, 0))
+	Sim.step(80)
+	check(finds.visitor(far["id"]) == "", "also a short one")
 
 
 func _save(main: Node) -> void:

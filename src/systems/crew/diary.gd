@@ -173,7 +173,12 @@ func found(item: String, cells: Array) -> void:
 func visited(site: Dictionary) -> void:
 	for a in crew.astronauts:
 		if a.alive and a.name == site.get("who", ""):
-			note(a, "site", {"thing": String(site.get("title", "a strange place")).to_lower()}, 4)
+			if site.get("type", "") == "beacon":
+				note(a, "beacon", {"other": site.get("name", "someone")}, 6)
+				continue
+			var what: String = site.get("title", "a strange place")
+			# Places that were given a name keep their capitals.
+			note(a, "site", {"thing": what if site.has("region") else what.to_lower()}, 4)
 
 
 func shipped(index: int) -> void:

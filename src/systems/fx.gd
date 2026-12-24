@@ -20,7 +20,6 @@ const Ceremony := preload("res://src/systems/fx/ceremony.gd")
 const Pictures := preload("res://src/systems/fx/pictures.gd")
 const Tower := preload("res://src/systems/progress/tower.gd")
 const Stage := preload("res://src/ui/fx/stage.gd")
-const Switches := preload("res://src/ui/fx/switches.gd")
 const CONFIG := "user://fx.cfg"
 const MAX_SHAKE := 16.0
 
@@ -36,7 +35,6 @@ var people := People.new(self)
 var ceremony := Ceremony.new(self)
 
 var _stage: Stage = null
-var _switches: Switches = null
 ## Blueprint id -> tick and frame it was placed in.
 var _blueprints: Dictionary = {}
 var _rot: int = 0
@@ -67,6 +65,10 @@ func _ready() -> void:
 	if progress != null:
 		progress.section_built.connect(_on_section)
 		progress.shipment_sent.connect(_on_shipment)
+	var weather := Sim.sys("weather")
+	if weather != null:
+		weather.meteor_fell.connect(func(cell: Vector2i, _item: String) -> void: burst(cell, "impact"))
+		weather.lightning.connect(func() -> void: shake(2.5, 0.5))
 
 
 func view() -> WorldView:
@@ -234,7 +236,7 @@ func _run_glide(v: WorldView, dt: float) -> void:
 		_glide_to = Vector2(-1, -1)
 
 
-## Adds the banner and the switches to the HUD once it is there.
+## Adds the banner to the HUD once it is there.
 func _screen_parts() -> void:
 	if _stage != null:
 		return
@@ -246,8 +248,6 @@ func _screen_parts() -> void:
 	hud.add_child(_stage)
 	# Dialogs stay on top.
 	hud.move_child(_stage, hud.dialog.get_index())
-	_switches = Switches.new(hud)
-	hud.add_child(_switches)
 
 
 # ---------------------------------------------------------------- shows
@@ -388,6 +388,7 @@ func _on_removed(b: Building) -> void:
 
 func _on_reset() -> void:
 	ceremony.abort()
+	stage_hide()
 	stop_shake()
 	_glide_to = Vector2(-1, -1)
 	_blueprints.clear()

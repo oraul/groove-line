@@ -8,6 +8,10 @@ signal skipped()
 
 const FADE := 0.45
 const BAR := 92.0
+## What the radio banner and the bottom bar take at most.
+const RADIO := 370.0
+## Seconds after which a banner that found no room is forgotten.
+const PATIENCE := 20.0
 
 ## 0..1: how dark the whole screen is.
 var veil: float = 0.0
@@ -22,6 +26,8 @@ var _show: float = 0.0
 var _bars: float = 0.0
 var _cinema: bool = false
 var _wait: float = 0.0
+## Seconds a plain banner has waited for a free screen.
+var _held: float = 0.0
 
 
 func _init(hud: Control) -> void:
@@ -44,6 +50,7 @@ func present(title: String, line: String, colour: Color, seconds: float, cinema:
 	_colour = colour
 	_left = seconds
 	_wait = 0.5 if cinema else 0.0
+	_held = 0.0
 	_cinema = cinema
 	_hint.visible = cinema
 	mouse_filter = Control.MOUSE_FILTER_STOP if cinema else Control.MOUSE_FILTER_IGNORE
@@ -72,6 +79,12 @@ func _gui_input(event: InputEvent) -> void:
 func advance(delta: float) -> void:
 	if not visible:
 		return
+	# A plain banner has no business on top of something the player is reading. It comes afterwards, or not at all.
+	if not _cinema and _bars <= 0.0 and _left > 0.0 and _in_use():
+		_held += delta
+		if _held > PATIENCE:
+			dismiss()
+		_wait = maxf(_wait, 0.4)
 	_wait -= delta
 	if _wait <= 0.0:
 		_left -= delta
@@ -82,12 +95,19 @@ func advance(delta: float) -> void:
 		visible = false
 		return
 	var ease_in := smoothstep(0.0, 1.0, _show)
-	var y := size.y * (0.862 if _bars > 0.0 or _cinema else 0.7) + 24.0 * (1.0 - ease_in)
+	# A plain banner goes between the messages above and the radio below.
+	var middle: float = _hud.alerts.offset_top + (_hud.alerts.size.y if _hud.alerts.get_child_count() > 0 else 0.0)
+	middle = (middle + size.y - RADIO) * 0.5
+	var y := (size.y * 0.862 if _bars > 0.0 or _cinema else middle) + 24.0 * (1.0 - ease_in)
 	for l in [[_title, y - 52.0, 60.0], [_line, y + 8.0, 40.0], [_hint, size.y - BAR + 18.0, 40.0]]:
 		l[0].position = Vector2(30, l[1])
 		l[0].size = Vector2(size.x - 60, l[2])
 		l[0].modulate.a = ease_in
 	queue_redraw()
+
+
+func _in_use() -> bool:
+	return _hud.dialog.visible or _hud.open_panel() != null or _hud.tool != null
 
 
 ## Fades the rest of the interface.

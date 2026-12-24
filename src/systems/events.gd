@@ -4,7 +4,8 @@ extends Node
 ##
 ## CARDS: every GAP_MIN to GAP_MAX seconds one event whose conditions hold is picked and waits in `current`
 ## for choose(). Nothing happens in the first QUIET seconds, and nothing that can ruin a colony. When nobody
-## answers for PATIENCE seconds, or there is no interface, the first choice that is possible is taken.
+## answers for PATIENCE seconds, or there is no interface, the first choice that is possible is taken: it never
+## costs anything. The clock stands still while something else covers the card and its badge.
 ##
 ## RADIO: the station answers every section_built and shipment_sent, and chats now and then. Messages wait in
 ## `radio` until the banner has shown them.
@@ -37,7 +38,7 @@ const RADIO_WAITING := 6
 ## Ticks between looks at what could happen.
 const LOOK_EVERY := 10
 
-## The event on show, or {}: {id, names: {a, b, d, m}, building, born}.
+## The event on show, or {}: {id, names: {a, b, d, m}, building, born, waited: seconds it could be answered}.
 var current: Dictionary = {}
 ## Orbit waiting for a delivery, or {}: {item, n, until, reward}.
 var request: Dictionary = {}
@@ -89,6 +90,7 @@ func _listen() -> void:
 		"progress": {"milestone_bought": _on_milestone, "section_built": _on_section, "shipment_sent": _on_shipment, "game_won": _on_won},
 		"crew": {"astronaut_died": _on_died, "astronaut_arrived": _on_arrived},
 		"finds": {"site_done": _on_site},
+		"weather": {"storm_ended": _on_storm_over, "meteor_fell": _on_meteor},
 	}
 	for sys_name in to:
 		var s := Sim.sys(sys_name)
@@ -133,9 +135,11 @@ func tick(dt: float) -> void:
 		squeak = {}
 	_watch_request()
 	if not current.is_empty():
-		if Sim.time - float(current["born"]) >= PATIENCE or _nobody_there():
+		if not _out_of_reach():
+			current["waited"] = float(current.get("waited", 0.0)) + Sim.TICK * LOOK_EVERY
+		if float(current.get("waited", 0.0)) >= PATIENCE or _nobody_there():
 			choose(_first_possible())
-	elif Sim.time >= _next:
+	elif Sim.time >= _next and not _show_on():
 		_start_something()
 	if Sim.time >= _next_chat:
 		_chatter()
@@ -143,6 +147,19 @@ func tick(dt: float) -> void:
 
 func _nobody_there() -> bool:
 	return Sim.main == null or Sim.main.get("hud") == null
+
+
+## A panel or a show is in the way, so the player can neither read nor answer.
+func _out_of_reach() -> bool:
+	if _nobody_there():
+		return false
+	var layer := Layer.ensure()
+	return layer != null and not layer.can_answer()
+
+
+func _show_on() -> bool:
+	var fx := Sim.sys("fx")
+	return fx != null and fx.has_method("busy") and fx.busy()
 
 
 func _start_something() -> void:
@@ -209,7 +226,7 @@ func trigger(id: String) -> bool:
 	history[id] = Sim.time
 	_last = Sim.time
 	_next = Sim.time + _rng.randf_range(GAP_MIN, GAP_MAX)
-	current = {"id": id, "names": _names(), "building": 0, "born": Sim.time}
+	current = {"id": id, "names": _names(), "building": 0, "born": Sim.time, "waited": 0.0}
 	_effects.run(e.get("start", []), current)
 	_sound("event")
 	event_started.emit(current)
@@ -409,6 +426,17 @@ func _on_died(a: Object) -> void:
 
 func _on_site(site: Dictionary) -> void:
 	self.log("%s: %s" % [site["title"], site["line"]], "find")
+
+
+func _on_storm_over() -> void:
+	self.log("A dust storm passed.", "info")
+
+
+func _on_meteor(cell: Vector2i, item: String) -> void:
+	if World.is_seen(cell):
+		self.log("A meteor fell and left %s." % Defs.item_name(item).to_lower(), "find")
+	else:
+		self.log("A meteor fell, out in the dark.", "find")
 
 
 static func list_items(d: Dictionary) -> String:

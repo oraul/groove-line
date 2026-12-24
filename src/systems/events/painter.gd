@@ -20,7 +20,7 @@ func collect(view: WorldView, out: Array) -> void:
 	for id in events.troubles.list:
 		var b: Building = World.buildings.get(id)
 		if b != null and view.is_cell_visible(b.centre()):
-			view.add_custom(out, b.centre(), 0.0, _trouble.bind(view, b), 60.0)
+			view.add_sign(_trouble.bind(view, b))
 	if not events.squeak.is_empty():
 		var at := Vector2(World.unpack(events.squeak["cell"]))
 		if view.is_cell_visible(at):

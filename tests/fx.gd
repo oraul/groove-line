@@ -50,7 +50,7 @@ func run(main: Node) -> bool:
 	await _particles(main)
 	await _machines(main)
 	_section(e)
-	_switches(main)
+	await _switches(main)
 	_start_over(main)
 	fx.forced = false
 	DirAccess.remove_absolute(CONFIG)
@@ -261,17 +261,35 @@ func _section(e: Building) -> void:
 	check(not fx._stage.visible and view.shake == Vector2.ZERO, "for a few seconds")
 
 
+## A switch of the open menu.
+func _switch(main: Node, text: String) -> Button:
+	for b in main.hud.dialog._panel.get_child(-1).get_children():
+		if b.get_meta("switch", "") == text:
+			return b
+	return null
+
+
+func _press(main: Node, text: String) -> void:
+	_switch(main, text).pressed.emit()
+	await main.get_tree().process_frame
+
+
 func _switches(main: Node) -> void:
+	var audio: Object = Sim.sys("audio")
+	var crew: Object = Sim.sys("crew")
 	main.hud.show_menu()
-	var s: Control = fx._switches
-	s._process(0.0)
-	check(s.visible and s._motion.custom_minimum_size.y >= Kit.TAP, "the menu has the switches")
-	s._toggle_motion()
-	check(fx.reduce_motion and s._motion.text == "Reduce motion: on", "one for motion")
-	s._toggle_motion()
+	check(_switch(main, "Reduce motion") != null and _switch(main, "Reduce motion").custom_minimum_size.y >= Kit.TAP, "the menu has the switches")
+	await _press(main, "Reduce motion")
+	check(fx.reduce_motion and _switch(main, "Reduce motion").text == "Reduce motion: on", "one for motion")
+	await _press(main, "Reduce motion")
+	check(not fx.reduce_motion, "and back")
+	await _press(main, "Factory music")
+	check(not audio.factory_music and _switch(main, "Factory music").text == "Factory music: off", "one for the music")
+	await _press(main, "Factory music")
+	await _press(main, "Speech bubbles")
+	check(audio.factory_music and not crew.bubbles, "one for speech bubbles")
+	await _press(main, "Speech bubbles")
 	main.hud.close_dialog()
-	s._process(0.0)
-	check(not s.visible and not fx.reduce_motion, "which go with the menu")
 
 
 func _start_over(main: Node) -> void:

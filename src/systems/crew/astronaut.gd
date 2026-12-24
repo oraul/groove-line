@@ -80,6 +80,8 @@ var landing: float = 0.0
 var awake: float = 0.0
 var boost: float = 0.0
 var need_retry: float = 0.0
+## They could not take on a long way for lack of water and drink before anything else.
+var drink_first: bool = false
 var warned: float = 0.0
 var hub_check: float = 5.0
 var cut_off: float = -1.0

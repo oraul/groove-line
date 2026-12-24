@@ -8,9 +8,8 @@ extends RefCounted
 const FIRST_STORM_DAY := 3
 const FIRST_SHOWER_DAY := 5
 const WARNING := 20.0
-## North is -y and east is +x, as the rover's signs have it.
+## Where storms can come from, as steps across the map.
 const WAYS := [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1)]
-const WAY_NAMES := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
 var storms: Array = []
 var showers: Array = []
@@ -19,11 +18,6 @@ var _seed: int = 0
 
 func _init(seed_value: int) -> void:
 	_seed = seed_value
-
-
-## Name of the direction a step across the map points in.
-static func way_name(v: Vector2) -> String:
-	return WAY_NAMES[posmod(roundi(atan2(v.x, -v.y) / (TAU / 8.0)), 8)]
 
 
 func _dice(what: String, i: int) -> RandomNumberGenerator:

@@ -11,6 +11,12 @@ const TEXT := {
 	"relief": ["A relief ship has landed", "A new astronaut has arrived with some food and water. The colony goes on from here."],
 	"hurt": ["Someone is hurt or sick", "They slow down and lie down on their own when it gets bad. A bed helps, and a medical bay heals much faster."],
 	"candidates": ["A choice of crew", "Two astronauts are ready to join. Pick the one whose strengths you need."],
+	"event": ["Something needs an answer", "Cards like this one ask what you want to do. Take your time: the first choice is always safe, and it is made for you if you wait."],
+	"meteor": ["A gift from the sky", "Meteors never hit your buildings or crew. Each leaves a crater with a small deposit around it, ready to mine."],
+	"storm": ["A dust storm", "It passes in about a minute. Until then astronauts walk slower and see less far, and solar panels give little."],
+	"night": ["Night falls", "The factory keeps working in the dark, and its lights show what is running. Solar panels give nothing until morning."],
+	"radio": ["A voice from orbit", "Lantern station calls now and then. You can read every message again in the journal, on the left."],
+	"discovery": ["Something out there", "A question mark on the map is worth a visit. Tap it and send someone to look."],
 	"build": ["How building works", "What you place is only a plan at first. The crew brings the parts from storage and puts it together."],
 	"sides": ["Blue in, orange out", Sides.LEGEND + " Tap a machine to see its sides, and use Rotate on its card to turn it."],
 	"scanner": ["The hand scanner", "It finds one kind of ore around the astronaut who uses it. To search elsewhere, send an astronaut there first."],
@@ -44,8 +50,16 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 		"candidates":
 			var crew := Sim.sys("crew")
 			return crew != null and crew.get("candidates") is Array and not crew.candidates.is_empty()
-		# Set by the coach when somebody lands in an empty colony.
-		"relief": return did.has("relief")
+		# Set by the coach when somebody lands in an empty colony, a meteor has come down or the radio has spoken.
+		"relief", "meteor", "radio": return did.has(id)
+		"night": return _weather("is_night")
+		"storm": return _weather("is_storm")
+		"event":
+			var events := Sim.sys("events")
+			return events != null and not events.current.is_empty()
+		"discovery":
+			var finds := Sim.sys("finds")
+			return finds != null and finds.sites.any(func(s: Dictionary) -> bool: return s["state"] == "spotted")
 		"build": return not f.sites.is_empty()
 		"sides": return _any_machine(f)
 		"scanner": return World.flags.get("scanner", false)
@@ -56,6 +70,11 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 		"level": return not Facts.unlocked("platform").is_empty()
 		"trains": return not Facts.unlocked("track").is_empty()
 	return false
+
+
+static func _weather(ask: String) -> bool:
+	var weather := Sim.sys("weather")
+	return weather != null and weather.has_method(ask) and weather.call(ask)
 
 
 ## A machine with sides stands or is planned.

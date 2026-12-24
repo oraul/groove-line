@@ -25,6 +25,13 @@ func mark(button: Control) -> void:
 	button.add_child(_dot)
 
 
+## A card of the story layer or a show has the screen; the choice comes up after it.
+func _something_on() -> bool:
+	var story: Variant = hud.get_meta("story") if hud.has_meta("story") else null
+	var fx := Sim.sys("fx")
+	return (story != null and story.page != "") or (fx != null and fx.has_method("busy") and fx.busy())
+
+
 func _process(_delta: float) -> void:
 	var crew := Sim.sys("crew")
 	var list: Variant = crew.get("candidates") if crew != null else null
@@ -33,7 +40,7 @@ func _process(_delta: float) -> void:
 	if not waiting:
 		return
 	var id: int = list[0].get_instance_id()
-	if id != _offered and hud.sheet == null and hud.tool == null and not hud.card.visible and not hud.dialog.visible:
+	if id != _offered and hud.sheet == null and hud.tool == null and not hud.card.visible and not hud.dialog.visible and not _something_on():
 		_offered = id
 		hud.open_sheet("arrival")
 	elif hud.sheet_name == "arrival":

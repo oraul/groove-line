@@ -48,7 +48,7 @@ func collect(view: WorldView, out: Array) -> void:
 			continue
 		view.add_custom(out, Vector2(s["cell"]), 0.0, _site.bind(view, s))
 		if s["state"] != "done" or s.has("region"):
-			view.add_custom(out, Vector2(s["cell"]), 0.0, _sign.bind(view, s), 40.0)
+			view.add_sign(_sign.bind(view, s))
 	if finds.harp.x >= 0 and area.has_point(finds.harp):
 		view.add_custom(out, Vector2(finds.harp), 0.0, func(ci: CanvasItem) -> void:
 			harp(ci, view.cell_pos(Vector2(finds.harp)), view.clock))

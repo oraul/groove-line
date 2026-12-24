@@ -12,8 +12,8 @@ extends RefCounted
 ##   weight                how often it is picked compared with others (default 1)
 ##   first                 true for moments that go before the ordinary ones
 ##   start                 effects that happen when the card appears
-##   choices               one to three of {label, note, cost, needs, do, after}. The first is always safe: it is
-##                         what happens when nobody answers. `after` becomes a line in the log.
+##   choices               one to three of {label, note, cost, needs, do, after}. The first is always safe, costs
+##                         nothing and needs nothing: it is what happens when nobody answers. `after` becomes a line in the log.
 ## Effects are lists such as ["stock", {...}]; see src/systems/events/effects.gd.
 ## RADIO holds messages that answer a section or a shipment, CHATTER the ones that just happen.
 ## A message is a list of [speaker, text] pages.
@@ -263,8 +263,8 @@ static func events() -> Array:
 				{"label": "After work, please", "note": "Nothing changes.", "do": []}]},
 		{"id": "m_bread", "title": "Bread, almost", "text": "{a} has made something out of crops and hope. It is flat, warm and slightly blue.",
 			"when": {"crew": 2, "stock": {"crops": 4}}, "choices": [
-				{"label": "Eat it anyway", "note": "Costs 4 crops. Everyone feels better for a day.", "cost": {"crops": 4}, "do": [["mood", 0.08, "Blue bread", 1.0]]},
-				{"label": "Keep to the menu", "note": "{a} will try again another day.", "do": [["mood", -0.03, "Nobody tried the bread", 0.5, "a"]]}]},
+				{"label": "Keep to the menu", "note": "{a} will try again another day.", "do": []},
+				{"label": "Eat it anyway", "note": "Costs 4 crops. Everyone feels better for a day.", "cost": {"crops": 4}, "do": [["mood", 0.08, "Blue bread", 1.0]]}]},
 		{"id": "m_stars", "title": "No clouds", "text": "The sky is very clear tonight. {a} knows the names of all the stars, or is good at making them up.",
 			"when": {"crew": 2, "night": true}, "again": 3000, "choices": [
 				{"label": "Go out and look", "note": "Everyone feels better. Work is 10% slower for 2 minutes.", "do": [["mood", 0.1, "A night of stars", 1.0], ["work", 0.9, 120]]},
@@ -317,8 +317,8 @@ static func events() -> Array:
 				{"label": "Say a few words and go on", "note": "It helps a little.", "do": [["mood", 0.04, "We said a few words", 1.0]]}]},
 		{"id": "f_ten", "title": "Ten at the table", "text": "There are ten of us now, and nine chairs. {a} is sitting on a drum of bolts and says it is better.",
 			"when": {"crew": 10}, "first": true, "choices": [
-				{"label": "Eat together tonight", "note": "Costs 5 meals. Everyone feels much better for a day.", "cost": {"meal": 5}, "do": [["mood", 0.15, "Ten at the table", 1.0]]},
-				{"label": "Build a longer table", "note": "Everyone feels a little better for two days.", "do": [["mood", 0.05, "A longer table", 2.0]]}]},
+				{"label": "Build a longer table", "note": "Everyone feels a little better for two days.", "do": [["mood", 0.05, "A longer table", 2.0]]},
+				{"label": "Eat together tonight", "note": "Costs 5 meals. Everyone feels much better for a day.", "cost": {"meal": 5}, "do": [["mood", 0.15, "Ten at the table", 1.0]]}]},
 		{"id": "f_halfway", "title": "Halfway up", "text": "The tower is halfway up. From the top step {a} could see the curve of the world, and took the lift down without a word.",
 			"when": {"tower": 3}, "first": true, "choices": [
 				{"label": "Everyone gets a turn", "note": "Everyone feels better. Work is 10% slower for 2 minutes.", "do": [["mood", 0.12, "Saw the curve of the world", 2.0], ["work", 0.9, 120]]},

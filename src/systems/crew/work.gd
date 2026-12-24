@@ -38,7 +38,16 @@ const SPARE_TO := 100
 const AVOID_TICKS := 200
 const SITES_PER_PASS := 40
 const HAULS_PER_PASS := 30
+## With this much of a product in storage, the machine that makes it can wait until the others are served.
+const PLENTY := 60
+## Ticks between looks at what is short.
+const RANK_EVERY := 10
 const MAX_BUILDERS := 4
+## Cells a second on a real way, for guessing how thirsty a long one makes, and the water that should be left.
+const TRAVEL := 1.6
+const RESERVE := 0.12
+## With this much water there is no point in drinking first.
+const QUENCHED := 0.9
 const ORDER_STAY := 30.0
 ## Cells further someone walks to a bed to keep away from a rival.
 const RIVAL_WALK := 10.0
@@ -75,7 +84,12 @@ var _site_wait: Dictionary = {}
 var _output_since: Dictionary = {}
 ## Building id -> seconds of dismantling done.
 var _taken_apart: Dictionary = {}
-var _haul_at: int = 0
+## Active buildings by how pressing their carrying is, see _rank(), and where each round goes on.
+var _ranks: Array = [[], [], []]
+var _haul_at: Array = [0, 0, 0]
+var _ranked: int = -RANK_EVERY
+## Items a site or the elevator is waiting for and storage does not have enough of.
+var _missed: Dictionary = {}
 # Totals of what current jobs will still do, refreshed before planning.
 var _out: Dictionary = {}
 var _in: Dictionary = {}
@@ -91,7 +105,10 @@ func clear() -> void:
 	for d in [sites, marked, active, stores, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands]:
 		d.clear()
 	_ready_to_index = false
-	_haul_at = 0
+	_ranks = [[], [], []]
+	_haul_at = [0, 0, 0]
+	_ranked = -RANK_EVERY
+	_missed.clear()
 
 
 # ---------------------------------------------------------------- keeping track of buildings
@@ -255,6 +272,22 @@ func _start(a: Astronaut, kind: String, steps: Array) -> void:
 			_hands[b.id] = int(_hands.get(b.id, 0)) + 1
 
 
+## Whether what they drank last lasts for a way through all of `places` and home again. If not, they drink next.
+func _has_water_for(a: Astronaut, places: Array) -> bool:
+	if a.water >= QUENCHED:
+		return true
+	var at := a.pos
+	var way := 0.0
+	for p in places:
+		way += p.centre().distance_to(at)
+		at = p.centre()
+	way += at.distance_to(Vector2(World.start_cell))
+	if a.water - way / TRAVEL / Sim.DAY * a.mod("water") >= RESERVE:
+		return true
+	a.drink_first = true
+	return false
+
+
 ## The free astronaut closest to a building who can take on something involving all of `places`.
 func _nearest(free: Array, to: Building, places: Array) -> Astronaut:
 	var best: Astronaut = null
@@ -267,7 +300,7 @@ func _nearest(free: Array, to: Building, places: Array) -> Astronaut:
 				break
 		if ok:
 			var d: float = (a.pos - to.centre()).length_squared()
-			if d < best_d:
+			if d < best_d and _has_water_for(a, places):
 				best = a; best_d = d
 	return best
 
@@ -277,9 +310,11 @@ func personal(a: Astronaut) -> bool:
 	if a.need_retry <= 0.0:
 		var first := "water" if a.water <= a.food else "food"
 		for need in [first, "food" if first == "water" else "water"]:
-			var low: bool = (a.water if need == "water" else a.food) < crew.SEEK
+			var low: bool = (a.water if need == "water" else a.food) < crew.SEEK or (need == "water" and a.drink_first)
 			if low and _start_consuming(a, need):
+				a.drink_first = false
 				return true
+		a.drink_first = false
 		if minf(a.water, a.food) < crew.SEEK:
 			a.need_retry = 2.0
 	if not a.carry.is_empty():
@@ -482,7 +517,7 @@ func _assign_sites(free: Array) -> void:
 		for b in complete:
 			var hands := int(_hands.get(b.id, 0))
 			var crowd := clampi(ceili(float(b.def.get("build_time", 3.0)) / 1.5), 1, MAX_BUILDERS)
-			if hands >= crowd or _avoided(a, b):
+			if hands >= crowd or _avoided(a, b) or not _has_water_for(a, [b]):
 				continue
 			var d: float = (a.pos - b.centre()).length() + 6.0 * hands
 			if d < best_d:
@@ -678,18 +713,75 @@ static func _low(b: Building, item: String) -> int:
 	return CARRY - 1
 
 
+## What is short comes first: with a few hands and many machines, storage would otherwise fill up with what
+## nobody asked for while a site waits for one kind of part.
 func _assign_hauls(free: Array) -> void:
-	var ids: Array = active.keys()
-	for i in mini(HAULS_PER_PASS, ids.size()):
-		if free.is_empty():
-			return
-		_haul_at = (_haul_at + 1) % ids.size()
-		var b: Building = active[ids[_haul_at]]
-		if b.remove_marked:
-			continue
-		if not b.outbuf.is_empty() and _haul_from(b, free):
-			continue
-		_haul_to(b, free)
+	if World.tick - _ranked >= RANK_EVERY or World.tick < _ranked:
+		_ranked = World.tick
+		_rank()
+	var left := HAULS_PER_PASS
+	for r in _ranks.size():
+		var ids: Array = _ranks[r]
+		for i in mini(left, ids.size()):
+			if free.is_empty():
+				return
+			left -= 1
+			_haul_at[r] = (_haul_at[r] + 1) % ids.size()
+			var b: Building = active.get(ids[_haul_at[r]])
+			if b == null or b.remove_marked:
+				continue
+			if not b.outbuf.is_empty() and _haul_from(b, free):
+				continue
+			_haul_to(b, free)
+
+
+## Sorts active buildings: first what keeps the colony alive and what leads to a part some site is waiting for,
+## then whatever makes something storage has little of, then the rest.
+func _rank() -> void:
+	var stock := {}
+	for id in stores:
+		var inv: Dictionary = stores[id].inv
+		for item in inv:
+			stock[item] = int(stock.get(item, 0)) + int(inv[item])
+	_missed.clear()
+	var waiting: Array = sites.values()
+	for id in active:
+		if active[id].cls() == "elevator" and not active[id].data.get("hold", false):
+			waiting.append(active[id])
+	for b in waiting:
+		for item in b.wants:
+			if int(stock.get(item, 0)) < int(b.wants[item]):
+				_missed[item] = true
+	var wanted := _missed.duplicate()
+	# What goes into a missing part is wanted too, unless there is enough of it already.
+	for step in 3:
+		if wanted.is_empty():
+			break
+		for id in active:
+			var r: Dictionary = Defs.recipes.get(active[id].recipe, {})
+			if not r.is_empty() and r["out"].keys().any(func(item: String) -> bool: return wanted.has(item)):
+				for item in r["in"]:
+					if int(stock.get(item, 0)) < PLENTY:
+						wanted[item] = true
+	_ranks = [[], [], []]
+	for id in active:
+		_ranks[_rank_of(active[id], wanted, stock)].append(id)
+
+
+static func _rank_of(b: Building, wanted: Dictionary, stock: Dictionary) -> int:
+	var makes: Array = []
+	match b.cls():
+		"machine": makes = Defs.recipes.get(b.recipe, {}).get("out", {}).keys()
+		"miner": makes = b.outbuf.keys()
+		"generator", "canteen": return 0
+		_: return 1
+	var rank := 2
+	for item in makes:
+		if wanted.has(item):
+			return 0
+		if int(stock.get(item, 0)) < PLENTY:
+			rank = 1
+	return rank
 
 
 func _haul_from(b: Building, free: Array) -> bool:
@@ -742,6 +834,9 @@ func _haul_to(b: Building, free: Array) -> void:
 		var has := int(b.inbuf.get(item, 0)) + int(b.inv.get(item, 0)) + _promised(_in, b, item)
 		if int(need[item]) < CARRY and has >= _low(b, item):
 			continue
+		# A part somebody is waiting for is not worked into something else, unless that is waited for as well.
+		if _missed.has(item) and b.cls() == "machine" and not _makes_missed(b):
+			continue
 		if has < least:
 			var s := _source(item, b.cell)
 			if s != null:
@@ -754,6 +849,13 @@ func _haul_to(b: Building, free: Array) -> void:
 	var n := mini(mini(int(need[pick]), available(src, pick)), a.hands(CARRY))
 	_start(a, "haul", [{"do": "take", "b": src, "items": {pick: n}}, {"do": "give", "b": b, "items": {pick: n}}])
 	free.erase(a)
+
+
+func _makes_missed(b: Building) -> bool:
+	for item in Defs.recipes.get(b.recipe, {}).get("out", {}):
+		if _missed.has(item):
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- doing the job

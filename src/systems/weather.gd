@@ -43,9 +43,13 @@ const FALL := 1.5
 ## Events older than this when the clock jumps are skipped.
 const LATE := 5.0
 const EMBER_TIME := 45.0
+## Cells from the landing site that still count as near.
+const CLOSE := 26.0
 const STORM_DIM := Color(0.88, 0.74, 0.50)
 
 ## Meteors in the air: the target from meteors.gd and `at`, the time they hit.
+## 0..1: how much milder everything is drawn while a show has the camera.
+var calm: float = 0.0
 var falling: Array = []
 ## Recent impacts for the glow: { cell: Vector2i, at: float }.
 var impacts: Array = []
@@ -225,7 +229,7 @@ func tick(dt: float) -> void:
 func _run_storm(s: Dictionary, before: float, now: float) -> void:
 	var passed := func(t: float) -> bool: return before < t and t <= now
 	if passed.call(s["start"] - Calendar.WARNING):
-		World.say("info", "A dust storm is coming from the %s." % Calendar.way_name(Vector2(s["dir"])))
+		World.say("info", "A dust storm is on its way.")
 		storm_warned.emit(s["dir"])
 	if passed.call(s["start"]):
 		_sound("storm")
@@ -274,13 +278,13 @@ func _hit(plan: Dictionary) -> void:
 	if _sky != null:
 		_sky.impact(c)
 	_tell_view(c, plan["cells"])
-	var where := Calendar.way_name(Vector2(c - World.start_cell))
+	var where := "near the base" if Vector2(c - World.start_cell).length() < CLOSE else "far from the base"
 	if World.is_seen(c):
 		_point_at(c, plan)
-		World.say("good", "A meteor fell to the %s. It left %s." % [where, Defs.item_name(plan["item"]).to_lower()], c)
+		World.say("good", "A meteor fell %s and left %s. Tap to look." % [where, Defs.item_name(plan["item"]).to_lower()], c)
 	else:
 		_hidden.append(c)
-		World.say("info", "A meteor fell to the %s, out in the dark." % where, c)
+		World.say("info", "A meteor fell %s, out in the dark. Tap to look." % where, c)
 	meteor_fell.emit(c, plan["item"])
 
 
@@ -328,10 +332,12 @@ func _sound(what: String) -> void:
 
 # ---------------------------------------------------------------- on the screen
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var main := Sim.main
 	if main == null or main.get("view") == null:
 		return
+	var fx := Sim.sys("fx")
+	calm = move_toward(calm, 1.0 if fx != null and fx.has_method("busy") and fx.busy() else 0.0, delta / 1.5)
 	var here := Sim.sys("weather") == self
 	if here and _sky == null:
 		_sky = SkyLayers.new(self, main.view)
@@ -355,6 +361,7 @@ func ambient() -> Color:
 	var s := storm_strength()
 	if s > 0.0:
 		c = c.lerp(c * STORM_DIM, s)
+	c = c.lerp(Color(0.8, 0.78, 0.86), 0.65 * calm * (1.0 - daylight()) + 0.3 * calm * s)
 	if _sky != null and _sky.flash_now > 0.0:
 		c = c.lerp(Color(1.25, 1.25, 1.4), _sky.flash_now)
 	c.a = 1.0

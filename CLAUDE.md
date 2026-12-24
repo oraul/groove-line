@@ -25,9 +25,12 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
   placing, collision, item transfer, storage, save), `building.gd` (class Building), `sim.gd` (autoload
   Sim: fixed 0.1 s tick, system registry).
 - `src/view/world_view.gd`: class WorldView, the camera and renderer.
+- `src/data/stories.gd` has the texts of events, radio and discoveries, `src/data/chatter.gd` what
+  astronauts say and what goes into their stories.
 - `src/data/content.gd`: all items, recipes, buildings, milestones, tiers, elevator sections, biomes.
-- `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists (see SYSTEMS
-  there for names and order). `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
+- `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
+  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, progress,
+  trains, audio, events, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
   its `view` and `main` properties before it enters the tree.
 - Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
   code. They are the contract.
@@ -76,7 +79,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | platform | core | height "floor", params.level = 1 (the HUD places it on level 1) |
 | stairs | crew | joins level 0 and level 1 in the facing direction; also crosses a cliff edge |
 | walkway | crew | height "floor"; astronauts walk faster |
-| deco | none | walls, railings, pillars, lamps, signs: just collision and a sprite |
+| deco | none | walls, railings, pillars, lamps, signs: just collision and a sprite. The `memorial` is one too; no milestone unlocks it, the crew does after the first death |
 | habitat | crew | params.beds |
 | canteen | crew | capacity; params.stores = true; params.accept = ["ration", "meal", "drinking_water"] |
 | medbay | crew | params.beds |
@@ -94,6 +97,17 @@ map_highlands (6.5), overdrive (7.4). Biome indices: 0 red plains, 1 canyons, 2 
 
 Power rule: until the flag `power_grid` is set every machine counts as powered. After it, a building
 that draws power and is not supplied runs at 30% speed (`b.powered = false`); it never stops dead.
+
+## Core additions worth knowing
+
+- `World.can_rotate(b) -> {ok, reason}` and `World.rotate(b) -> bool` turn a building where it stands, keeping id,
+  contents, recipe and data. `building_moved(b)` fires before `building_changed`: a system that remembers cells or
+  ports of a building must look again.
+- `view.add_sign(painter)` in `collect_draw` draws above the whole map in full light. Use it for marks the player
+  must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
+- `view.things_changed(cells)` after changing deposits or land: redraws the ground there.
+- The view turns, so never write "north" into a saved or logged text; say "far from the base" and give the alert its
+  cell. `finds.direction(from, to)` is for text that is on screen now.
 
 ## What systems offer each other
 
@@ -113,8 +127,13 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `arrival_block() -> String` (why nobody can land, or ""), `auto_choose: bool` (take whoever comes; tests that
   expect arrivals set it).
   Signals: `astronaut_died(a)`, `astronaut_arrived(a)`, `candidates_ready(list)`.
-- belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int) -> Array` of
+  `join(cell, name = "", from_sky = false, found = "")` is for someone who turns up without being chosen: with traits,
+  a life and a first story line (`spawn` makes a plain one for tests). `remember(a, text, weight)` adds to someone's
+  story, `watch(at, seconds)` makes those who are free look up, `bubbles` turns speech bubbles on and off.
+  An astronaut also has `life` and `story`. Carrying (crew/work.gd): what a site or the elevator is short of goes first.
+- belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir = -1, to_dir = -1) -> Array` of
   `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
+  `from_dir` is the direction goods enter the first cell in, `to_dir` the one they must leave the last in (-1 = any);
   works for def classes belt, pipe and track (pipes and trains may forward to it);
   `port_connected(b: Building, port_index: int) -> bool`.
 - machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run).
@@ -125,7 +144,22 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   Signals: `milestone_bought(id)`, `section_built(index)`, `shipment_sent(index)`, `game_won()`.
 - explore: `scannable() -> Array` (item ids), `scan(astronaut, item: String)`, `pings: Array` of
   `{cell: Vector2i, item: String, born: float}` for the HUD to point at.
-- audio: `sfx(name: String)`, `play_phrase(section: int)`.
+- audio: `sfx(name: String)`, `play_phrase(section: int)`, `factory_music`.
+- weather: `is_night()`, `is_storm()`, `daylight()`, `storm_strength()` (0..1), `solar_factor()`, `walk_factor()`,
+  `sight_factor()`, `cold_at(cell)` (0..1), `time_text()`, `weather_text()`. All cheap. The schedule follows from the
+  seed. Tests: `force_storm(after, length)`, `force_meteor(key)`.
+  Signals: `storm_warned`, `storm_started`, `storm_ended`, `lightning`, `meteor_falling(cell, seconds)`,
+  `meteor_fell(cell, item)`.
+- events: `log(text, kind)` writes a line into the journal, `trigger(id)`, `card()`, `choose(i)`, `say_radio(who, text)`,
+  `work_factor()` (how fast everyone works just now), `open_request(item, n, seconds, reward)`.
+  An unanswered card takes the first possible choice, so the first choice must cost and spoil nothing.
+  Signals: `event_started`, `event_resolved(id, choice)`, `logged(line)`.
+- finds: `sites`, `site_at(cell)`, `investigate(site_id, astronaut) -> bool`, `options(site)`, `decide(site_id, option)`,
+  `journal()`, `add_mood(reason, amount, days, who = "")`; `mood_boosts` is what the crew's mood reads.
+  Signals: `site_spotted(site)`, `site_done(site)`.
+- fx: looks only, never the simulation. `burst(cell, kind)`, `shake(strength, seconds)` (nobody else writes
+  `view.shake`), `glide_to(cell, seconds)`, `busy()` (a show has the camera: hold back cards), `reduce_motion`.
+- coach: `current()` the step on show, `explainer()` the open explanation.
 
 Crew hauling: until belts are connected, astronauts carry. They take outputs out of any miner or
 machine whose out port has no belt (`belts.port_connected` is false) to storage, and bring inputs from

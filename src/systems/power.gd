@@ -563,7 +563,7 @@ func collect_draw(view: WorldView, out: Array) -> void:
 	if not wires.is_empty():
 		view.add_custom(out, Vector2.ZERO, 0.0, _paint_wires.bind(view, wires), 4000.0)
 	if not bolts.is_empty():
-		view.add_custom(out, Vector2.ZERO, 0.0, _paint_bolts.bind(view, bolts), 5000.0)
+		view.add_sign(_paint_bolts.bind(view, bolts))
 
 
 func _pole_height(b: Building) -> float:

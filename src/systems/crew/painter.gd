@@ -45,6 +45,30 @@ func collect(view: WorldView, out: Array) -> void:
 		# Just in front of a low piece on the same cell; a person being carried goes above their helper.
 		view.add_custom(out, pos, height, _astronaut.bind(view, a, pos, height, lerpf(a.prev_lift, a.lift, f)),
 			0.45 if a.carried_by != null else 0.35)
+		if _needs_sign(a):
+			view.add_sign(_sign.bind(view, a))
+
+
+func _needs_sign(a: Astronaut) -> bool:
+	if a.state == "collapsed":
+		return a.carried_by == null
+	return a.state == "hungry" or a.state == "thirsty" or not a.conditions.is_empty()
+
+
+## What is wrong with someone, above their head. The body has been drawn before, so `head` is up to date.
+func _sign(ci: CanvasItem, view: WorldView, a: Astronaut) -> void:
+	var top: Vector2 = a.head
+	if a.state == "collapsed":
+		var ring := top
+		var left := clampf(a.countdown / crew.COLLAPSE_TIME, 0.0, 1.0)
+		ci.draw_circle(ring, 20.0, Color(0.1, 0.08, 0.09, 0.95))
+		ci.draw_arc(ring, 16.0, -PI * 0.5, -PI * 0.5 + TAU * left, 32, DANGER, 5.0)
+		ci.draw_line(ring + Vector2(0, -8), ring + Vector2(0, 2), Color.WHITE, 3.5)
+		ci.draw_circle(ring + Vector2(0, 7), 2.2, Color.WHITE)
+	elif a.state == "hungry" or a.state == "thirsty":
+		_warning(ci, top - Vector2(0, 12), a.state, view.clock)
+	else:
+		_plaster(ci, top - Vector2(0, 8))
 
 
 func _bubbles(ci: CanvasItem) -> void:
@@ -111,15 +135,10 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		for i in n:
 			Art.draw_item(ci, load[i], top + PILE[n - 2][i], 25.0)
 		top.y -= 22.0 if n == 2 else 34.0
-	if not load.is_empty():
-		a.head = top
 	if not a.job.is_empty() and not a.job["steps"].is_empty() and a.job["steps"][0]["do"] == "admit":
 		top.y -= 34.0
-	if a.state == "hungry" or a.state == "thirsty":
-		_warning(ci, top - Vector2(0, 12), a.state, view.clock)
-	elif not a.conditions.is_empty():
-		_plaster(ci, top - Vector2(0, 8))
-	elif a.job.get("kind", "") in ["sleep", "rest"] and a.busy > 0.0:
+	a.head = top
+	if not _needs_sign(a) and a.job.get("kind", "") in ["sleep", "rest"] and a.busy > 0.0:
 		for i in 2:
 			var s := fmod(view.clock * 0.6 + i * 0.5, 1.0)
 			_zed(ci, top + Vector2(12.0 + 10.0 * s, -18.0 * s), 5.0 + 4.0 * s, Color(1, 1, 1, 1.0 - s))
@@ -202,14 +221,7 @@ func _lying(ci: CanvasItem, view: WorldView, a: Astronaut, ground: Vector2, lift
 	ci.draw_set_transform(at + Vector2(-31, 0), PI * 0.5, Vector2(0.8, 1.0))
 	Suit.draw(ci, a.look, a.trim, 0, 0, Vector2.ZERO, Color(0.86, 0.82, 0.86), Vector2.ONE * SIZE)
 	ci.draw_set_transform(Vector2.ZERO)
-	if a.carried_by != null:
-		return
-	var ring := at - Vector2(0, 52)
-	var left := clampf(a.countdown / crew.COLLAPSE_TIME, 0.0, 1.0)
-	ci.draw_circle(ring, 20.0, Color(0.1, 0.08, 0.09, 0.95))
-	ci.draw_arc(ring, 16.0, -PI * 0.5, -PI * 0.5 + TAU * left, 32, DANGER, 5.0)
-	ci.draw_line(ring + Vector2(0, -8), ring + Vector2(0, 2), Color.WHITE, 3.5)
-	ci.draw_circle(ring + Vector2(0, 7), 2.2, Color.WHITE)
+	a.head = at - Vector2(0, 52)
 
 
 func _grave(ci: CanvasItem, view: WorldView, cell: Vector2) -> void:

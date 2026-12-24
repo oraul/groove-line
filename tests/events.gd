@@ -40,6 +40,10 @@ func _texts() -> void:
 		seen[id] = true
 		check(e["choices"].size() >= 1 and e["choices"].size() <= 3, "%s has one to three choices" % id)
 		check(not e["choices"].all(func(c: Dictionary) -> bool: return c.has("cost") or c.has("needs")), "%s has a choice that is always possible" % id)
+		var easy: Dictionary = e["choices"][0]
+		check(not easy.has("cost") and not easy.has("needs"), "%s starts with a choice that costs nothing" % id)
+		for effect in easy.get("do", []):
+			check(not str(effect).contains("-"), "%s: letting it pass spoils nothing: %s" % [id, effect])
 		check(e["text"].length() < 190, "%s is short, %d letters" % [id, e["text"].length()])
 		for c in e["choices"]:
 			check(c["label"] != "" and c["note"] != "", "%s says what a choice does" % id)

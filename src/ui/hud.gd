@@ -489,6 +489,16 @@ func open_sheet(what: String) -> void:
 	refresh()
 
 
+## The panel open above the bottom bar, whoever it belongs to, or null.
+func open_panel() -> Control:
+	if sheet != null:
+		return sheet
+	if card.visible:
+		return card
+	var story: Object = get_meta("story") if has_meta("story") else null
+	return story.card if story != null and story.card.is_visible_in_tree() else null
+
+
 func close_sheet() -> void:
 	if sheet == null:
 		return
@@ -509,6 +519,8 @@ func _enter_tool() -> void:
 	end_tool()
 	close_sheet()
 	clear_selection()
+	# The outline is placed for what the camera shows now.
+	_glide = Vector2(-1, -1)
 	tool = Tool.new()
 	tool.hud = self
 	tool.view = view
@@ -741,7 +753,7 @@ func clear_selection() -> void:
 func _uncover(cell: Vector2) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if card.visible and view.cell_to_screen(cell).y > card.global_position.y - 60.0:
+	if card.visible and tool == null and view.cell_to_screen(cell).y > card.global_position.y - 60.0:
 		go_to(cell)
 
 

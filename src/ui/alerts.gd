@@ -75,8 +75,8 @@ func _process(delta: float) -> void:
 		c.set_meta("left", left)
 		c.modulate.a = clampf(left, 0.0, 1.0)
 		# One that reaches under an open sheet or card would shine through its heading.
-		var over: Control = hud.sheet if hud.sheet != null else (hud.card if hud.card.visible else null)
-		if over != null and c.global_position.y + c.size.y > over.global_position.y + 4.0:
+		var over: Control = hud.open_panel()
+		if over != null and c.global_position.y + c.size.y > over.global_position.y:
 			c.modulate.a = 0.0
 		if left <= 0.0:
 			remove_child(c)

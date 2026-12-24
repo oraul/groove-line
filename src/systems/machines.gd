@@ -380,7 +380,7 @@ func collect_draw(view: WorldView, out: Array) -> void:
 		if busy and view.zoom > 0.45:
 			view.add_custom(out, b.centre(), float(b.level), _paint_work.bind(view, b), 0.4)
 	if not signs.is_empty():
-		view.add_custom(out, Vector2.ZERO, 0.0, _paint_signs.bind(view, signs), 5000.0)
+		view.add_sign(_paint_signs.bind(view, signs))
 
 
 ## The item being made, bobbing gently over the building.

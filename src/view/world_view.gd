@@ -9,7 +9,8 @@ extends Node2D
 ## lower one holds rocks and deposits; it is drawn once and kept until the land changes (things_changed) or
 ## the view turns. The upper one holds what may move: every frame the view asks the core and each system
 ## (collect_draw) for drawables, sorts them back to front and shares them out over the rows. Systems add
-## drawables with add_sprite() and add_custom().
+## drawables with add_sprite() and add_custom(). Signs that must stay readable at night go through add_sign():
+## they lie above the map and the map light does not dim them.
 
 const PortPads := preload("res://src/view/port_pads.gd")
 const ZOOM_MIN := 0.28
@@ -54,6 +55,8 @@ var _chunks: Dictionary = {}       # chunk key -> MeshInstance2D
 var _dirty: Dictionary = {}        # chunk key -> true
 var _by_chunk: Dictionary = {}     # chunk key -> Array[Building]
 var _view_px: Rect2 = Rect2()
+## Painters of this frame's signs.
+var _signs: Array = []
 ## Marks on the ground where goods go into and come out of buildings.
 var pads: PortPads
 
@@ -136,6 +139,12 @@ func add_sprite(out: Array, cell: Vector2, level: float, base: String, facing: i
 ## use cell_pos() for positions.
 func add_custom(out: Array, cell: Vector2, level: float, painter: Callable, depth_bias: float = 0.0) -> void:
 	out.append([Iso.depth(cell, rot) + level * 1.5 + depth_bias, 1, painter])
+
+
+## Queues a sign for this frame: `painter` works as for add_custom(), but it is drawn above everything on the
+## map, in full light.
+func add_sign(painter: Callable) -> void:
+	_signs.append(painter)
 
 
 func _process(delta: float) -> void:
@@ -277,14 +286,15 @@ func _on_revealed(cells: Array) -> void:
 		if c.y % CHUNK == CHUNK - 1 and c.y < World.H - 1: _dirty[_key_of(c + Vector2i(0, 1))] = true
 
 
-## Tell the view that rocks or deposits changed (map generation, a scan that found something): which cells,
-## or none for all of them.
+## Tell the view that the land, rocks or deposits changed (map generation, a scan that found something, a
+## crater): which cells, or none for the rocks and deposits of all of them.
 func things_changed(cells: Array = []) -> void:
 	if cells.is_empty():
 		for k in _rocks:
 			_stale[k] = true
 	for c in cells:
 		_stale[_key_of(c)] = true
+		_dirty[_key_of(c)] = true
 
 
 ## Row of a depth under the current turn of the view.
@@ -394,6 +404,7 @@ func _share_out() -> void:
 
 ## Drawables of this frame, back to front.
 func _collect() -> Array:
+	_signs.clear()
 	var out: Array = []
 	for b in visible_buildings:
 		var def: Dictionary = b.def
@@ -448,6 +459,8 @@ func _paint_progress(ci: CanvasItem, b: Building) -> void:
 
 
 func _draw_overlay(ci: CanvasItem) -> void:
+	for painter in _signs:
+		painter.call(ci)
 	for painter in overlay_painters:
 		painter.call(ci)
 

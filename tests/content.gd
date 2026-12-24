@@ -204,7 +204,8 @@ func _milestones() -> void:
 	check(counts == PER_TIER, "milestones per tier are %s, expected %s" % [counts, PER_TIER])
 	check(by_flag == FLAGS, "flags are set at %s, expected %s" % [by_flag, FLAGS])
 	for b in Content.buildings():
-		check(by_building.has(b) or b == "hub", "building '%s' is never unlocked" % b)
+		# The crew system unlocks the memorial when someone has died.
+		check(by_building.has(b) or b in ["hub", "memorial"], "building '%s' is never unlocked" % b)
 	for r in Content.recipes():
 		check(by_recipe.has(r), "recipe '%s' is never unlocked" % r)
 	var tiers := Content.tiers()

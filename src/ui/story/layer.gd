@@ -215,6 +215,11 @@ func _unfold() -> void:
 
 # ---------------------------------------------------------------- every frame
 
+## The open event, or its badge, is on the screen for the player to answer.
+func can_answer() -> bool:
+	return card.is_visible_in_tree() if page == "event" else _left.is_visible_in_tree()
+
+
 func hud_busy() -> bool:
 	return hud.sheet != null or hud.tool != null or hud.card.visible
 

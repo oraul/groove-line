@@ -459,21 +459,22 @@ func t_memorial() -> void:
 
 # ---------------------------------------------------------------- bubbles
 
-class Weather extends Node:
-	var night := false
-	var storm := false
+## The real one with the sky the test asks for.
+class Weather extends "res://src/systems/weather.gd":
+	var dark := false
+	var stormy := false
 
 	func is_night() -> bool:
-		return night
+		return dark
 
 	func is_storm() -> bool:
-		return storm
+		return stormy
 
 
 func with_weather(night: bool, storm: bool, what: Callable) -> void:
 	var w := Weather.new()
-	w.night = night
-	w.storm = storm
+	w.dark = night
+	w.stormy = storm
 	var real: Variant = Sim._by_name.get("weather")
 	Sim._by_name["weather"] = w
 	what.call()

@@ -119,6 +119,10 @@ func _people(g: Object) -> void:
 
 	crew.auto_choose = false
 	crew.candidates = crew.recruits.pair()
+	# An event or a discovery on the screen would rightly go first.
+	Sim.sys("events").current = {}
+	Sim.sys("finds").fresh.clear()
+	hud.get_meta("story").close()
 	await frames(4)
 	check(hud.sheet_name == "arrival", "the choice comes up by itself")
 	for c in crew.candidates:

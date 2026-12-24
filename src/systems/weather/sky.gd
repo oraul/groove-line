@@ -146,7 +146,8 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	var day: float = _weather.daylight()
-	_strength = _weather.storm_strength()
+	# What it is like stays the same; it only looks milder while a shipment goes up.
+	_strength = _weather.storm_strength() * (1.0 - 0.7 * _weather.calm)
 	_drift += delta * mini(Sim.speed, 1)
 	# Two quick beats, the second weaker.
 	_flash_left = maxf(0.0, _flash_left - delta)
@@ -162,7 +163,7 @@ func _process(delta: float) -> void:
 	_night.visible = day < 0.98
 	if _night.visible:
 		_cover(_night)
-		_night.modulate = Color(NIGHT_BLUE, 0.33 * (1.0 - day) * (1.0 - flash_now))
+		_night.modulate = Color(NIGHT_BLUE, 0.33 * (1.0 - 0.6 * _weather.calm) * (1.0 - day) * (1.0 - flash_now))
 		_night.queue_redraw()
 
 	_show_frost(delta, day)
@@ -238,7 +239,7 @@ func _show_dust() -> void:
 	m.set_shader_parameter("screen", _screen())
 	m.set_shader_parameter("slow", (along * Vector2(0.00055, 0.0019) - Vector2(_drift * 0.22, 0.0)).posmod(1.0))
 	m.set_shader_parameter("quick", (along * Vector2(0.0011, 0.0062) - Vector2(_drift * 0.62, 0.3)).posmod(1.0))
-	m.set_shader_parameter("strength", minf(1.0, _strength * 3.0) * (0.9 if storm["big"] else 0.7) * lerpf(0.72, 1.0, _weather.daylight()))
+	m.set_shader_parameter("strength", minf(1.0, _weather.storm_strength() * 3.0) * (1.0 - 0.7 * _weather.calm) * (0.9 if storm["big"] else 0.7) * lerpf(0.72, 1.0, _weather.daylight()))
 	# The wall of dust crosses the screen as the storm arrives, and its back edge as it leaves.
 	m.set_shader_parameter("front", lerpf(-1.3, 1.9, clampf((Sim.time - storm["start"]) / _weather.SWELL, 0.0, 1.0)))
 	m.set_shader_parameter("tail", lerpf(1.6, -1.6, clampf((storm["end"] - Sim.time) / _weather.FADE, 0.0, 1.0)))

@@ -64,9 +64,12 @@ func _candidate(instead: Dictionary) -> void:
 		World.say("good", "%s has come down from Lantern station to join us." % a.name, a.cell())
 
 
-## Adds an astronaut on the ground near a cell, or coming down from the sky.
-static func land(near: Vector2i, from_sky: bool = false, given_name: String = "") -> Object:
+## Adds an astronaut on the ground near a cell, or coming down from the sky. `found` is how their story begins
+## when they were already here.
+static func land(near: Vector2i, from_sky: bool = false, given_name: String = "", found: String = "") -> Object:
 	var crew := Sim.sys("crew")
+	if crew != null and crew.has_method("join"):
+		return crew.join(near, given_name, from_sky, found)
 	if crew == null or not crew.has_method("spawn"):
 		return null
 	var a: Object = crew.spawn(near, given_name) if given_name != "" and crew.get_method_argument_count("spawn") > 1 else crew.spawn(near)
