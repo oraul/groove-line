@@ -4,12 +4,14 @@ extends PanelContainer
 ## it changes.
 
 const Kit := preload("res://src/ui/kit.gd")
+const Words := preload("res://src/systems/production/words.gd")
 const Tool := preload("res://src/ui/tool.gd")
 const Sides := preload("res://src/ui/sides.gd")
 const CrewSheet := preload("res://src/ui/crew_sheet.gd")
 const PersonPanel := preload("res://src/ui/crew/person_panel.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
 const MAX_BODY := 520.0
+const TONES := {"good": Kit.GOOD, "bad": Kit.BAD, "wait": Kit.ACCENT, "choose": Kit.BLUE}
 const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
 
 var hud: Control
@@ -154,7 +156,8 @@ func _set_buttons(list: Array) -> void:
 		for e in list:
 			var b := Kit.button(e[1], e[3], e[2])
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.clip_text = true
+			# Long labels take a second line.
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_buttons.add_child(b)
 		_buttons.columns = 1 if list.size() == 1 else (3 if astronaut != null and list.size() == 3 else 2))
 	_buttons.visible = not list.is_empty()
@@ -167,15 +170,17 @@ func _refresh_building() -> void:
 	_bars.visible = false
 	_set_picture(["b", b.def_id], func() -> Control: return Kit.Icon.Piece.new(b.def, Vector2(100, 88)))
 	_title.text = b.def["name"]
-	var state := ["Ready", Kit.GOOD]
+	var status := {}
+	for s in Sim.systems:
+		if status.is_empty() and s["obj"].has_method("status"):
+			status = s["obj"].status(b)
+	var state: Array = ["Built", Kit.DIM] if status.is_empty() else [status["text"], TONES[status["kind"]]]
 	if b.remove_marked:
 		state = ["Being taken down", Kit.BAD]
 	elif not b.built:
 		state = ["Waiting for parts", Kit.BLUE] if not b.wants.is_empty() else ["Being built, %d%%" % int(b.progress * 100.0), Kit.BLUE]
-	elif not b.powered:
+	elif not b.powered and status.is_empty():
 		state = ["No power, running slowly", Kit.BAD]
-	elif b.cls() == "machine" and b.recipe == "":
-		state = ["Choose what to make", Kit.ACCENT]
 	_tag.text = state[0]
 	_tag.add_theme_color_override("font_color", state[1])
 	var lines: Array = [[str(b.def.get("desc", "")), Kit.DIM]]
@@ -183,15 +188,22 @@ func _refresh_building() -> void:
 		var crew := Sim.sys("crew")
 		if crew != null and crew.has_method("site_status"):
 			lines.append([str(crew.site_status(b)), Kit.TEXT])
+	var machines := Sim.sys("machines")
 	for s in Sim.systems:
-		if s["obj"].has_method("describe"):
+		if s["obj"].has_method("describe") and (s["obj"] != machines or status.get("kind", "") == "good"):
 			lines.append([str(s["obj"].describe(b)), Kit.TEXT])
+	if not status.is_empty():
+		lines.append([status["why"], Kit.TEXT])
+		if machines != null and machines.has_method("work_text"):
+			lines.append([machines.work_text(b), Kit.TEXT])
 	_set_text(lines)
 	_refresh_people(b)
 	_refresh_sides(b)
 	_refresh_items(b)
 	_refresh_recipes(b)
 	var list: Array = []
+	if not status.is_empty() and status["cause"] != null:
+		list.append(["_cause:%d" % status["cause"].id, status["label"], "Primary", _go_to.bind(status["cause"])])
 	for s in Sim.systems:
 		if s["obj"].has_method("actions"):
 			for a in s["obj"].actions(b):
@@ -226,6 +238,13 @@ func _do_action(system: Object, b: Building, id: String) -> void:
 	system.do_action(b, id)
 	hud.forget_stock()
 	refresh()
+
+
+## Opens the card of another building and brings it into view.
+func _go_to(b: Building) -> void:
+	if World.buildings.get(b.id) == b:
+		hud.select_building(b)
+		hud.go_to(b.centre())
 
 
 func _remove() -> void:
@@ -294,7 +313,7 @@ func _refresh_items(b: Building) -> void:
 			var f := Kit.flow()
 			f.add_theme_constant_override("h_separation", 18)
 			for k in g[1]:
-				f.add_child(Kit.chip(k, str(g[1][k])))
+				f.add_child(Kit.chip(k, "%s %s" % [g[1][k], Words.many(k)]))
 			line.add_child(f)
 			_items.add_child(line))
 	_items.visible = not groups.is_empty()
@@ -312,14 +331,14 @@ func _refresh_recipes(b: Building) -> void:
 	if not _recipes.visible:
 		return
 	var ids := recipe_ids(b)
-	Kit.sync(_recipes, [b.id, ids, b.recipe, _choosing], func() -> void:
+	Kit.sync(_recipes, [b.id, ids, b.recipe, _choosing, b.powered], func() -> void:
 		if ids.is_empty() and b.recipe == "":
 			_recipes.add_child(Kit.label("Nothing it can make is unlocked yet.", 26, Kit.DIM, true))
 			return
 		if b.recipe != "" and not _choosing:
 			_recipes.add_child(_recipe_row(b.recipe, false, _toggle_choosing, "Change"))
 			return
-		_recipes.add_child(Kit.label("Choose what to make", 26, Kit.DIM))
+		_recipes.add_child(Kit.label("Choose what to make. Numbers are per minute.", 26, Kit.DIM, true))
 		for id in ids:
 			_recipes.add_child(_recipe_row(id, id == b.recipe, choose_recipe.bind(id))))
 
@@ -327,6 +346,13 @@ func _refresh_recipes(b: Building) -> void:
 func _toggle_choosing() -> void:
 	_choosing = not _choosing
 	refresh()
+
+
+## Opens the list of what the selected machine can make.
+func show_recipes() -> void:
+	if building != null and building.cls() == "machine":
+		_choosing = true
+		refresh()
 
 
 ## Sets the selected machine's recipe.
@@ -353,16 +379,28 @@ func _recipe_row(id: String, chosen: bool, action: Callable, note: String = "") 
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	top.add_child(name_label)
-	top.add_child(Kit.label(note if note != "" else "%s s" % str(snappedf(float(r["time"]), 0.1)).trim_suffix(".0"), 26, Kit.ACCENT if note != "" else Kit.DIM))
+	if note != "":
+		top.add_child(Kit.label(note, 26, Kit.ACCENT))
 	col.add_child(top)
 	var line := Kit.row(16)
 	for k in r["in"]:
-		line.add_child(Kit.chip(k, str(r["in"][k]), Kit.TEXT, 36))
+		line.add_child(Kit.chip(k, _a_minute(id, "in", k), Kit.TEXT, 36))
 	line.add_child(Kit.Icon.new("right", 30, Kit.DIM))
 	for k in r["out"]:
-		line.add_child(Kit.chip(k, str(r["out"][k]), Kit.TEXT, 36))
+		line.add_child(Kit.chip(k, _a_minute(id, "out", k), Kit.TEXT, 36))
+	if note != "":
+		line.add_child(Kit.label("a minute", 26, Kit.DIM))
 	col.add_child(line)
 	return Kit.card_button(col, action, Vector2(0, 100), "Chosen" if chosen else "")
+
+
+## How much of an item the selected machine uses or makes in a minute with a recipe.
+func _a_minute(recipe: String, io: String, item: String) -> String:
+	var machines := Sim.sys("machines")
+	if building == null or machines == null or not machines.has_method("amount_a_minute"):
+		return str(Defs.recipes[recipe][io][item])
+	var n: float = machines.amount_a_minute(building, recipe, io, item)
+	return Words.number(roundf(n) if n >= 10.0 else snappedf(n, 0.1))
 
 
 # ---------------------------------------------------------------- astronaut and deposit

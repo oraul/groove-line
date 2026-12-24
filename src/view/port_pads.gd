@@ -4,17 +4,21 @@ extends RefCounted
 ## for pipes. A pad goes away once its port has a finished belt or pipe, and all of them fade out when the
 ## map is seen from far away.
 ##
-## Part of the view, because pads lie on the floor under everything else. Those behind a tall building are
+## Part of the view, because pads lie on the floor under everything else; only in the dark they are drawn above the
+## map like signs. Those behind a tall building are
 ## drawn a second time, faintly, on top of it. Ports and shapes are worked out
 ## once per building; the pads in sight are put together into one list of triangles that is drawn again
 ## each frame and only made anew when the camera has moved on or something has changed.
 
 const Sides := preload("res://src/ui/sides.gd")
+const Pictures := preload("res://src/systems/fx/pictures.gd")
 
 ## Zoom at which pads are gone, and from which they show in full.
 const GONE := 0.42
 const FULL := 0.56
 const STRENGTH := 0.92
+## Map light below which the pads are drawn as signs.
+const DARK_BELOW := 0.8
 ## Behind all floor pieces, before everything that stands: see WorldView._share_out.
 const FLOOR_DEPTH := -1000.0
 ## Buildings whose connections are looked up per frame, and seconds until all are looked at again.
@@ -65,6 +69,8 @@ var _next_check: float = 0.0
 var _rot: int = -1
 var _focus := Vector2(-99, -99)
 var _zoom: float = 1.0
+## The map light the colours were made for: pads keep their full colour in the dark.
+var _ambient: Color = Color.WHITE
 var _count: int = -1
 
 
@@ -161,9 +167,19 @@ func collect(out: Array) -> void:
 	if alpha <= 0.0:
 		return
 	if _stale or _rot != view.rot or _count != view.visible_buildings.size() or view.focus.distance_squared_to(_focus) > 4.0 \
-			or view.zoom != _zoom and minf(view.zoom, _zoom) < FULL:
+			or view.zoom != _zoom and minf(view.zoom, _zoom) < FULL \
+			or absf(view.ambient.r - _ambient.r) + absf(view.ambient.g - _ambient.g) + absf(view.ambient.b - _ambient.b) > 0.03:
 		_gather(alpha)
 	_look_up()
+	if _dark():
+		# Above the map and in full light, like the warning signs.
+		if not _index.is_empty():
+			view.add_sign(_paint)
+		for e: Entry in _raised:
+			for i in e.ports.size():
+				if e.open[i] == 1:
+					view.add_sign(_paint_one.bind(e, i, alpha))
+		return
 	if not _index.is_empty():
 		out.append([FLOOR_DEPTH, 1, _paint])
 	if absf(view.clock - _people_at) > 0.2:
@@ -175,6 +191,17 @@ func collect(out: Array) -> void:
 		for i in e.ports.size():
 			if e.open[i] == 1:
 				view.add_custom(out, Vector2(e.ports[i]["to"]), 1.0, _paint_one.bind(e, i, alpha), -0.55)
+
+
+## Too little light to tell blue from orange on the ground.
+func _dark() -> bool:
+	return view.ambient.get_luminance() < DARK_BELOW
+
+
+## A pad's colour, raised by what the map light takes away. The signs lie above that light.
+func _shade(c: Color, alpha: float) -> Color:
+	c.a *= alpha
+	return c if _dark() else Pictures.lit(c, view.ambient)
 
 
 func _paint(ci: CanvasItem) -> void:
@@ -193,7 +220,7 @@ func _mind_people() -> void:
 func _paint_one(ci: CanvasItem, e: Entry, i: int, alpha: float) -> void:
 	var cols := PackedColorArray()
 	for c: Color in e.colors[i]:
-		cols.append(Color(c, c.a * alpha))
+		cols.append(_shade(c, alpha))
 	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), PackedInt32Array(range(e.points[i].size())), e.points[i], cols)
 
 
@@ -209,7 +236,7 @@ func _back(e: Entry, i: int, alpha: float) -> Array:
 		var c: Color = e.colors[i][k]
 		if c != Sides.DARK:
 			pts.append(e.points[i][k])
-			cols.append(Color(c, c.a * alpha))
+			cols.append(_shade(c, alpha))
 	return [e.b, _paint_back.bind(PackedInt32Array(range(pts.size())), pts, cols), e.ports[i]["to"], false]
 
 
@@ -218,6 +245,7 @@ func _gather(alpha: float) -> void:
 	_rot = view.rot
 	_focus = view.focus
 	_zoom = view.zoom
+	_ambient = view.ambient
 	_count = view.visible_buildings.size()
 	_raised.clear()
 	_points.clear()
@@ -247,7 +275,7 @@ func _gather(alpha: float) -> void:
 				if b.def["height"] == "tall" and ((int(e.ports[i]["dir"]) + _rot) & 3) >= 2:
 					_backs.append(_back(e, i, alpha * THROUGH))
 	for i in _colors.size():
-		_colors[i].a *= alpha
+		_colors[i] = _shade(_colors[i], alpha)
 	_index = PackedInt32Array(range(_points.size()))
 	_mind_people()
 

@@ -197,7 +197,11 @@ func _show_elevator(s: Dictionary) -> void:
 		var steps := {"site": "Place the elevator site from the Build menu to begin.", "build": "Bring these parts to the elevator to build this section.",
 			"ship": "Send this shipment up the elevator.", "done": "Every shipment has gone up."}
 		if stage != "done":
-			col.add_child(Kit.label("Section %d of %d" % [int(s.get("section", 0)) + 1, maxi(Defs.elevator.size(), 1)], 26, Kit.DIM))
+			# The last entries only ship something: they add no section to the tower.
+			var at := int(s.get("section", 0))
+			var last: int = Defs.elevator.map(func(e: Dictionary) -> bool: return not e["cost"].is_empty()).rfind(true) + 1
+			var left := Defs.elevator.size() - at
+			col.add_child(Kit.label("Section %d of %d" % [at + 1, last] if at < last else ("The last shipment" if left == 1 else "The tower stands. %d shipments left" % left), 26, Kit.DIM))
 		col.add_child(Kit.label(steps.get(stage, ""), 26, Kit.DIM, true))
 		if not s.get("wants", {}).is_empty():
 			var names: Array = s["wants"].keys().map(func(k: String) -> String: return Defs.item_name(k).to_lower())

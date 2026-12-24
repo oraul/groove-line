@@ -98,6 +98,10 @@ func advance(delta: float) -> void:
 	# A plain banner goes between the messages above and the radio below.
 	var middle: float = _hud.alerts.offset_top + (_hud.alerts.size.y if _hud.alerts.get_child_count() > 0 else 0.0)
 	middle = (middle + size.y - RADIO) * 0.5
+	# With a request open, the buttons on the left reach up to it.
+	var story: Control = _hud.get_meta("story", null)
+	if story != null and story._left.is_visible_in_tree():
+		middle = minf(middle, story._left.position.y - 80.0)
 	var y := (size.y * 0.862 if _bars > 0.0 or _cinema else middle) + 24.0 * (1.0 - ease_in)
 	for l in [[_title, y - 52.0, 60.0], [_line, y + 8.0, 40.0], [_hint, size.y - BAR + 18.0, 40.0]]:
 		l[0].position = Vector2(30, l[1])

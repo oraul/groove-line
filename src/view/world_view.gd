@@ -13,6 +13,7 @@ extends Node2D
 ## they lie above the map and the map light does not dim them.
 
 const PortPads := preload("res://src/view/port_pads.gd")
+const WORK_LIGHT := 0.6
 const ZOOM_MIN := 0.28
 const ZOOM_MAX := 1.7
 const CHUNK := 20
@@ -37,7 +38,11 @@ var overlay_painters: Array = []
 var clock: float = 0.0
 ## Light on the map: multiplied into the ground and everything on it (not overlays or the HUD).
 ## The weather system sets it for night, storms and dusk.
-var ambient: Color = Color.WHITE
+## While the player builds or looks at a machine (`work_light`) the night is lifted by WORK_LIGHT.
+var ambient: Color = Color.WHITE:
+	set(c): ambient = c.lerp(Color.WHITE, WORK_LIGHT * _worked)
+var work_light: bool = false
+var _worked: float = 0.0
 ## Extra camera offset in screen pixels, for shakes. Whoever sets it must bring it back to zero.
 var shake: Vector2 = Vector2.ZERO
 
@@ -147,11 +152,17 @@ func add_sign(painter: Callable) -> void:
 	_signs.append(painter)
 
 
+## How far the night is lifted for work right now, 0..1. The sky thins its veil by the same.
+func lifted() -> float:
+	return WORK_LIGHT * _worked
+
+
 func _process(delta: float) -> void:
 	clock += delta
 	var vp := get_viewport_rect().size
 	scale = Vector2(zoom, zoom)
 	position = (vp * 0.5 - Iso.to_screen(focus, rot) * zoom + shake).round()
+	_worked = move_toward(_worked, 1.0 if work_light else 0.0, delta * 4.0)
 	_lit.modulate = ambient
 	var half := vp * 0.5 / zoom
 	var centre_px := Iso.to_screen(focus, rot)

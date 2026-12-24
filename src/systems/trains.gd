@@ -24,7 +24,7 @@ const Painter := preload("res://src/systems/trains/painter.gd")
 const Words := preload("res://src/systems/production/words.gd")
 
 ## What a new train costs. Items that do not exist are left out.
-var train_cost: Dictionary = {"motor": 2, "iron_plate": 10}
+var train_cost: Dictionary = {"frame": 6, "plastic": 10}
 var trains: Array = []
 var net := Network.new()
 var driver := Driver.new(net, trains)

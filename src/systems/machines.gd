@@ -8,6 +8,7 @@ extends Node
 ##   idle         seconds since work last stopped, counted up to IDLE_SHOW
 ##   working      the visible state; World.building_changed is emitted when it flips
 ##   overdrive    machines: the player switched overdrive on
+##   share, seen  part of the last minute it worked (0..1), and how many seconds of it have been watched
 ##
 ## Unpowered buildings (b.powered == false) run at LOW_POWER speed; the power system sets that flag.
 
@@ -25,6 +26,12 @@ const QUALITY_WORD := ["poor", "normal", "rich"]
 const OUTPUT_CYCLES := 3
 ## A pause shorter than this many seconds is not shown, so a machine fed one item at a time does not flicker.
 const IDLE_SHOW := 1.0
+## Seconds the share of working time looks back.
+const LOOK_BACK := 60.0
+## Seconds watched before the share says anything.
+const SHARE_AFTER := 10.0
+## With this many of an item in storage, more of it is no use to anybody.
+const PLENTY := 100
 const EPS := 1e-6
 
 var _list: Array[Building] = []
@@ -107,6 +114,10 @@ func tick(dt: float) -> void:
 
 ## Updates the visible working/idle state.
 func _show(b: Building, active: bool, dt: float) -> void:
+	var seen := minf(float(b.data.get("seen", 0.0)) + dt, LOOK_BACK)
+	var share: float = b.data.get("share", 0.0)
+	b.data["seen"] = seen
+	b.data["share"] = share + ((1.0 if active else 0.0) - share) * dt / seen
 	var shown: bool = b.data.get("working", false)
 	if active:
 		b.data["idle"] = 0.0
@@ -293,6 +304,8 @@ func set_recipe(b: Building, recipe_id: String) -> bool:
 	b.outbuf = {}
 	b.data["busy"] = false
 	b.data["prog"] = 0.0
+	b.data.erase("seen")
+	b.data.erase("share")
 	b.recipe = recipe_id
 	World.building_changed.emit(b)
 	return true
@@ -332,13 +345,121 @@ func _describe_work(b: Building) -> String:
 
 ## Output at the current speed, such as "30 per minute". "" when nothing is chosen.
 func rate_text(b: Building) -> String:
-	var per_min := 0.0
+	var n := per_minute(b)
+	return "" if n <= 0.0 else Words.number(n) + " per minute"
+
+
+## Units a minute at the current speed when nothing holds it up.
+func per_minute(b: Building) -> float:
 	if b.cls() == "miner" and b.data.get("item", "") != "":
-		per_min = miner_rate(b) * 60.0
-	elif b.cls() == "machine" and b.recipe != "":
-		var r: Dictionary = Defs.recipes[b.recipe]
-		per_min = float(r["out"].get(_main_output(b.recipe), 0)) * 60.0 * speed_of(b) / maxf(0.05, float(r["time"]))
-	return "" if per_min <= 0.0 else Words.number(per_min) + " per minute"
+		return miner_rate(b) * 60.0
+	if b.cls() == "machine" and b.recipe != "":
+		return amount_a_minute(b, b.recipe, "out", _main_output(b.recipe))
+	return 0.0
+
+
+## Units of one input ("in") or output ("out") a minute if the machine ran a recipe without a break.
+func amount_a_minute(b: Building, recipe_id: String, io: String, item: String) -> float:
+	var r: Dictionary = Defs.recipes[recipe_id]
+	return float(r[io].get(item, 0)) * 60.0 * speed_of(b) / maxf(0.05, float(r["time"]))
+
+
+## What it really made lately: "15 a minute, could be 30. Working 50% of the last minute." "" too early to say.
+func work_text(b: Building) -> String:
+	var now := per_minute(b)
+	if now <= 0.0 or float(b.data.get("seen", 0.0)) < SHARE_AFTER:
+		return ""
+	var share: float = b.data.get("share", 0.0)
+	var could := now if b.powered else now / LOW_POWER
+	var real := now * share
+	if real >= could * 0.97:
+		return "%s a minute. Working all the time." % Words.number(roundf(could))
+	return "%s a minute, could be %s. Working %d%% of the last minute." % [Words.number(roundf(real)), Words.number(roundf(could)), roundi(share * 100.0)]
+
+
+## The state for the card: {text, kind: "good" | "bad" | "wait" | "choose", why, cause: Building or null, label}. `cause` is
+## where the trouble comes from and `label` what a button that goes there says. {} for what this system does not run.
+func status(b: Building) -> Dictionary:
+	if not b.built or not (b.cls() == "miner" or b.cls() == "machine"):
+		return {}
+	var out := {"text": "Working", "kind": "good", "why": "", "cause": null, "label": ""}
+	match state_of(b):
+		State.NO_DEPOSIT:
+			out.merge({"text": "No deposit here", "kind": "bad", "why": "It only works on a deposit it can dig."}, true)
+		State.NO_RECIPE:
+			out.merge({"text": "No recipe chosen", "kind": "choose"}, true)
+		State.BLOCKED:
+			out.merge({"text": "Stopped: output is full", "kind": "bad"}, true)
+			_why_blocked(b, out)
+		State.STARVED:
+			out.merge({"text": "Waiting for %s" % Words.list(_missing(b).map(Words.many)), "kind": "wait"}, true)
+			_why_starved(b, out)
+		State.WORKING:
+			if not b.powered:
+				out.merge({"text": "Working slowly: no power", "kind": "bad"}, true)
+	if not b.powered and out["text"] != "Working slowly: no power":
+		out["why"] = (out["why"] + " It has no power either.").strip_edges()
+	return out
+
+
+func _why_blocked(b: Building, out: Dictionary) -> void:
+	var item := ""
+	for k in b.outbuf:
+		if item == "" or int(b.outbuf[k]) > int(b.outbuf[item]):
+			item = k
+	if item == "":
+		return
+	var many := Words.many(item)
+	if World.is_fluid(item):
+		out["why"] = "Nothing uses the %s fast enough. Connect a tank or another machine with pipes." % many
+		return
+	var belts := Sim.sys("belts")
+	var end: Building = null
+	var connected := false
+	if belts != null and belts.has_method("leads_to"):
+		var ports: Array = b.ports()
+		for i in ports.size():
+			if ports[i]["io"] == "out" and ports[i]["kind"] == "belt" and belts.port_connected(b, i):
+				connected = true
+				end = belts.leads_to(b, i)
+				break
+	if connected:
+		if end == null:
+			out["why"] = "The belt ends in the open. Lead it to storage or to a machine that uses %s." % many
+		elif not World.accepts(end, item):
+			out.merge({"why": "The belt is full, because the %s takes no more %s." % [Words.lower_first(end.def["name"]), many],
+				"cause": end, "label": "Show the %s" % Words.lower_first(end.def["name"])}, true)
+		else:
+			out["why"] = "The belt is full of %s." % many
+		return
+	var stores := World._storages()
+	if not stores.is_empty() and not stores.any(func(s: Building) -> bool: return World.accepts(s, item)):
+		var near := _nearest(b, stores)
+		out.merge({"why": "No storage has room for %s." % many, "cause": near, "label": "Show the %s" % Words.lower_first(near.def["name"])}, true)
+	elif World.stock(item) >= PLENTY:
+		out["why"] = "Storage holds %d %s already, so the crew leaves them here. It goes on when some are used." % [World.stock(item), many]
+	else:
+		out["why"] = "The crew will carry the %s away. A belt does it without them." % many
+
+
+func _why_starved(b: Building, out: Dictionary) -> void:
+	var item: String = _missing(b)[0]
+	var makers: Array = _list.filter(func(m: Building) -> bool:
+		return m != b and (m.data.get("item", "") == item if m.cls() == "miner" else Defs.recipes.get(m.recipe, {}).get("out", {}).has(item)))
+	if makers.is_empty():
+		out["why"] = "Nothing makes %s yet." % Words.many(item) if World.stock(item) <= 0 else "The crew brings %s from storage." % Words.many(item)
+		return
+	var near := _nearest(b, makers)
+	out.merge({"why": "They come from the %s." % Words.lower_first(near.def["name"]) if Words.many(item).ends_with("s") else "It comes from the %s." % Words.lower_first(near.def["name"]),
+		"cause": near, "label": "Show the %s" % Words.lower_first(near.def["name"])}, true)
+
+
+static func _nearest(b: Building, list: Array) -> Building:
+	var best: Building = list[0]
+	for x: Building in list:
+		if (x.centre() - b.centre()).length_squared() < (best.centre() - b.centre()).length_squared():
+			best = x
+	return best
 
 
 ## One action per recipe ("recipe:ID"; the chosen one also has current = true), then overdrive.
