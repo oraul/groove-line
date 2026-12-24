@@ -292,7 +292,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 				tint = BLUEPRINT
 			elif b.remove_marked:
 				tint = REMOVING
-			var bias := -0.6 if def["height"] == "floor" else 0.0
+			var bias := (-1000.0 if b.level == 0 else -0.6) if def["height"] == "floor" else 0.0
 			add_sprite(out, b.centre(), float(b.level), base, b.facing + int(def.get("sprite_turn", 0)), tint,
 				float(def.get("sprite_scale", 1.0)), bias)
 		if not b.built and (b.progress > 0.0 or not b.delivered.is_empty()):
