@@ -38,7 +38,7 @@ func _real_start() -> void:
 	check(World.stock("ration") > 0 and World.stock("drinking_water") > 0 and World.stock("iron_plate") > 0, "the hub holds starting supplies")
 	check(World.unlocked_buildings.is_empty() and World.milestones_done.is_empty(), "nothing is unlocked before the first milestone")
 	check(p.available() == ["0.1"] and p.can_buy("0.1")["ok"], "the first milestone is free")
-	check(p.describe(hubs[0]) == "Colony storage: %d of 400." % hubs[0].count(hubs[0].inv), "hub text: " + p.describe(hubs[0]))
+	check(p.describe(hubs[0]) == "Colony storage. Room for %d of each item." % int(hubs[0].def["capacity"]), "hub text: " + p.describe(hubs[0]))
 	check(p.buy("0.1") and World.is_unlocked("dig_site"), "the first milestone unlocks the dig site")
 	var ore := false
 	for c in World.deposits:

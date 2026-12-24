@@ -120,7 +120,7 @@ func _unconnected() -> void:
 func _chain() -> void:
 	var g := put("t_gen", 60)
 	work(1)
-	equal(g.wants, {"t_coal": 5}, "generator asks for fuel")
+	equal(g.wants, {"t_coal": 8}, "generator asks for fuel")
 	check(p.describe(g).begins_with("Out of fuel. Needs coal."), "no fuel words")
 	put("t_pole", 62)
 	put("t_pole", 68)
@@ -130,7 +130,7 @@ func _chain() -> void:
 	var out_of_range := busy(77)
 	work(20)
 	check(not near.powered and not far.powered, "no power without fuel")
-	equal(World.insert(g, "t_coal", 9), 5, "takes five units of fuel")
+	equal(World.insert(g, "t_coal", 9), 8, "takes eight units of fuel")
 	work(10)
 	check(near.powered, "machine right beside the generator")
 	check(far.powered, "machine at the end of the pole chain")

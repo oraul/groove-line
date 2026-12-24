@@ -302,13 +302,13 @@ func t_hauling() -> void:
 	fresh(1)
 	var store := put("t_store", O)
 	var miner := put("t_miner", O + Vector2i(5, 0))
-	miner.outbuf = {"t_ore": 6}
-	check(until(func() -> bool: return int(store.inv.get("t_ore", 0)) == 6, 40.0) > 0.0, "outputs are carried to storage, the last two after a while")
+	miner.outbuf = {"t_ore": 18}
+	check(until(func() -> bool: return int(store.inv.get("t_ore", 0)) == 18, 90.0) > 0.0, "outputs are carried to storage, the last two after a while")
 	var m := put("t_machine", O + Vector2i(5, 5))
 	m.recipe = "t_smelt"
 	check(until(func() -> bool: return int(m.inbuf.get("t_ore", 0)) >= 4, 30.0) > 0.0, "inputs are brought from storage")
 	Sim.step(300)
-	check(int(m.inbuf.get("t_ore", 0)) == 4 and World.stock("t_ore") == 2, "without stripping the storage, machine has %s" % m.inbuf)
+	check(int(m.inbuf.get("t_ore", 0)) == 8 and World.stock("t_ore") == 10, "without stripping the storage, machine has %s" % m.inbuf)
 	m.inbuf = {}
 	store.inv = {}
 	miner.outbuf = {"t_ore": 4}
@@ -427,7 +427,9 @@ func t_arrivals() -> void:
 	var hub := put("t_hub", O)
 	var cost: Dictionary = crew.arrival_cost()
 	check(cost == {"meal": 2, "drinking_water": 2}, "arrival cost")
-	hub.inv = {"meal": 30, "drinking_water": 30}
+	hub.inv = {"meal": 30, "ration": 1, "drinking_water": 30}
+	check(crew.arrival_cost() == {"meal": 1, "ration": 1, "drinking_water": 2}, "any food will do for an arrival")
+	hub.inv.erase("ration")
 	Sim.step(1300)
 	keep_fed()
 	check(crew.living() == 2, "nobody comes without a bed")
@@ -446,10 +448,17 @@ func t_arrivals() -> void:
 	check(crew.living() == 3, "not two within 90 seconds")
 	Sim.step(301)
 	check(crew.living() == 4, "then the next")
-	hub.inv = {"meal": 19, "drinking_water": 100}
+	hub.inv = {"meal": 9, "drinking_water": 100}
 	Sim.step(1500)
 	keep_fed()
 	check(crew.living() == 4, "not enough food for one more")
+	# Rations alone will do, and so will what stands in a canteen.
+	put("t_house", O + Vector2i(9, 5))
+	hub.inv = {"drinking_water": 30}
+	var canteen := put("t_canteen", O + Vector2i(5, 0))
+	canteen.inv = {"ration": 20}
+	Sim.step(301)
+	check(crew.living() == 5, "a new astronaut comes for rations alone")
 	crew.astronaut_arrived.disconnect(note)
 
 

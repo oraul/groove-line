@@ -66,8 +66,15 @@ func run(_main: Node) -> bool:
 	_ore(Vector2i(80, 150), "tin_ore")
 	check(ex.scannable().is_empty() and ex.scan(a, "iron_ore") == 0, "nothing without a scanner")
 	World.flags["scanner"] = true
+	check(ex.scannable().is_empty(), "each raw item waits for its own milestone")
+	World.milestones_done[Defs.items["iron_ore"]["scan"]] = true
+	check(ex.scannable() == ["iron_ore"], "iron first: %s" % [ex.scannable()])
+	for i in ["copper_ore", "water"]:
+		World.milestones_done[Defs.items[i]["scan"]] = true
 	check(ex.scannable() == ["iron_ore", "water"], "only the red plains at first: %s" % [ex.scannable()])
 	World.flags["map_frost"] = true
+	check(not ex.scannable().has("tin_ore"), "an open biome is not enough")
+	World.milestones_done[Defs.items["tin_ore"]["scan"]] = true
 	check(ex.scannable().has("tin_ore"), "an open biome adds its items")
 
 	# Scanning.
