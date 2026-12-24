@@ -194,6 +194,7 @@ func _shipping() -> void:
 
 
 func _older(main: Node) -> void:
+	preload("res://tests/play/depot.gd").put()
 	World.stock_add("t_gong", 3)
 	var d: Dictionary = JSON.parse_string(JSON.stringify(World.save_dict()))
 	d["systems"].erase("firsts")
