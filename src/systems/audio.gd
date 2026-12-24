@@ -1,5 +1,6 @@
 extends Node
-## Sound: short effects, the elevator's music and a quiet wind.
+## Sound: short effects, the elevator's music, the sound of the place on the screen (audio/beds.gd) and the
+## soft notes of working machines (audio/patter.gd).
 ##
 ## Everything is a small sample played through ordinary AudioStreamPlayers, because the web build has no
 ## threads to make sound on the fly. On the web nothing is played before the first touch: the browser
@@ -8,6 +9,8 @@ extends Node
 ## The music has its own clock, so it keeps its speed when the game is paused or sped up.
 
 const Score := preload("res://src/systems/audio/score.gd")
+const Beds := preload("res://src/systems/audio/beds.gd")
+const Patter := preload("res://src/systems/audio/patter.gd")
 const DIR := "res://assets/audio/"
 const CONFIG := "user://audio.cfg"
 ## db: loudness; gap: seconds before the same sound may play again; vary: random change of pitch.
@@ -23,14 +26,21 @@ const SFX := {
 	"arrive": {"db": -11.0, "gap": 2.0, "vary": 0.0},
 	"scan": {"db": -15.0, "gap": 1.0, "vary": 0.0},
 	"ship": {"db": -11.0, "gap": 2.0, "vary": 0.0},
+	"launch": {"db": -9.0, "gap": 2.0, "vary": 0.0},
+	"cheer": {"db": -19.0, "gap": 2.0, "vary": 0.05},
+	"storm": {"db": -13.0, "gap": 1.5, "vary": 0.12},
+	"thunder": {"db": -10.0, "gap": 1.0, "vary": 0.15},
+	"meteor": {"db": -8.0, "gap": 0.5, "vary": 0.1},
+	"radio": {"db": -18.0, "gap": 1.0, "vary": 0.0},
+	"discover": {"db": -12.0, "gap": 1.0, "vary": 0.0},
+	"event": {"db": -12.0, "gap": 1.0, "vary": 0.0},
 }
 const MUSIC_VOICES := 16
-const SFX_VOICES := 4
+const SFX_VOICES := 6
 ## The music waits for the lift-off sound.
 const LEAD_IN := 0.7
 ## Seconds a note takes to die away once its time is up.
 const RELEASE := 0.12
-const WIND_DB := -32.0
 
 
 class Voice extends RefCounted:
@@ -53,15 +63,15 @@ var phrase: int = -1
 ## Tests set this to move the music with Sim.step instead of with real time.
 var by_tick: bool = false
 var config_path: String = CONFIG
+## Working machines on the screen play soft notes. Change it through set_factory_music, which stores it.
+var factory_music: bool = true
+var beds := Beds.new(self)
+var patter := Patter.new(self)
 
 var _streams: Dictionary = {}
 var _voices: Array[Voice] = []
 var _sfx_voices: Array[Voice] = []
-var _wind: Array[AudioStreamPlayer] = []
-var _wind_turn: int = 0
-## Seconds until the next breath of wind.
-var _wind_in: float = 0.0
-var _wind_level: float = 0.0
+var _factory_voices: Array[Voice] = []
 var _queue: Array = []
 var _next: int = 0
 var _clock: float = 0.0
@@ -89,19 +99,21 @@ func _ready() -> void:
 		_load("sfx_" + key)
 	for key in Score.INSTRUMENTS:
 		_load(key)
-	_load("wind")
+	for k in Beds.LAYERS:
+		if not _streams.has(Beds.LAYERS[k]["sample"]):
+			_load(Beds.LAYERS[k]["sample"])
+	_load("block")
 	for i in MUSIC_VOICES:
 		_voices.append(_make_voice())
 	for i in SFX_VOICES:
 		_sfx_voices.append(_make_voice())
-	for i in 3:
-		var p := AudioStreamPlayer.new()
-		p.stream = _streams.get("wind")
-		add_child(p)
-		_wind.append(p)
+	for i in Patter.VOICES:
+		_factory_voices.append(_make_voice())
+	beds.prepare()
 	var cfg := ConfigFile.new()
 	if cfg.load(config_path) == OK:
 		_muted = bool(cfg.get_value("audio", "muted", false))
+		factory_music = bool(cfg.get_value("audio", "factory_music", true))
 
 	World.world_reset.connect(_on_reset)
 	World.world_loaded.connect(_on_loaded)
@@ -193,12 +205,24 @@ func set_muted(on: bool) -> void:
 	_muted = on
 	if on:
 		stop_music()
-		for v in _voices + _sfx_voices:
+		for v in _voices + _sfx_voices + _factory_voices:
 			v.player.stop()
 			v.busy = false
-		_stop_wind()
+		beds.stop()
+		patter.clear()
+	_store()
+
+
+func set_factory_music(on: bool) -> void:
+	factory_music = on
+	patter.clear()
+	_store()
+
+
+func _store() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("audio", "muted", on)
+	cfg.set_value("audio", "muted", _muted)
+	cfg.set_value("audio", "factory_music", factory_music)
 	if cfg.save(config_path) != OK:
 		push_warning("The sound setting could not be stored.")
 
@@ -210,9 +234,9 @@ func is_muted() -> bool:
 # ---------------------------------------------------------------- playing
 
 func _exit_tree() -> void:
-	for v in _voices + _sfx_voices:
+	for v in _voices + _sfx_voices + _factory_voices:
 		v.player.stop()
-	_stop_wind()
+	beds.stop()
 
 
 func _input(event: InputEvent) -> void:
@@ -231,7 +255,6 @@ func _process(delta: float) -> void:
 	if not by_tick:
 		# After a long hang the music goes on where it was instead of catching up.
 		_advance(minf(delta, 0.1))
-	_blow(delta)
 
 
 func _advance(dt: float) -> void:
@@ -240,6 +263,7 @@ func _advance(dt: float) -> void:
 		_age(v, dt)
 	for v in _sfx_voices:
 		_age(v, dt)
+	_places(dt)
 	if _next >= _queue.size():
 		return
 	_clock += dt
@@ -291,29 +315,43 @@ func _start(v: Voice, s: AudioStream, db: float, pitch: float, seconds: float) -
 		v.player.play()
 
 
-## Breaths of wind laid over each other, each a little different. A looped sample would not do: the web
-## build restarts one from the page, which leaves a small gap.
-func _blow(delta: float) -> void:
-	if _muted or not _awake or _streams.get("wind") == null:
+## The place on the screen, and the machines at work there.
+func _places(dt: float) -> void:
+	if _muted or not _awake or Sim.main == null:
 		return
-	_wind_level = minf(1.0, _wind_level + delta / 6.0)
-	_wind_in -= delta
-	if _wind_in > 0.0:
+	var view: WorldView = Sim.main.view
+	beds.advance(dt, view)
+	for v in _factory_voices:
+		_age(v, dt)
+	if view == null or not factory_music:
 		return
-	var p := _wind[_wind_turn]
-	_wind_turn = (_wind_turn + 1) % _wind.size()
-	p.pitch_scale = randf_range(0.8, 1.0)
-	p.volume_db = WIND_DB + randf_range(-3.0, 3.0) + linear_to_db(maxf(_wind_level, 0.05))
+	if notes_waiting() > 0:
+		patter.follow(_clock)
+	else:
+		patter.advance(dt, beds.machines, Beds.closeness(view))
+
+
+## One note of a machine; `sound` is an entry of Patter.SOUND.
+func factory_note(sound: Dictionary, midi: int, louder: float) -> void:
+	var s := sample(sound["inst"])
+	if s == null:
+		return
+	for v in _factory_voices:
+		if not v.busy:
+			var base := 72 if sound["inst"] == "block" else int(Score.INSTRUMENTS[sound["inst"]]["base"])
+			_start(v, s, float(sound["db"]) + louder + randf_range(-2.0, 1.0), pow(2.0, (midi - base) / 12.0), sound["len"])
+			return
+
+
+## A loaded sample by the name of its file, or null.
+func sample(key: String) -> AudioStream:
+	return _streams.get(key)
+
+
+## Starts a player, unless nobody could hear it.
+func start(p: AudioStreamPlayer) -> void:
 	if not _deaf:
 		p.play()
-	_wind_in = p.stream.get_length() / p.pitch_scale * 0.5
-
-
-func _stop_wind() -> void:
-	for p in _wind:
-		p.stop()
-	_wind_in = 0.0
-	_wind_level = 0.0
 
 
 # ---------------------------------------------------------------- the world
@@ -330,7 +368,10 @@ func _on_reset() -> void:
 	_blueprints.clear()
 	_down = 0
 	_dead = 0
+	phrase = -1
 	stop_music()
+	patter.clear()
+	beds.machines = []
 
 
 func _on_loaded() -> void:
@@ -397,7 +438,8 @@ func _on_found(_item: String, _cells: Array) -> void:
 
 
 func _on_won() -> void:
-	if phrase != Score.FINAL or notes_waiting() == 0:
+	# Normally the piece has played by now; after loading a game that was won but not told, it has not.
+	if phrase != Score.FINAL:
 		play_phrase(Score.FINAL)
 
 

@@ -28,6 +28,8 @@ var _tower := Tower.new()
 var _elevator: Building = null
 ## The elevator has to be looked up again: a world was reset or loaded.
 var _look: bool = true
+## The game is won but game_won was not sent yet.
+var _win_due: bool = false
 
 
 func _ready() -> void:
@@ -41,6 +43,7 @@ func _on_reset() -> void:
 	stage = "build"
 	_elevator = null
 	_look = true
+	_win_due = false
 	_tower.stop_ride()
 
 
@@ -183,6 +186,8 @@ func buy(id: String) -> bool:
 # ---------------------------------------------------------------- elevator
 
 func tick(_dt: float) -> void:
+	if _win_due:
+		_announce_win()
 	if _look:
 		_find_elevator()
 	var b := _elevator
@@ -243,8 +248,18 @@ func _order_filled(b: Building) -> void:
 		World.say("good", "Shipment sent: %s." % list_items(e["ship"]), b.cell)
 		if section >= Defs.elevator.size():
 			World.flags["won"] = true
-			game_won.emit()
+			_win_due = true
+			_announce_win()
 	World.building_changed.emit(b)
+
+
+## The end is announced when the show of the last shipment is over; without a show, at once.
+func _announce_win() -> void:
+	var fx := Sim.sys("fx")
+	if fx != null and fx.has_method("holds_win") and fx.holds_win():
+		return
+	_win_due = false
+	game_won.emit()
 
 
 ## stage: "site" before the elevator stands, "build", "ship", or "done" after the last shipment.
@@ -367,14 +382,39 @@ static func count_item(item: String, n: int) -> String:
 
 func collect_draw(view: WorldView, out: Array) -> void:
 	if _elevator != null and _elevator.built:
-		_tower.collect(view, out, _elevator, sections_standing())
+		_tower.collect(view, out, _elevator, sections_standing(), section_share(), section)
+
+
+## How much of the tower section on order was delivered, 0..1, or -1 while no section is being built.
+func section_share() -> float:
+	if _elevator == null or not _elevator.built or stage != "build" or section >= mini(SECTIONS, Defs.elevator.size()) or _blocked() != "":
+		return -1.0
+	var cost: Dictionary = Defs.elevator[section]["cost"]
+	if cost.is_empty() or _elevator.data.get("order", "") != "%d build" % section:
+		return -1.0
+	var all := 0
+	var short := 0
+	for k in cost:
+		all += int(cost[k])
+		short += int(_elevator.wants.get(k, 0))
+	return 1.0 - float(short) / maxf(1.0, all)
+
+
+## For the show: the elevator if it stands, and how high its tower reaches in map pixels.
+func elevator() -> Building:
+	return _elevator if _elevator != null and _elevator.built else null
+
+
+func tower_height() -> float:
+	return _tower.height(sections_standing())
 
 
 func save_state() -> Dictionary:
-	return {"section": section, "stage": stage}
+	return {"section": section, "stage": stage, "win_due": _win_due}
 
 
 func load_state(d: Dictionary) -> void:
 	section = clampi(int(d.get("section", 0)), 0, Defs.elevator.size())
 	stage = "ship" if d.get("stage", "build") == "ship" else "build"
+	_win_due = bool(d.get("win_due", false))
 	_find_elevator()
