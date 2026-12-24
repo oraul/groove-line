@@ -11,6 +11,7 @@ extends Node2D
 ## (collect_draw) for drawables, sorts them back to front and shares them out over the rows. Systems add
 ## drawables with add_sprite() and add_custom().
 
+const PortPads := preload("res://src/view/port_pads.gd")
 const ZOOM_MIN := 0.28
 const ZOOM_MAX := 1.7
 const CHUNK := 20
@@ -47,6 +48,8 @@ var _chunks: Dictionary = {}       # chunk key -> MeshInstance2D
 var _dirty: Dictionary = {}        # chunk key -> true
 var _by_chunk: Dictionary = {}     # chunk key -> Array[Building]
 var _view_px: Rect2 = Rect2()
+## Marks on the ground where goods go into and come out of buildings.
+var pads: PortPads
 
 
 func _ready() -> void:
@@ -55,6 +58,7 @@ func _ready() -> void:
 	_still.resize(ROWS + 1)
 	_moving.resize(ROWS + 1)
 	_overlay = _Overlay.new(); _overlay.painter = _draw_overlay; _overlay.z_index = 2 * ROWS + 10; add_child(_overlay)
+	pads = PortPads.new(self)
 	World.building_added.connect(_on_added)
 	World.building_removed.connect(_on_removed)
 	World.revealed.connect(_on_revealed)
@@ -397,6 +401,7 @@ func _collect() -> Array:
 				float(def.get("sprite_scale", 1.0)), bias)
 		if not b.built and (b.progress > 0.0 or not b.delivered.is_empty()):
 			add_custom(out, b.centre(), float(b.level), _paint_progress.bind(b), 0.3)
+	pads.collect(out)
 	for s in Sim.systems:
 		if s["obj"].has_method("collect_draw"):
 			s["obj"].collect_draw(self, out)
