@@ -58,6 +58,9 @@ var _was_on := false
 var _grace := 0.0
 
 
+## Whether night and dust storms weaken solar panels. Tests of the grid alone switch it off.
+var use_weather: bool = true
+
 func _ready() -> void:
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
@@ -374,14 +377,18 @@ func _demand(b: Building) -> float:
 
 
 func _balance(net: Dictionary) -> void:
+	var weather: Node = Sim.sys("weather") if use_weather else null
 	var free := 0.0
 	var gen := 0.0
 	for g in net["gens"]:
 		_top_up(g)
 		if _has_fuel(g):
-			gen += float(g.def.get("gen", 0.0))
 			if _fuels(g).is_empty():
-				free += float(g.def.get("gen", 0.0))
+				var sun: float = float(g.def.get("gen", 0.0)) * (weather.solar_factor() if weather != null else 1.0)
+				gen += sun
+				free += sun
+			else:
+				gen += float(g.def.get("gen", 0.0))
 	var need := 0.0
 	var asks: Array = []
 	for c in net["consumers"]:

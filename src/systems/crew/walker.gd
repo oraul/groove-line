@@ -124,7 +124,8 @@ func move(a: Astronaut, dt: float) -> void:
 
 
 func _rate(a: Astronaut) -> float:
-	var r: float = SPEED * crew.pace(a)
+	var weather := Sim.sys("weather")
+	var r: float = SPEED * crew.pace(a) * (weather.walk_factor() if weather != null else 1.0)
 	if not a.forced:
 		match Nav.walk(a.next):
 			Nav.SLOW: r *= minf(1.0, 0.5 * a.mod("rough"))

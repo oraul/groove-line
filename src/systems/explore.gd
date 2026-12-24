@@ -124,6 +124,7 @@ func tick(_dt: float) -> void:
 # ---------------------------------------------------------------- crew
 
 func _watch_crew() -> void:
+	var _weather := Sim.sys("weather")
 	var crew := Sim.sys("crew")
 	if crew == null:
 		return
@@ -141,7 +142,7 @@ func _watch_crew() -> void:
 		var key := a.get_instance_id()
 		if _last.get(key) != c:
 			_last[key] = c
-			var fresh := World.reveal(c, a.sight(SIGHT) if a.has_method("sight") else SIGHT)
+			var fresh := World.reveal(c, (a.sight(SIGHT) if a.has_method("sight") else SIGHT) * (_weather.sight_factor() if _weather != null else 1.0))
 			if fresh > 0 and crew.has_method("scouted"):
 				crew.scouted(a, fresh)
 		var dep: Dictionary = World.deposits.get(c, {})

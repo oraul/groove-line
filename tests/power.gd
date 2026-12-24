@@ -57,6 +57,7 @@ func _clear() -> void:
 
 
 func run(_main: Node) -> bool:
+	Sim.sys("power").use_weather = false
 	p = Sim.sys("power")
 	m = Sim.sys("machines")
 	World.seen.fill(1)
