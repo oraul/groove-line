@@ -26,7 +26,9 @@ func _init() -> void:
 
 
 func show_person(a: Object) -> void:
-	_line.text = a.life.get("line", "")
+	var band := Sim.sys("band")
+	var plays: String = band.playing_text(a) if band != null and a.get("sessions") != null else ""
+	_line.text = a.life.get("line", "") + ("\n" + plays if plays != "" else "")
 	_dates.text = dates(a)
 	var crew := Sim.sys("crew")
 	var lines: Array = [["Friends: %s" % names(crew.bonds.friends(a)), Kit.GOOD], ["Does not get on with: %s" % names(crew.bonds.rivals(a)), Kit.BAD]]

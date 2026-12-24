@@ -49,7 +49,7 @@ static func milestones() -> Dictionary:
 		"1.4": _m("Farming", "Grow crops and cook fresh meals.", {"iron_plate": 30, "iron_rod": 20, "copper_plate": 20},
 			["crop_dome", "kitchen"], ["crops", "meal"]),
 		"1.5": _m("Bell foundry", "Make the first instruments: bells and chimes.", {"copper_plate": 30, "iron_rod": 30},
-			["bell_foundry"], ["bell", "tone_bar", "chime_set"]),
+			["bell_foundry", "music_circle"], ["bell", "tone_bar", "chime_set"]),
 		"1.6": _m("Stockroom", "More room for parts and personal things.", {"iron_plate": 50, "iron_rod": 20},
 			["container", "locker"]),
 
@@ -101,7 +101,7 @@ static func milestones() -> Dictionary:
 		"5.2": _m("Greenhouse", "Grow trees and cut them into boards.", {"plastic": 100, "steel_beam": 40, "concrete": 150},
 			["greenhouse", "sawmill"], ["wood", "board"]),
 		"5.3": _m("Luthier", "Make guitars, violins, banjos and pianos.", {"board": 60, "steel_wire": 60, "frame": 30},
-			["luthier_bench"], ["strings", "tuning_peg", "key", "guitar", "violin", "banjo", "piano"]),
+			["luthier_bench", "bandstand"], ["strings", "tuning_peg", "key", "guitar", "violin", "banjo", "piano"]),
 		"5.4": _m("Manufacturing", "Large machines that join three or four parts.", {"steel_cable": 40, "copper_wire": 100, "frame": 40},
 			["manufacturer"], ["motor", "winch_gear", "cabin_panel"]),
 		"5.5": _m("Crossings", "Let belts cross over and under each other.", {"steel_plate": 150, "steel_beam": 60},

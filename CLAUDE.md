@@ -30,7 +30,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 - `src/data/content.gd`: all items, recipes, buildings, milestones, tiers, elevator sections, biomes.
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
   has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, progress,
-  trains, audio, events, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
+  trains, audio, band, events, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
   its `view` and `main` properties before it enters the tree.
 - Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
   code. They are the contract.
@@ -84,6 +84,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | canteen | crew | capacity; params.stores = true; params.accept = ["ration", "meal", "drinking_water"] |
 | medbay | crew | params.beds |
 | landing_pad | crew | where new astronauts arrive |
+| music_spot | band | params.players (how many can play), params.radius (cells round it where others sit and listen); height "low" |
 | dish | explore | params.radius: cleared when built |
 | radar | explore | params.radius; power; params.deep = true for deep radar |
 | station, track, rover_bay | trains | see trains task |
@@ -141,6 +142,14 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   them out. `chain.water()` and `chain.food()` give the supply chain link by link with the first thing that is wrong
   (crew/chain.gd). Stand-ins for astronauts in tests lack these: read them with `a.get("inside")`.
   An astronaut also has `life` and `story`. Carrying (crew/work.gd): what a site or the elevator is short of goes first.
+  Jobs from other systems: `work.claim(a, kind, steps) -> bool` gives a job to someone who is free, `work.drop(a)` ends
+  it. A step `{do: "band", what, b or node}` calls `band.work(a, step, dt) -> bool` (true = done) once they are there.
+- band: `a.life["favourite"]` is everyone's favourite instrument (an item the factory can make, see
+  src/data/instruments.gd), `a.owns` is `{item, day}` or `{}`, `a.music` 0..10 how well they play, `a.sessions` how often
+  they did. `about(a, newcomer = false) -> [text, is_wish]`, `can_give(a)`, `give(a) -> bool` hands over the favourite,
+  `playing_text(a)`. `sessions.start(kind, circle = null) -> bool`, `sessions.on()`, `sessions.playing()`, `sessions.guest(a)`.
+  Signals: `session_started(kind)`, `session_ended(kind, done)`. What sounds is written by band/arranger.gd from
+  src/data/band_music.gd; `godot --headless --path . -- --test=band --written` prints it as text.
 - belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir = -1, to_dir = -1) -> Array` of
   `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
   `from_dir` is the direction goods enter the first cell in, `to_dir` the one they must leave the last in (-1 = any);
@@ -155,7 +164,8 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   Signals: `milestone_bought(id)`, `section_built(index)`, `shipment_sent(index)`, `game_won()`.
 - explore: `scannable() -> Array` (item ids), `scan(astronaut, item: String)`, `pings: Array` of
   `{cell: Vector2i, item: String, born: float}` for the HUD to point at.
-- audio: `sfx(name: String)`, `play_phrase(section: int)`, `factory_music`.
+- audio: `sfx(name: String)`, `play_phrase(section: int)`, `factory_music`. `play_session(notes) -> bool`, `stop_session()`,
+  `session_waiting()` and `session_near` (0..1) are for the crew's band; the elevator's music always ends it.
 - weather: `is_night()`, `is_storm()`, `daylight()`, `storm_strength()` (0..1), `solar_factor()`, `walk_factor()`,
   `sight_factor()`, `cold_at(cell)` (0..1), `time_text()`, `weather_text()`. All cheap. The schedule follows from the
   seed. Tests: `force_storm(after, length)`, `force_meteor(key)`.

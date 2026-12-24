@@ -845,7 +845,8 @@ func _person(a: Astronaut) -> Dictionary:
 		"toil": a.toil, "cold": a.cold, "care": a.care, "care_left": a.care_left,
 		"look": a.look, "life": a.life.duplicate(), "born": a.born, "trim": a.trim, "arrived": a.arrived, "died": a.died, "cause": a.cause,
 		"farewell": a.farewell.duplicate(true), "story": a.story.duplicate(true), "proud": a.proud.duplicate(), "builds": a.builds,
-		"lands": a.lands.duplicate(), "home": a.home, "mourns": a.mourns, "mourns_left": a.mourns_left}
+		"lands": a.lands.duplicate(), "home": a.home, "mourns": a.mourns, "mourns_left": a.mourns_left,
+		"owns": a.owns.duplicate(), "music": a.music, "sessions": a.sessions}
 
 
 func _load_person(a: Astronaut, e: Dictionary) -> void:
@@ -871,7 +872,14 @@ func _load_person(a: Astronaut, e: Dictionary) -> void:
 	if life_was.has("line"):
 		for k in ["line", "job", "hobby", "instrument"]:
 			a.life[k] = str(life_was.get(k, ""))
+		a.life["favourite"] = str(life_was.get("favourite", life_was.get("instrument", "")))
 		a.life["plays"] = life_was.get("plays", false)
+		Life.settle(a)
+	a.sessions = int(e.get("sessions", 0))
+	a.music = float(e.get("music", Life.first_skill(a)))
+	var owned: Dictionary = e.get("owns", {})
+	if Defs.items.has(owned.get("item", "")):
+		a.owns = {"item": owned["item"], "day": int(owned.get("day", 1))}
 	a.look = e.get("look", a.look)
 	for k in ["born", "trim", "arrived", "died", "builds"]:
 		a.set(k, int(e.get(k, 0)))

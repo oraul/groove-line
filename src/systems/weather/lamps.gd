@@ -27,6 +27,7 @@ const KINDS := {
 	"medbay": [COOL, 2.8, 0.34, 0.7], "machine": [WARM, 2.7, 0.30, 0.5], "miner": [WARM, 2.0, 0.24, 0.0],
 	"generator": [FIRE, 3.2, 0.32, 0.5], "station": [COOL, 3.2, 0.26, 0.0], "rover_bay": [WARM, 3.4, 0.36, 0.8],
 	"elevator": [COOL, 5.0, 0.10, 0.0], "landing_pad": [COOL, 3.4, 0.07, 0.0], "radar": [COOL, 2.4, 0.20, 0.0],
+	"music_spot": [WARM, 5.6, 0.10, 0.0],
 }
 ## Colours of machines that glow in their own way.
 const OWN := {"smelter": FIRE, "foundry": FIRE, "alloy_furnace": FIRE, "bell_foundry": FIRE, "kitchen": FIRE,
@@ -166,6 +167,8 @@ func paint_steady(ci: CanvasItem) -> void:
 		if b.def["sprite"] != "":
 			bodies.append([b, mid, Color(col.lerp(Color.WHITE, 0.25), kind[2] * (1.35 if _inside.has(b.id) else 1.0))])
 		match cls:
+			"music_spot":
+				_glow(ci, mid + Vector2(0, -43.0 - 14.0 * b.size().x), 46.0, 46.0, Color(WARM, 0.8))
 			"radar":
 				_beacons.append([mid + Vector2(0, -60.0 * float(b.def.get("sprite_scale", 1.0))), RED, 15.0, b.id * 0.37])
 			"landing_pad", "elevator":

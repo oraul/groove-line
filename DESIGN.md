@@ -273,6 +273,39 @@ reasons. Without a bed astronauts sleep on the floor, later and less well.
 Choosing arrivals: two candidates are shown side by side with traits and skills. The game goes on; they wait
 as long as it takes, and the crew panel brings the choice back. "Let anyone come" there skips the choice. The
 first two astronauts are a builder and a carrier with gentle weaknesses. A relief ship brings whoever it can.
+
+### Music together
+
+Everyone has one favourite instrument, always one the factory can make. It is on the card of a candidate and of
+everyone in the crew. When storage holds more than three beyond what the elevator and orbit still want, those who love
+that instrument walk over and take one, and it is theirs for good: they carry it on their back and are glad about it.
+The player can also give one by hand from the card, even the last one. Until then the card shows the wish. When
+someone dies, their instrument is laid down at the memorial, or goes back to storage when there is none.
+
+The music circle (with the bell foundry, 1.5) is a lamp to sit around: up to 4 play, others come to listen. The
+bandstand (5.3) has room for 7. On an ordinary evening up to four in ten of the crew come, after a shipment and
+on "Play now" six in ten, only those close by, and it is a job like any other: it takes working time. Thirst,
+hunger, an order, a storm and a collapse come first. Whoever owns nothing rings a bell from storage or claps.
+
+| When | How long |
+| --- | --- |
+| Every second evening | 2 phrases, about 20 seconds |
+| On a birthday of someone who plays | 2 phrases |
+| After a shipment | 4 phrases, with the new tune |
+| "Play now" on the circle's card, every two minutes at most | 4 phrases |
+| The evening after a death | 1 slow phrase by the closest friend |
+| All five families at the bandstand, once in a tier | A concert of 8 phrases for everyone |
+
+Players are happier for a day and a half, listeners for a day, music lovers twice as much. Everyone who was there grows
+closer, rivals who play together most of all, and the whole colony builds and carries 8% faster for two days. Another evening makes
+this last longer, never grow.
+
+What is played follows from who is there: tune, second voice, chords, bass, beat and shine, each on the instrument that
+suits it, on the chords of the elevator music. Skill in music (0 to 10, first notes, shaky, steady, tight) rises with
+each evening, faster beside a friend. Beginners play fewer notes, off the beat, and miss some. The best play the full
+part. Rivals drag. The part of someone who died stays empty for three evenings. Orbit listens in, and once asks for a
+recording. The band is heard only near the circle, never over the elevator, and never when the sound is off.
+
 ## Weather and time
 
 A day lasts four minutes and begins at dawn; the last 30% is night. Nothing about it can be lost or

@@ -33,10 +33,10 @@ const HOMES := [["a fishing village far in the north", "cold"], ["a mountain tow
 const JOBS := [
 	{"name": "nurse", "only": ["medic"]}, {"name": "paramedic", "only": ["medic"]}, {"name": "midwife", "only": ["medic"]},
 	{"name": "village doctor", "only": ["medic"]}, {"name": "ship's medic", "only": ["medic"]},
-	{"name": "cellist", "only": ["music_lover"], "never": ["two_left_hands"], "plays": "cello"},
+	{"name": "fiddler", "only": ["music_lover"], "never": ["two_left_hands"], "plays": "violin"},
 	{"name": "piano tuner", "only": ["music_lover"], "plays": "piano"},
-	{"name": "wedding singer", "only": ["music_lover"], "never": ["gloomy"], "plays": "ukulele"},
-	{"name": "music teacher", "only": ["music_lover"], "plays": "clarinet"},
+	{"name": "wedding singer", "only": ["music_lover"], "never": ["gloomy"], "plays": "guitar"},
+	{"name": "music teacher", "only": ["music_lover"], "plays": "trumpet"},
 	{"name": "sound technician", "only": ["music_lover"]},
 	{"name": "welder", "fits": ["quick_hands", "hardy"], "never": ["two_left_hands", "clumsy"]},
 	{"name": "watchmaker", "fits": ["quick_hands"], "never": ["two_left_hands", "clumsy", "short_sighted"]},
@@ -85,9 +85,6 @@ const HOBBIES := [["Bakes bread on days off", []], ["Collects old maps", []], ["
 	["Grows tomatoes anywhere", []], ["Remembers every dream", []], ["Tells the same joke every week", ["gloomy"]],
 	["Watches the stars", ["short_sighted"]], ["Folds paper animals", ["two_left_hands"]], ["Makes a very strong soup", []],
 	["Runs before breakfast", ["slow_walker", "heavy_sleeper", "frail"]], ["Keeps a diary of clouds", []], ["Carves spoons", ["two_left_hands", "clumsy"]]]
-
-const INSTRUMENTS := ["accordion", "banjo", "bass", "cello", "clarinet", "drums", "flute", "guitar", "harmonica", "harp", "horn",
-	"mandolin", "piano", "tambourine", "trumpet", "ukulele", "violin"]
 
 const LIFE_FIRST := ["Comes from {home} and was {job}.", "Used to be {job}, from {home}.", "Left {home} and a job as {job}."]
 const LIFE_PLAYS := ["{hobby} and plays the {instrument}.", "{hobby}. Plays the {instrument}, mostly in tune."]

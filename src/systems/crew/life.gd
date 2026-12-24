@@ -5,6 +5,7 @@ extends RefCounted
 const Astronaut := preload("res://src/systems/crew/astronaut.gd")
 const Chatter := preload("res://src/data/chatter.gd")
 const Suit := preload("res://src/systems/crew/suit.gd")
+const Instruments := preload("res://src/data/instruments.gd")
 
 ## Days until a birthday comes round again.
 const YEAR := 40
@@ -37,11 +38,33 @@ func give(a: Astronaut, others: Array = []) -> void:
 	var home: String = _one(rng, Chatter.HOMES.filter(func(h: Array) -> bool:
 		return not (h[1] == "cold" and a.traits.has("feels_cold"))))[0]
 	var hobby: String = _one(rng, Chatter.HOBBIES.filter(func(h: Array) -> bool: return not _any(h[1], a.traits)))[0]
-	var instrument: String = job.get("plays", _one(rng, Chatter.INSTRUMENTS))
+	# Only what the factory can make, so that everybody can get theirs one day.
+	var roll := rng.randi()
+	var favourite: String = Instruments.settle(job["plays"]) if job.has("plays") else Instruments.pick(roll)
+	var instrument := Instruments.word(favourite)
 	var plays: bool = job.has("plays") or a.traits.has("music_lover") or rng.randf() < 0.4
 	var words := {"home": home, "job": "%s %s" % [job.get("a", "a"), job["name"]], "hobby": hobby, "instrument": instrument}
 	var line: String = _one(rng, Chatter.LIFE_FIRST) + " " + _one(rng, Chatter.LIFE_PLAYS if plays else Chatter.LIFE_WISHES)
-	a.life = {"line": line.format(words), "job": job["name"], "hobby": hobby, "instrument": instrument, "plays": plays}
+	a.life = {"line": line.format(words), "job": job["name"], "hobby": hobby, "instrument": instrument, "favourite": favourite, "plays": plays}
+	a.music = first_skill(a)
+
+
+## How well someone plays when they arrive. No dice, so that old colonies get the same.
+static func first_skill(a: Astronaut) -> float:
+	var luck := float(absi(hash(a.name + a.life.get("line", ""))) % 100) / 100.0
+	return 3.0 + 2.0 * luck if a.life.get("plays", false) else luck
+
+
+## For a life from an older save: an instrument nobody here can make becomes the one that comes closest.
+static func settle(a: Astronaut) -> void:
+	var was: String = a.life.get("instrument", "")
+	var id := Instruments.settle(a.life.get("favourite", was))
+	if id == "" or (a.life.get("favourite", "") == id and was == Instruments.word(id)):
+		return
+	a.life["favourite"] = id
+	a.life["instrument"] = Instruments.word(id)
+	if was != "":
+		a.life["line"] = String(a.life.get("line", "")).replace("the %s" % was, "the %s" % Instruments.word(id))
 
 
 func _job(a: Astronaut, rng: RandomNumberGenerator) -> Dictionary:

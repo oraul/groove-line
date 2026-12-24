@@ -3,6 +3,7 @@ extends "res://src/ui/sheet.gd"
 ## Closing the sheet keeps both waiting; the crew sheet opens it again.
 
 const Parts := preload("res://src/ui/crew/parts.gd")
+const FavouriteRow := preload("res://src/ui/band/favourite_row.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
 const Traits := preload("res://src/data/traits.gd")
 
@@ -84,6 +85,7 @@ func _person(a: Object) -> Control:
 		words.add_child(Kit.label(String(a.life["job"]).left(1).to_upper() + String(a.life["job"]).substr(1), 24, Kit.DIM, true))
 	top.add_child(words)
 	col.add_child(top)
+	col.add_child(FavouriteRow.new(a, true))
 	for id in a.traits:
 		var one := Kit.column(2)
 		one.add_child(Parts.tag(id))

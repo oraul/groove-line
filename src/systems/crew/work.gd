@@ -14,6 +14,7 @@ extends RefCounted
 ##   aid {who}            give food and water to a collapsed astronaut
 ##   lift {who}, admit {b, who}   carry a collapsed astronaut to a medical bay
 ##   goto {node}, wait {t}        a player's order
+##   band {what, b or node}       something the band system asked for with claim(); see systems/band.gd
 ## Steps for people's own needs happen inside buildings that have a door, see indoors.gd.
 ## What a job will still take or bring is worked out from the steps left, so nothing has to be
 ## released when a job is dropped.
@@ -66,7 +67,7 @@ const CARE_PRACTICE := 0.4
 ## Classes that never need anything carried to or from them.
 const PASSIVE := ["storage", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift",
 	"pipe", "valve", "tank", "foundation", "platform", "stairs", "walkway", "deco", "pole", "switch", "battery",
-	"habitat", "landing_pad", "dish", "radar", "track", "station"]
+	"habitat", "landing_pad", "dish", "radar", "track", "station", "music_spot"]
 const UNCOUNTED := ["ore", "water", "coal", "limestone", "concrete", "plastic", "wire", "cable", "wood", "quartz",
 	"sulfur", "bauxite", "brass", "tubing", "fuel", "steel", "crops"]
 
@@ -273,6 +274,14 @@ func _start(a: Astronaut, kind: String, steps: Array) -> void:
 			"consume": _add(_out, b, {s["item"]: 1})
 		if not b.built or s["do"] == "dismantle":
 			_hands[b.id] = int(_hands.get(b.id, 0)) + 1
+
+
+## Another system gives someone a job, if they are free just now. drop() releases them again.
+func claim(a: Astronaut, kind: String, steps: Array) -> bool:
+	if not is_free(a):
+		return false
+	_start(a, kind, steps)
+	return true
 
 
 ## Whether what they drank last lasts for a way through all of `places` and home again. If not, they drink next.
@@ -908,6 +917,12 @@ func act(a: Astronaut, dt: float) -> void:
 	if verb == "nap":
 		_nap(a, s, dt)
 		return
+	if verb == "band" and s.has("node"):
+		a.job_text = _describe_step(a, s)
+		match _go(a, s, {s["node"]: true}):
+			-1: drop(a)
+			1: _do_band(a, s, dt)
+		return
 	if verb == "treat":
 		# Only while they still lie there.
 		if crew.health.place_of(s["who"]) == "":
@@ -1183,6 +1198,12 @@ func _do_aid(a: Astronaut, s: Dictionary, dt: float) -> void:
 	_next(a)
 
 
+func _do_band(a: Astronaut, s: Dictionary, dt: float) -> void:
+	var band := Sim.sys("band")
+	if band == null or band.work(a, s, dt):
+		_next(a)
+
+
 func _do_lift(a: Astronaut, s: Dictionary, dt: float) -> void:
 	if _pause(a, s, 0.8, dt):
 		s["who"].carried_by = a
@@ -1221,6 +1242,7 @@ func _describe_step(a: Astronaut, s: Dictionary) -> String:
 		"treat": return "Looking after " + s["who"].name
 		"aid", "lift": return "Rescuing " + s["who"].name
 		"admit": return "Carrying %s to the %s" % [s["who"].name, what]
+		"band": return Sim.sys("band").words(a, s) if Sim.sys("band") != null else ""
 	return ""
 
 

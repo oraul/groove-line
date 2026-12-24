@@ -28,6 +28,8 @@ const TEXT := {
 	"arrivals": ["New astronauts", "With a free bed and enough food and drinking water, two astronauts offer to join. Pick one in Crew, or let anyone come."],
 	"power": ["Power", "From now on machines need power to run at full speed. Build a generator, feed it, and place power poles near the machines."],
 	"level": ["The second level", "Raised platforms make a floor above your belts. Stairs bring the crew up and belt lifts bring goods."],
+	"own_instrument": ["An instrument of their own", "Everyone has a favourite instrument. When storage has one to spare they take it for good, and you can also give it from their card."],
+	"session": ["Music at the lamp", "Every second evening the crew plays here. It takes a little working time, and afterwards everyone is happier and works faster for two days."],
 	"trains": ["Trains", "Lay track between stations and a train carries goods between them. Astronauts wait for a passing train."],
 }
 
@@ -73,9 +75,16 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 		"hop": return int(f.counts.get("belt", 0)) > 0
 		"arrivals": return int(f.counts.get("habitat", 0)) > 0
 		"power": return World.flags.get("power_grid", false)
+		"own_instrument": return _band_told("own")
+		"session": return _band_told("session")
 		"level": return not Facts.unlocked("platform").is_empty()
 		"trains": return not Facts.unlocked("track").is_empty()
 	return false
+
+
+static func _band_told(what: String) -> bool:
+	var band := Sim.sys("band")
+	return band != null and band.told.has(what)
 
 
 static func _weather(ask: String) -> bool:

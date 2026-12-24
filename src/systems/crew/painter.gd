@@ -150,6 +150,10 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		# Working: a quick small nod and a few sparks.
 		feet.y -= absf(sin(view.clock * 14.0)) * 2.0
 		_sparks(ci, view, a, feet)
+	var band := Sim.sys("band")
+	if band != null:
+		feet += band.sway(a)
+		band.paint_on(ci, view, a, feet, false)
 	var top := feet - Vector2(0, 84)
 	match a.pose:
 		"sit":
@@ -161,6 +165,8 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 			_arms_up(ci, feet, s)
 			top.y -= 10.0 * s
 		_: Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color.WHITE, Vector2.ONE * SIZE)
+	if band != null:
+		band.paint_on(ci, view, a, feet, true)
 	a.head = top
 	var load: Array = []
 	for item in a.carry:

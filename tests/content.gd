@@ -13,6 +13,7 @@ const CLASS_PARAMS := {
 	"belt_bridge": [], "underground": ["range"], "belt_lift": [], "pipe": [], "valve": [], "tank": [], "foundation": [],
 	"platform": ["level"], "stairs": [], "walkway": [], "deco": [], "habitat": ["beds"], "canteen": ["stores", "accept"],
 	"medbay": ["beds"], "landing_pad": [], "dish": ["radius"], "radar": ["radius"], "station": [], "track": [], "rover_bay": [],
+	"music_spot": ["players", "radius"],
 }
 ## Most inputs a recipe of a machine group may have.
 const MAX_INPUTS := {"smelter": 1, "workbench": 1, "constructor": 1, "foundry": 2, "assembler": 2, "refinery": 2, "manufacturer": 4}
