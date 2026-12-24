@@ -27,6 +27,30 @@ const INSTRUMENTS := {
 	"synth": {"base": 60, "db": -20.0},
 }
 
+## Which sample plays when the first of an item is made. A second name is a sample without a pitch that joins in.
+const VOICE_OF := {
+	"bell": "bell", "chime_set": "bell", "cymbal": "bell cymbal", "xylophone": "bell", "percussion_section": "bell cymbal",
+	"drum": "tom", "tambourine": "tom tambourine", "drum_kit": "tom cymbal", "marching_set": "brass snare",
+	"guitar": "pluck", "banjo": "pluck", "harp": "pluck", "violin": "violin", "strings_section": "violin", "piano": "epiano",
+	"accordion": "synth", "trumpet": "brass", "horn": "brass", "saxophone": "brass", "brass_section": "brass",
+	"electric_guitar": "pluck", "electric_piano": "epiano", "synthesizer": "synth", "electric_section": "synth", "organ": "synth",
+}
+
+
+## Four rising notes, the last one held, in the voice of an item. `other` is the voice of one that is not in the
+## table. Same form as build().
+static func flourish(item: String, other: String = "pluck") -> Array:
+	var out: Array = []
+	var voices: PackedStringArray = String(VOICE_OF.get(item, other)).split(" ")
+	var base := int(INSTRUMENTS[voices[0]]["base"])
+	var root := base - base % 12
+	for i in 4:
+		var beats := 0.5 if i < 3 else 2.0
+		_note(out, voices[0], root + [0, 4, 7, 12][i], i * 0.5, beats, 0.0)
+		if voices.size() > 1 and (i == 0 or i == 3):
+			_note(out, voices[1], 0, i * 0.5, beats, -2.0)
+	return out
+
 
 ## Notes for a shipment, sorted by time: { t: seconds, inst: String, midi: int, db: float, len: seconds }.
 ## `elevator` is Defs.elevator.

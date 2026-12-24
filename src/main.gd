@@ -27,6 +27,7 @@ const SYSTEMS := [
 	["weather", "res://src/systems/weather.gd", 7],
 	["finds", "res://src/systems/finds.gd", 12],
 	["events", "res://src/systems/events.gd", 85],
+	["firsts", "res://src/systems/firsts.gd", 87],
 	["fx", "res://src/systems/fx.gd", 88],
 	["coach", "res://src/systems/coach.gd", 90],
 ]

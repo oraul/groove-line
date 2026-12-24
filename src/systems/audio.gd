@@ -189,6 +189,18 @@ func play_phrase(section: int) -> void:
 	phrase = section
 
 
+## Four notes for the first item of its kind; `machine` is the recipe group that made it. Music that is playing
+## goes first. Returns whether it plays.
+func play_first(item: String, machine: String = "") -> bool:
+	if _muted or not _awake or notes_waiting() > 0:
+		return false
+	var other: String = Patter.SOUND.get(machine, Patter.PARTS)["inst"]
+	_queue = Score.flourish(item, other if Score.INSTRUMENTS.has(other) and int(Score.INSTRUMENTS[other]["base"]) > 0 else "pluck")
+	_next = 0
+	_clock = -0.25
+	return true
+
+
 func stop_music() -> void:
 	_queue = []
 	_next = 0

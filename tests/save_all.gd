@@ -5,7 +5,7 @@ extends RefCounted
 
 const Game := preload("res://tests/play/game.gd")
 ## Systems that came later; a save without them must still load.
-const LATER := ["weather", "events", "finds", "fx", "coach"]
+const LATER := ["weather", "events", "finds", "firsts", "fx", "coach"]
 ## What the crew remembers since then.
 const LATER_CREW := ["candidates", "auto_choose", "bubbles", "bonds", "fun", "next_alert"]
 const LATER_PERSON := ["traits", "skills", "health", "conditions", "mood", "ate", "ate_ago", "slept", "toil", "cold", "care", "care_left",

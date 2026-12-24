@@ -28,9 +28,11 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 - `src/data/stories.gd` has the texts of events, radio and discoveries, `src/data/chatter.gd` what
   astronauts say and what goes into their stories.
 - `src/data/content.gd`: all items, recipes, buildings, milestones, tiers, elevator sections, biomes.
+- `src/view/tokens.gd`: draws every item in code, chosen by `shape`; an instrument or a set has its own id as shape. Two
+  items that share a shape need clearly different colours (`tests/tokens.gd`).
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
   has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, progress,
-  trains, audio, events, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
+  trains, audio, events, firsts, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
   its `view` and `main` properties before it enters the tree.
 - Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
   code. They are the contract.
@@ -168,6 +170,11 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - finds: `sites`, `site_at(cell)`, `investigate(site_id, astronaut) -> bool`, `options(site)`, `decide(site_id, option)`,
   `journal()`, `add_mood(reason, amount, days, who = "")`; `mood_boosts` is what the crew's mood reads.
   Signals: `site_spotted(site)`, `site_done(site)`.
+- machines: signal `made(b, item, n)` when a cycle is finished.
+- firsts: the first instrument and set of each kind. `items() -> Array` (every id that counts), `is_instrument(id)`,
+  `day_of(id) -> int` (day it was first made, 0 = never, -1 = before the colony kept count), `made(id)`, `shipped(id)`.
+  Signal: `first_made(id, b)`. An item counts by its shape or because a building of the category "instruments" makes it.
+- audio also has `play_first(item, machine)`, four notes in the voice of an item.
 - fx: looks only, never the simulation. `burst(cell, kind)`, `shake(strength, seconds)` (nobody else writes
   `view.shake`), `glide_to(cell, seconds)`, `busy()` (a show has the camera: hold back cards), `reduce_motion`.
 - coach: `current()` the step on show, `explainer()` the open explanation.

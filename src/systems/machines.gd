@@ -14,6 +14,9 @@ extends Node
 const Words := preload("res://src/systems/production/words.gd")
 const Marks := preload("res://src/systems/production/marks.gd")
 
+## A cycle has just put `n` of `item` into the outputs of `b`. Do nothing heavy here and change nothing.
+signal made(b: Building, item: String, n: int)
+
 enum State { WORKING, NO_RECIPE, STARVED, BLOCKED, NO_DEPOSIT }
 
 const LOW_POWER := 0.3
@@ -152,6 +155,7 @@ func _run_machine(b: Building, dt: float) -> bool:
 	while prog >= time - EPS:
 		for k in r["out"]:
 			b.outbuf[k] = int(b.outbuf.get(k, 0)) + int(r["out"][k])
+			made.emit(b, k, int(r["out"][k]))
 		prog = maxf(0.0, prog - time)
 		if not _start(b, r):
 			b.data["busy"] = false

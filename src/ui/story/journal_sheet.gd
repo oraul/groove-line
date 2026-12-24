@@ -1,8 +1,9 @@
 extends "res://src/ui/sheet.gd"
-## Discoveries and the log of the colony, on two tabs.
+## Discoveries, the instruments made so far and the log of the colony, on three tabs.
 
 const StoryIcon := preload("res://src/ui/story/story_icon.gd")
 const Picture := preload("res://src/ui/story/picture.gd")
+const Instruments := preload("res://src/ui/story/instruments_page.gd")
 const LOOK := {
 	"event": ["event", Color("f2a63c")], "radio": ["radio", Color("7cc0f0")], "crew": ["crew", Color("f0b7a0")],
 	"tower": ["tower", Color("f2a63c")], "find": ["find", Color("9fe0d0")], "stock": ["stock", Color("f2a63c")],
@@ -38,12 +39,14 @@ func show_tab(what: String) -> void:
 
 func refresh() -> void:
 	Kit.sync(_tabs, tab, func() -> void:
-		for t in [["finds", "Discoveries"], ["log", "Log"]]:
+		for t in [["finds", "Discoveries"], ["instruments", "Instruments"], ["log", "Log"]]:
 			var b := Kit.button(t[1], show_tab.bind(t[0]), "Chosen" if t[0] == tab else "")
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_tabs.add_child(b))
 	if tab == "finds":
 		_finds()
+	elif tab == "instruments":
+		Instruments.fill(_list)
 	else:
 		_log()
 
