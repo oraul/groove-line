@@ -1,0 +1,409 @@
+extends Node
+## System "machines": miners (class "miner") and recipe machines (class "machine").
+##
+## State kept in Building.data:
+##   item, cell   miners: what is being dug and the deposit cell it comes from ("" when there is none)
+##   prog         miners: fraction of the next item; machines: seconds of work done in this cycle
+##   busy         machines: a cycle is running and its inputs have been consumed
+##   idle         seconds since work last stopped, counted up to IDLE_SHOW
+##   working      the visible state; World.building_changed is emitted when it flips
+##   overdrive    machines: the player switched overdrive on
+##
+## Unpowered buildings (b.powered == false) run at LOW_POWER speed; the power system sets that flag.
+
+const Words := preload("res://src/systems/production/words.gd")
+const Marks := preload("res://src/systems/production/marks.gd")
+
+enum State { WORKING, NO_RECIPE, STARVED, BLOCKED, NO_DEPOSIT }
+
+const LOW_POWER := 0.3
+const OVERDRIVE_SPEED := 1.5
+const OVERDRIVE_DRAW := 2.0
+const QUALITY_MULT := [0.5, 1.0, 2.0]
+const QUALITY_WORD := ["poor", "normal", "rich"]
+## A machine starts no new cycle once this many cycles of output are waiting.
+const OUTPUT_CYCLES := 3
+## A pause shorter than this many seconds is not shown, so a machine fed one item at a time does not flicker.
+const IDLE_SHOW := 1.0
+const EPS := 1e-6
+
+var _list: Array[Building] = []
+var _known: Dictionary = {}
+## Set after a reset or load: the list is rebuilt from the world the next time it is needed.
+var _stale := true
+
+
+func _ready() -> void:
+	World.building_changed.connect(_on_changed)
+	World.building_removed.connect(_on_removed)
+	World.world_reset.connect(func() -> void: _stale = true)
+
+
+func _on_changed(b: Building) -> void:
+	if not _stale and b.built and not _known.has(b.id):
+		_adopt(b)
+
+
+func _on_removed(b: Building) -> void:
+	if _known.erase(b.id):
+		_list.erase(b)
+
+
+func _refresh() -> void:
+	_stale = false
+	_list.clear()
+	_known.clear()
+	for id in World.buildings:
+		if World.buildings[id].built:
+			_adopt(World.buildings[id])
+
+
+func _adopt(b: Building) -> void:
+	var c := b.cls()
+	if c != "miner" and c != "machine":
+		return
+	_known[b.id] = true
+	_list.append(b)
+	if c == "miner":
+		if b.data.get("item", "") == "":
+			_find_deposit(b)
+		return
+	if b.recipe != "" and not Defs.recipes.has(b.recipe):
+		b.recipe = ""
+		b.data.erase("busy")
+	if b.recipe == "":
+		var can := recipes_for(b)
+		if can.size() == 1:
+			b.recipe = can[0]
+
+
+func _find_deposit(b: Building) -> void:
+	var wanted: Array = b.def.get("needs_deposit", [])
+	for c in b.cells():
+		var d: Dictionary = World.deposits.get(c, {})
+		if not d.is_empty() and d.get("found", false) and wanted.has(d["item"]):
+			b.data["item"] = d["item"]
+			b.data["cell"] = World.pack(c)
+			return
+	b.data["item"] = ""
+
+
+# ---------------------------------------------------------------- running
+
+func tick(dt: float) -> void:
+	if _stale:
+		_refresh()
+	for b in _list:
+		var active := _run_miner(b, dt) if b.cls() == "miner" else _run_machine(b, dt)
+		_show(b, active, dt)
+
+
+## Updates the visible working/idle state.
+func _show(b: Building, active: bool, dt: float) -> void:
+	var shown: bool = b.data.get("working", false)
+	if active:
+		b.data["idle"] = 0.0
+		if not shown:
+			b.data["working"] = true
+			World.building_changed.emit(b)
+		return
+	var idle: float = b.data.get("idle", 0.0)
+	if idle < IDLE_SHOW:
+		idle += dt
+		b.data["idle"] = idle
+	if shown and idle >= IDLE_SHOW - EPS:
+		b.data["working"] = false
+		World.building_changed.emit(b)
+
+
+func _run_miner(b: Building, dt: float) -> bool:
+	var item: String = b.data.get("item", "")
+	if item == "":
+		return false
+	var room := _miner_capacity(b) - int(b.outbuf.get(item, 0))
+	if room <= 0:
+		return false
+	var prog: float = float(b.data.get("prog", 0.0)) + miner_rate(b) * dt
+	var n := mini(int(prog + EPS), room)
+	if n > 0:
+		b.outbuf[item] = int(b.outbuf.get(item, 0)) + n
+		prog = 0.0 if n == room else maxf(0.0, prog - n)
+	b.data["prog"] = prog
+	return true
+
+
+func _run_machine(b: Building, dt: float) -> bool:
+	if b.recipe == "":
+		return false
+	var r: Dictionary = Defs.recipes[b.recipe]
+	if not b.data.get("busy", false):
+		if not _start(b, r):
+			return false
+		b.data["prog"] = 0.0
+	var prog: float = float(b.data["prog"]) + dt * speed_of(b)
+	var time := maxf(0.05, float(r["time"]))
+	while prog >= time - EPS:
+		for k in r["out"]:
+			b.outbuf[k] = int(b.outbuf.get(k, 0)) + int(r["out"][k])
+		prog = maxf(0.0, prog - time)
+		if not _start(b, r):
+			b.data["busy"] = false
+			prog = 0.0
+			break
+	b.data["prog"] = prog
+	return true
+
+
+## Consumes the inputs of one cycle if they are all there and the outputs have room.
+func _start(b: Building, r: Dictionary) -> bool:
+	if not _has_room(b, r) or not _has_inputs(b, r):
+		return false
+	for k in r["in"]:
+		var left := int(b.inbuf[k]) - int(r["in"][k])
+		if left > 0:
+			b.inbuf[k] = left
+		else:
+			b.inbuf.erase(k)
+	b.data["busy"] = true
+	return true
+
+
+func _has_inputs(b: Building, r: Dictionary) -> bool:
+	for k in r["in"]:
+		if int(b.inbuf.get(k, 0)) < int(r["in"][k]):
+			return false
+	return true
+
+
+func _has_room(b: Building, r: Dictionary) -> bool:
+	for k in r["out"]:
+		if int(b.outbuf.get(k, 0)) >= int(r["out"][k]) * OUTPUT_CYCLES:
+			return false
+	return true
+
+
+func _miner_capacity(b: Building) -> int:
+	return int(b.def.get("capacity", 10))
+
+
+func _quality(b: Building) -> Dictionary:
+	return World.deposits.get(World.unpack(b.data["cell"]), {}) if b.data.has("cell") else {}
+
+
+## Items per second a miner digs right now, ignoring a full buffer.
+func miner_rate(b: Building) -> float:
+	var q := clampi(int(_quality(b).get("quality", 1)), 0, 2)
+	return float(b.def["params"].get("rate", 0.5)) * float(QUALITY_MULT[q]) * (1.0 if b.powered else LOW_POWER)
+
+
+## How fast a machine runs: 1 means a recipe takes exactly its listed time.
+func speed_of(b: Building) -> float:
+	var s: float = float(b.def["params"].get("speed", 1.0))
+	if overdriven(b):
+		s *= OVERDRIVE_SPEED
+	return s if b.powered else s * LOW_POWER
+
+
+func overdriven(b: Building) -> bool:
+	return b.data.get("overdrive", false) and overdrive_allowed()
+
+
+func overdrive_allowed() -> bool:
+	return bool(World.flags.get("overdrive", false))
+
+
+## Switches overdrive for one machine. Returns false when it is not available.
+func set_overdrive(b: Building, on: bool) -> bool:
+	if b.cls() != "machine" or not overdrive_allowed():
+		return false
+	b.data["overdrive"] = on
+	return true
+
+
+# ---------------------------------------------------------------- state
+
+## What a building is doing this moment (a State).
+func state_of(b: Building) -> int:
+	if b.cls() == "miner":
+		var item: String = b.data.get("item", "")
+		if item == "":
+			return State.NO_DEPOSIT
+		return State.BLOCKED if int(b.outbuf.get(item, 0)) >= _miner_capacity(b) else State.WORKING
+	if b.recipe == "":
+		return State.NO_RECIPE
+	if b.data.get("busy", false):
+		return State.WORKING
+	var r: Dictionary = Defs.recipes[b.recipe]
+	if not _has_room(b, r):
+		return State.BLOCKED
+	return State.WORKING if _has_inputs(b, r) else State.STARVED
+
+
+## Power the building asks for right now: 0 while it has nothing to do. Read by the power system.
+func draw_of(b: Building) -> float:
+	if state_of(b) != State.WORKING:
+		return 0.0
+	return float(b.def.get("power", 0.0)) * (OVERDRIVE_DRAW if overdriven(b) else 1.0)
+
+
+func _missing(b: Building) -> Array:
+	var out: Array = []
+	var need: Dictionary = Defs.recipes[b.recipe]["in"]
+	for k in need:
+		if int(b.inbuf.get(k, 0)) < int(need[k]):
+			out.append(k)
+	return out
+
+
+func _main_output(recipe_id: String) -> String:
+	var out: Dictionary = Defs.recipes[recipe_id]["out"]
+	return "" if out.is_empty() else out.keys()[0]
+
+
+# ---------------------------------------------------------------- recipes
+
+## Unlocked recipe ids this building can run.
+func recipes_for(b: Building) -> Array:
+	if b.cls() != "machine":
+		return []
+	return Defs.recipes_for(b.def.get("machine", "")).filter(func(id: String) -> bool: return World.unlocked_recipes.has(id))
+
+
+## Chooses what a machine makes. Solids in its buffers, and the inputs of an unfinished cycle, go back
+## to colony storage; fluids are lost. Returns false when the machine cannot run the recipe.
+func set_recipe(b: Building, recipe_id: String) -> bool:
+	if not recipes_for(b).has(recipe_id):
+		return false
+	if b.recipe == recipe_id:
+		return true
+	var back: Array = [b.inbuf, b.outbuf]
+	if b.data.get("busy", false) and Defs.recipes.has(b.recipe):
+		back.append(Defs.recipes[b.recipe]["in"])
+	var lost := 0
+	for buf in back:
+		for k in buf:
+			if not Defs.items.get(k, {}).get("fluid", false):
+				lost += World.stock_add(k, int(buf[k]))
+	if lost > 0:
+		World.say("stock", "Storage is full. Some parts were lost.", b.cell)
+	b.inbuf = {}
+	b.outbuf = {}
+	b.data["busy"] = false
+	b.data["prog"] = 0.0
+	b.recipe = recipe_id
+	World.building_changed.emit(b)
+	return true
+
+
+# ---------------------------------------------------------------- words for the HUD
+
+func describe(b: Building) -> String:
+	if not b.built or not (b.cls() == "miner" or b.cls() == "machine"):
+		return ""
+	var s := ""
+	match state_of(b):
+		State.NO_DEPOSIT: s = "No deposit here."
+		State.NO_RECIPE: s = "No recipe chosen."
+		State.BLOCKED: s = "Output is full."
+		State.STARVED: s = "Waiting for %s." % Words.list(_missing(b).map(Words.many))
+		State.WORKING: s = _describe_miner(b) if b.cls() == "miner" else _describe_work(b)
+	if not b.powered:
+		s += "\nLow power: running slowly."
+	return s
+
+
+func _describe_miner(b: Building) -> String:
+	var item: String = b.data["item"]
+	var verb := "Pumping" if Defs.items.get(item, {}).get("fluid", false) else "Digging"
+	var dep := _quality(b)
+	var from := ""
+	if dep.get("quality_known", false):
+		from = " from a %s deposit" % QUALITY_WORD[clampi(int(dep.get("quality", 1)), 0, 2)]
+	return "%s %s%s." % [verb, Words.many(item), from]
+
+
+func _describe_work(b: Building) -> String:
+	var pct := int(100.0 * float(b.data.get("prog", 0.0)) / maxf(0.05, float(Defs.recipes[b.recipe]["time"])) + EPS)
+	return "Making %s. %d%% done." % [Words.many(_main_output(b.recipe)), clampi(pct, 0, 99)]
+
+
+## Output at the current speed, such as "30 per minute". "" when nothing is chosen.
+func rate_text(b: Building) -> String:
+	var per_min := 0.0
+	if b.cls() == "miner" and b.data.get("item", "") != "":
+		per_min = miner_rate(b) * 60.0
+	elif b.cls() == "machine" and b.recipe != "":
+		var r: Dictionary = Defs.recipes[b.recipe]
+		per_min = float(r["out"].get(_main_output(b.recipe), 0)) * 60.0 * speed_of(b) / maxf(0.05, float(r["time"]))
+	return "" if per_min <= 0.0 else Words.number(per_min) + " per minute"
+
+
+## One action per recipe ("recipe:ID"; the chosen one also has current = true), then overdrive.
+func actions(b: Building) -> Array:
+	var out: Array = []
+	if b.cls() != "machine":
+		return out
+	var ids := recipes_for(b)
+	var products := ids.map(_main_output)
+	for id in ids:
+		var item := _main_output(id)
+		var label := "Make " + Words.many(item)
+		if products.count(item) > 1:
+			label += " from " + Words.list(Defs.recipes[id]["in"].keys().map(Words.many))
+		out.append({"id": "recipe:" + id, "label": label, "current": id == b.recipe})
+	if overdrive_allowed():
+		out.append({"id": "overdrive", "label": "Overdrive off" if overdriven(b) else "Overdrive on"})
+	return out
+
+
+func do_action(b: Building, id: String) -> void:
+	if id == "overdrive":
+		set_overdrive(b, not overdriven(b))
+	elif id.begins_with("recipe:"):
+		set_recipe(b, id.trim_prefix("recipe:"))
+
+
+# ---------------------------------------------------------------- drawing
+
+func collect_draw(view: WorldView, out: Array) -> void:
+	var signs: Array = []
+	for b in view.visible_buildings:
+		if not b.built or not (b.cls() == "miner" or b.cls() == "machine"):
+			continue
+		var st := state_of(b)
+		var busy: bool = b.data.get("working", false)
+		if not busy and st != State.WORKING or not b.powered:
+			signs.append(b)
+		if busy and view.zoom > 0.45:
+			view.add_custom(out, b.centre(), float(b.level), _paint_work.bind(view, b), 0.4)
+	if not signs.is_empty():
+		view.add_custom(out, Vector2.ZERO, 0.0, _paint_signs.bind(view, signs), 5000.0)
+
+
+## The item being made, bobbing gently over the building.
+func _paint_work(ci: CanvasItem, view: WorldView, b: Building) -> void:
+	var item: String = b.data.get("item", "") if b.cls() == "miner" else (_main_output(b.recipe) if b.recipe != "" else "")
+	if item == "":
+		return
+	var p := view.cell_pos(b.centre(), float(b.level)) + Vector2(0, Marks.top_of(b, view.rot) - 10.0)
+	p.y += sin(view.clock * 3.0 + b.id * 1.7) * 4.0
+	Art.draw_item(ci, item, p, 24.0)
+
+
+func _paint_signs(ci: CanvasItem, view: WorldView, list: Array) -> void:
+	var s := Marks.scale_for(view.zoom)
+	var pulse := 0.5 + 0.5 * sin(view.clock * 4.0)
+	for b in list:
+		var p := view.cell_pos(b.centre(), float(b.level)) + Vector2(0, Marks.top_of(b, view.rot) - 24.0 * s)
+		var side := 0.0
+		if not b.data.get("working", false):
+			side = 28.0 * s
+			match state_of(b):
+				State.NO_RECIPE, State.NO_DEPOSIT: Marks.question(ci, p, s, pulse)
+				State.BLOCKED: Marks.blocked(ci, p, s, pulse)
+				State.STARVED: Marks.starved(ci, p, s, _missing(b)[0], pulse)
+				_: side = 0.0
+		elif view.zoom > 0.45:
+			side = 28.0 * s
+		if not b.powered:
+			Marks.bolt(ci, p + Vector2(side, 6.0 * s), s, pulse)
