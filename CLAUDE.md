@@ -1,0 +1,126 @@
+# Groove Line: working rules for this repository
+
+Groove Line is a Godot 4.5 game (GDScript, GL Compatibility renderer) exported to the web and played
+on a phone in portrait. Read DESIGN.md for what the game is. This file says how the code fits together.
+
+## Running things
+
+- Godot is on PATH as `godot`. There is no editor; scenes are built in code.
+- `tools/test.sh NAME` runs `tests/NAME.gd` headless; `tools/test.sh` runs all. A test is
+  `extends RefCounted` with `func run(main: Node) -> bool` (may `await`). It starts from a fresh game
+  with seed 1. Use `Sim.step(n)` to advance the simulation by exact ticks. Print failures with printerr.
+- `tools/shot.sh OUT.png --scenario=NAME [--after=SECONDS]` runs the game on a virtual display
+  (720x1280) and saves a screenshot. A scenario is `tests/scenarios/NAME.gd` with
+  `func setup(main: Node) -> void`. Look at the PNG with the Read tool. Anything visual must be checked
+  this way before it is called done. Write screenshots to your scratch folder, never into the repo.
+- After adding a script with `class_name`, run `godot --headless --path . --import` once.
+- `tools/export.sh` builds the web version into `docs/`. Do not run it unless asked; do not commit `docs/`.
+- GDScript warnings that are treated as errors will stop a script from loading: after every change run
+  a test and read the output for "SCRIPT ERROR" or "Parse Error".
+
+## Layout
+
+- `src/core/`: `iso.gd` (class Iso: grid maths), `art.gd` (autoload Art: atlas, draw_sprite, draw_item),
+  `defs.gd` (autoload Defs: content tables and their schema), `world.gd` (autoload World: map state,
+  placing, collision, item transfer, storage, save), `building.gd` (class Building), `sim.gd` (autoload
+  Sim: fixed 0.1 s tick, system registry).
+- `src/view/world_view.gd`: class WorldView, the camera and renderer.
+- `src/data/content.gd`: all items, recipes, buildings, milestones, tiers, elevator sections, biomes.
+- `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists (see SYSTEMS
+  there for names and order). `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
+  its `view` and `main` properties before it enters the tree.
+- Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
+  code. They are the contract.
+
+## Rules
+
+- Change the world only through World's API. Do not edit files under `src/core/`, `src/view/` or
+  `src/main.gd` unless your task says so; if the core lacks something, work around it in your own files
+  and say so in your final report.
+- Stay inside the files your task names. Other systems are being written at the same time by others;
+  reach them only through `Sim.sys("name")` and always handle null.
+- Tests must not depend on content ids that may change. Register what you need with
+  `Defs.add_building`, `Defs.add_item`, `Defs.add_recipe` inside the test, with ids prefixed `t_`.
+- Save and load: keep per-building state in `Building.data` (plain data) so it is saved for you; keep
+  system-wide state in `save_state()` / `load_state()`. After `load_state` everything must run as before.
+- Performance matters on a phone: no per-frame work over the whole map or all buildings in `_process`;
+  draw only `view.visible_buildings` / `view.visible_cells`; keep per-tick work proportional to what is active.
+- Text shown to the player is plain sentence case English, short, no jargon.
+- Every tap target in the HUD is at least 88 px (the canvas is 720 wide, so 88 px is about 44 pt).
+- No model names, no personal names, and no notes about how the code was written in code or comments.
+
+## Building classes and who owns them
+
+`def.class` decides which system runs a building. Content must use exactly these classes and params.
+
+| Class | Owner | What the def needs |
+| --- | --- | --- |
+| hub | progress | capacity; one per colony; storage |
+| storage | core | capacity; optional params.accept = [item ids]; optional belt ports |
+| elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
+| miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
+| machine | machines | machine = recipe group key; power; ports (one "in" per input, "out" per output; kind pipe for fluids); params.speed (default 1) |
+| generator | power | gen; params.fuel = {item: seconds one unit burns} (empty = needs no fuel, e.g. solar) |
+| battery | power | params.store (energy units) |
+| pole | power | params.range (cells it powers around itself), params.link (max distance to the next pole) |
+| switch | power | pole that can be turned off: `data.on` |
+| belt | belts | params.speed (cells per second); facing = direction of travel |
+| splitter, merger, smart_splitter | belts | 1x1; input side is behind the facing, outputs front/left/right (reverse for merger) |
+| belt_bridge | belts | carries a belt straight across another belt or pipe |
+| underground | belts | params.range; entrance and exit pair up in a line |
+| belt_lift | belts | moves items between level 0 and level 1 |
+| pipe | pipes | no facing; joins neighbouring pipes and pipe ports |
+| valve | pipes | pipe that can be closed: `data.open` |
+| tank | pipes | capacity (fluid units) |
+| foundation | core | height "floor", level 0 |
+| platform | core | height "floor", params.level = 1 (the HUD places it on level 1) |
+| stairs | crew | joins level 0 and level 1 in the facing direction; also crosses a cliff edge |
+| walkway | crew | height "floor"; astronauts walk faster |
+| deco | none | walls, railings, pillars, lamps, signs: just collision and a sprite |
+| habitat | crew | params.beds |
+| canteen | crew | capacity; params.stores = true; params.accept = ["ration", "meal", "drinking_water"] |
+| medbay | crew | params.beds |
+| landing_pad | crew | where new astronauts arrive |
+| dish | explore | params.radius: cleared when built |
+| radar | explore | params.radius; power; params.deep = true for deep radar |
+| station, track, rover_bay | trains | see trains task |
+
+Fixed ids other code relies on. Items: iron_ore, copper_ore, limestone, coal, sulfur, bauxite, tin_ore,
+quartz, crude_oil (fluid), water (fluid), wood, crops, ration, meal, drinking_water (a solid, bottled).
+Buildings: hub, elevator, landing_pad. Flags set by milestones (`World.flags`): scanner (0.2),
+power_grid (2.2), map_canyons (2.7), map_tar (3.3), rescue (3.6), better_meals (4.6), map_frost (5.7),
+map_highlands (6.5), overdrive (7.4). Biome indices: 0 red plains, 1 canyons, 2 tar basin,
+3 frost flats, 4 crystal highlands.
+
+Power rule: until the flag `power_grid` is set every machine counts as powered. After it, a building
+that draws power and is not supplied runs at 30% speed (`b.powered = false`); it never stops dead.
+
+## What systems offer each other
+
+Every system may implement `describe(b: Building) -> String` (one or two short lines about a building
+it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: String}` and
+`do_action(b: Building, id: String) -> void`. The HUD shows these on the building's card.
+
+- crew: `astronauts: Array` of objects with `name: String`, `pos: Vector2` (fractional cell),
+  `level: int`, `alive: bool`, `food: float` and `water: float` (0..1), `state: String` ("fine",
+  "hungry", "thirsty", "collapsed", "dead"), `job_text: String`; `send_to(astronaut, cell: Vector2i)`;
+  `astronaut_near(cell: Vector2, radius: float) -> Object`; `beds() -> int`;
+  `find_path(from: Vector2i, to: Vector2i) -> Array` (cells, empty if none).
+  Signals: `astronaut_died(a)`, `astronaut_arrived(a)`.
+- belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int) -> Array` of
+  `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
+  works for def classes belt, pipe and track (pipes and trains may forward to it);
+  `port_connected(b: Building, port_index: int) -> bool`.
+- machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run).
+- power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
+- progress: `available() -> Array` of milestone ids that can be shown now, `can_buy(id) -> Dictionary`
+  `{ok, reason}`, `buy(id) -> bool`, `tier_open(tier: int) -> bool`,
+  `elevator_status() -> Dictionary` `{section: int, name: String, stage: "site" | "build" | "ship" | "done", wants: Dictionary}`.
+  Signals: `milestone_bought(id)`, `section_built(index)`, `shipment_sent(index)`, `game_won()`.
+- explore: `scannable() -> Array` (item ids), `scan(astronaut, item: String)`, `pings: Array` of
+  `{cell: Vector2i, item: String, born: float}` for the HUD to point at.
+- audio: `sfx(name: String)`, `play_phrase(section: int)`.
+
+Crew hauling: until belts are connected, astronauts carry. They take outputs out of any miner or
+machine whose out port has no belt (`belts.port_connected` is false) to storage, and bring inputs from
+storage to any machine whose in port has no belt.
