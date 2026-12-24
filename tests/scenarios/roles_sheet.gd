@@ -14,4 +14,4 @@ func setup(main: Node) -> void:
 		await main.get_tree().process_frame
 		for s in main.hud.find_children("*", "ScrollContainer", true, false):
 			if s.is_visible_in_tree() and main.args.has("low"):
-				s.scroll_vertical = 5000
+				s.scroll_vertical = int(main.args["low"]) if String(main.args["low"]).is_valid_int() else 5000

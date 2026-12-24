@@ -183,7 +183,7 @@ func _add_row(a: Object) -> void:
 		what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(what)
 		both.add_child(Kit.card_button(col, _next_role.bind(a), Vector2(112, 136)))
-	_rows.append([a, face, state, job, meters, hat, what, who])
+	_rows.append([a, face, state, job, meters, hat, what])
 
 
 func _next_role(a: Object) -> void:
@@ -207,7 +207,6 @@ func _update(r: Array) -> void:
 		r[1].refresh()
 		r[5].role = a.role
 		r[6].text = Roles.NAMES[a.role]
-		r[7].text = a.nick if a.nick != "" else a.name
 	for m in r[4]:
 		r[4][m].value = a.get(m)
 
