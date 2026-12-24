@@ -243,6 +243,34 @@ previews a route with corners; confirm. Foundations fill the rectangle between t
 astronaut opens a card with food, water, job and a Go here button. The view turns in quarter steps.
 Outlines can be placed while paused.
 
+## Atmosphere
+
+The elevator is the centre of the colony. Its five stages stand on each other, and from the third on the
+cable runs out of the picture with small lights climbing it. The next stage shows as a faint outline inside
+its scaffolding and fills up with what is delivered. A ring of lamps on each stage takes the colour of its
+family when that shipment has gone up: bells yellow, drums red, strings green, brass orange, electric
+violet.
+
+A shipment is a show of about twelve seconds: the camera eases to the tower, the cabin lights up and leaves
+with a rumble, notes rise with the music, the crew cheers, and the camera goes back to where it was. A tap
+skips it. The final shipment sends one cabin for each family under fireworks, and the win is told when the
+piece is over. The show never stops the simulation.
+
+Things at work look and sound alive, only while they are on the screen and never when far away:
+
+| What | Looks | Sounds |
+| --- | --- | --- |
+| Furnaces, generators | Smoke, a glow, a small bob | A low hum that grows with the number of machines |
+| Workshops | Sparks; instrument makers give off notes | A soft note for each finished piece |
+| Miners | Dust and bits of ore | A wooden tick |
+| Belts | A glint on the faster ones | A light clatter |
+| Crew | Footprints that fade, dust | Cheers at a launch |
+| Places | | Wind, hollow wind in the canyons, bubbling tar, ringing ice, crystal chimes, insects at night |
+
+The notes of the machines wait for the next sixteenth of the beat of the elevator music and belong to the
+same scale (C major pentatonic), so a busy factory plays a slow, loose tune. It is silent while the elevator
+plays. The menu has switches for less motion (no camera moves, shakes or bobbing) and for the factory music.
+
 ## Art
 
 Kenney Space Kit (CC0) packed into assets/atlas.png. Items, belts and anything the pack lacks are

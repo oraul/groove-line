@@ -157,3 +157,9 @@ func _elevator(main: Node) -> void:
 	check(p.elevator_status()["stage"] == "done" and p.describe(e) == "The full orchestra is in space.", "nothing is left to ship")
 	Sim.step(5)
 	check(log.count("won") == 1, "the game is won once")
+	var d: Dictionary = p.save_state()
+	check(not d["win_due"], "the news was told")
+	d["win_due"] = true
+	p.load_state(d)
+	Sim.step(3)
+	check(log.count("won") == 2, "a win that was not told before saving is told after loading")
