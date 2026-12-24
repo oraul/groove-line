@@ -17,10 +17,12 @@ func _init(owner: Node) -> void:
 	crew = owner
 
 
-func shape(a: Astronaut) -> void:
+## `others`: more people who should not wear the same colour.
+func shape(a: Astronaut, others: Array = []) -> void:
 	a.traits = Traits.roll(crew._rng)
 	_first_skills(a)
 	a.changed()
+	crew.life.give(a, others)
 
 
 func _first_skills(a: Astronaut) -> void:
@@ -35,8 +37,9 @@ func shape_pair(a: Astronaut, b: Astronaut) -> void:
 		_first_skills(x)
 	a.skills["building"] = maxf(2.0, a.skills["building"])
 	b.skills["hauling"] = maxf(2.0, b.skills["hauling"])
-	a.changed()
-	b.changed()
+	for x in [a, b]:
+		x.changed()
+		crew.life.give(x)
 
 
 ## Two people who would like to come, as astronauts who have not landed.
@@ -45,11 +48,11 @@ func pair() -> Array:
 	for i in 2:
 		var a := Astronaut.new()
 		a.name = crew._pick_name(out)
-		shape(a)
+		shape(a, out)
 		# Two of a kind would be no choice.
 		for tries in 10:
 			if i == 0 or out[0].traits[0] != a.traits[0]:
 				break
-			shape(a)
+			shape(a, out)
 		out.append(a)
 	return out

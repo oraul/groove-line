@@ -49,6 +49,7 @@ static func word(mood: float) -> String:
 
 func tick(a: Astronaut, dt: float) -> void:
 	a.ate_ago += dt
+	a.mourns_left = maxf(0.0, a.mourns_left - dt)
 	# Standing about or lying down is a break.
 	if a.job.is_empty() or a.job["kind"] in ["sleep", "rest"]:
 		a.toil = maxf(0.0, a.toil - dt * 8.0)
@@ -77,10 +78,27 @@ func look(a: Astronaut) -> void:
 		why.append(["Hungry" if a.state == "hungry" else "Thirsty", -0.15])
 	if crew.crowded:
 		why.append(["Every bed is taken", a.mod("crowd", -0.04)])
-	if crew.grief_left > 0.0:
+	if a.mourns_left > 0.0:
+		why.append(["Misses %s" % a.mourns, -0.25 * minf(1.0, a.mourns_left / Sim.DAY)])
+	elif crew.grief_left > 0.0:
 		why.append(["Misses %s" % crew.grief_name, -0.25 * minf(1.0, crew.grief_left / Sim.DAY)])
 	if crew.cheer_left > 0.0:
 		why.append(["A shipment went up", 0.12 * a.mod("ship")])
+	var friend: String = crew.bonds.company(a)
+	if friend != "":
+		why.append(["Good company: %s" % friend, 0.06])
+	var rival: Astronaut = crew.bonds.bad_neighbour(a)
+	if rival != null:
+		why.append(["Shares a home with %s" % rival.name, -0.05])
+	if crew.diary.stars.has(a.name):
+		why.append(["It is their birthday", 0.12])
+	elif not crew.diary.stars.is_empty():
+		why.append(["%s has a birthday" % crew.diary.stars[0], 0.03])
+	var finds := Sim.sys("finds")
+	if finds != null and finds.get("mood_boosts") is Array:
+		for m in finds.mood_boosts:
+			if (m["who"] == "" or m["who"] == a.name) and Sim.time < float(m["until"]):
+				why.append([m["reason"], float(m["amount"])])
 	var sore := 0.0
 	var worst := {}
 	for c in a.conditions:

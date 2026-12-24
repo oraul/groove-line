@@ -260,6 +260,31 @@ Choosing arrivals: two candidates are shown side by side with traits and skills.
 as long as it takes, and the crew panel brings the choice back. "Let anyone come" there skips the choice. The
 first two astronauts are a builder and a carrier with gentle weaknesses. A relief ship brings whoever it can.
 
+People: every astronaut has a home region, a former job, a hobby and an instrument they play or wish they
+could, told in two sentences on the card and never at odds with their traits (a medic was a nurse, not a
+baker). Names do not repeat. Each wears a trim colour that is the same on the map, the card and the crew
+panel. The words are in src/data/chatter.gd.
+
+Story: the card has a second side with the last twenty things that happened to them and the day: landing,
+the first thing they built, the last part for something big, injuries, rescues, finds, shipments, new land,
+friends, birthdays. The year is 40 days long; a birthday lifts everyone's mood a little that day. Only a
+few of these become alerts, at least eight minutes apart.
+
+Speech bubbles: every 6 to 10 seconds one astronaut in view says two to six words about what is going on:
+the job, thirst, pain, night, cold, a storm, a shipment, a loss, or something their traits or instrument
+bring up. Never behind a panel and not from far out. They can be turned off.
+
+Friends and rivals: a bond grows while two astronauts are near each other, faster or slower by their traits.
+About one pair in six drifts apart instead. Time alone gives nobody more than three friends; a rescue
+brings any two closer. A friend nearby lifts the mood, friends rescue each other first and mourn five days.
+Rivals only mind sharing a home, and pick another bed when there is one nearby.
+
+Idle: with nothing to do they sit near the hub, look at the elevator, stand with a friend or stretch, and at
+night go to bed earlier. Work ends it at once.
+
+Remembered: the crew panel keeps the dead with their days, the cause, who they were, their proudest moment
+and a line from their friends. The first death opens the memorial, a quiet decoration.
+
 ## Factory rules
 
 Collisions: everything is solid. Floor pieces (foundations, walkways) are walked on and built on. Low

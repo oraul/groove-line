@@ -1,17 +1,23 @@
 extends VBoxContainer
-## What the card shows about one astronaut: health, mood, food and water, what is wrong with them, strengths
+## What the card shows about one astronaut, on two sides. Now: health, mood, food and water, what is wrong with them, strengths
 ## and weaknesses (a tap explains one), skills, and why they feel the way they do.
+## Story: who they were and what happened to them, see story_panel.gd.
 
 const Kit := preload("res://src/ui/kit.gd")
 const Parts := preload("res://src/ui/crew/parts.gd")
 const Traits := preload("res://src/data/traits.gd")
 const Conditions := preload("res://src/data/conditions.gd")
 const Mood := preload("res://src/systems/crew/mood.gd")
+const StoryPanel := preload("res://src/ui/crew/story_panel.gd")
 const REASONS := 4
 
 var _who: Object = null
 ## The trait being explained.
 var _open: String = ""
+var _side: String = "now"
+var _tabs: HBoxContainer
+var _now: VBoxContainer
+var _story: StoryPanel
 var _gauges: Dictionary = {}
 var _hurt: VBoxContainer
 var _tags: HFlowContainer
@@ -25,13 +31,19 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 8)
+	_tabs = Kit.row(8)
+	add_child(_tabs)
+	_now = Kit.column(8)
+	add_child(_now)
+	_story = StoryPanel.new()
+	add_child(_story)
 	var bars := Parts.grid(2)
 	for g in [["health", "health", "Health", Parts.HEALTH], ["mood", "mood", "Mood", Parts.MOOD], ["food", "food", "Food", Kit.ACCENT], ["water", "water", "Water", Kit.BLUE]]:
 		_gauges[g[0]] = Parts.Gauge.new(g[1], g[2], g[3])
 		bars.add_child(_gauges[g[0]])
-	add_child(bars)
+	_now.add_child(bars)
 	_hurt = Kit.column(4)
-	add_child(_hurt)
+	_now.add_child(_hurt)
 	var about := Kit.column(0)
 	_tags = Kit.flow()
 	_tags.add_theme_constant_override("h_separation", 8)
@@ -40,21 +52,43 @@ func _init() -> void:
 	about.add_child(_tags)
 	_says = Kit.label("", 25, Kit.DIM, true)
 	about.add_child(_says)
-	add_child(about)
+	_now.add_child(about)
 	var skills := Parts.grid(2)
 	_skills = Parts.skill_grid(skills)
-	add_child(skills)
+	_now.add_child(skills)
 	_feels = Kit.label("", 26)
-	add_child(_feels)
+	_now.add_child(_feels)
 	_why = Parts.grid(2)
 	_why.add_theme_constant_override("v_separation", 2)
-	add_child(_why)
+	_now.add_child(_why)
+
+
+## "now" or "story".
+func show_side(side: String) -> void:
+	_side = side
+	if _who != null:
+		show_person(_who)
+
+
+func _show_tabs() -> void:
+	Kit.sync(_tabs, _side, func() -> void:
+		for t in [["now", "Now"], ["story", "Story"]]:
+			var b := Kit.button(t[1], show_side.bind(t[0]), "Chosen" if t[0] == _side else "")
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_tabs.add_child(b))
 
 
 func show_person(a: Object) -> void:
 	if a != _who:
 		_who = a
 		_open = ""
+		_side = "now"
+	_show_tabs()
+	_now.visible = _side == "now"
+	_story.visible = _side == "story"
+	if _story.visible:
+		_story.show_person(a)
+		return
 	for k in _gauges:
 		_gauges[k].value = a.get(k)
 	_show_conditions(a)

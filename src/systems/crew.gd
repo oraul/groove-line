@@ -3,7 +3,9 @@ extends Node
 ##
 ## Walking is in crew/walker.gd (rules in crew/nav.gd), jobs in crew/work.gd, drawing in crew/painter.gd,
 ## injuries and illness in crew/health.gd, mood in crew/mood.gd, who comes with what traits in
-## crew/recruits.gd. Dead astronauts stay in `astronauts` with alive = false.
+## crew/recruits.gd. Who they were before is in crew/life.gd, what happened to them in crew/diary.gd, who gets on
+## with whom in crew/bonds.gd, what they do without work in crew/pastime.gd and what they say in crew/talk.gd.
+## Dead astronauts stay in `astronauts` with alive = false.
 ##
 ## ARRIVALS: when there is a bed and enough supplies, two `candidates` wait for the player to pick one with
 ## choose_candidate(). With `auto_choose`, or without a HUD, the first one simply lands.
@@ -20,15 +22,19 @@ const Recruits := preload("res://src/systems/crew/recruits.gd")
 const Traits := preload("res://src/data/traits.gd")
 const Conditions := preload("res://src/data/conditions.gd")
 
+const Chatter := preload("res://src/data/chatter.gd")
+const Life := preload("res://src/systems/crew/life.gd")
+const Diary := preload("res://src/systems/crew/diary.gd")
+const Bonds := preload("res://src/systems/crew/bonds.gd")
+const Pastime := preload("res://src/systems/crew/pastime.gd")
+const Talk := preload("res://src/systems/crew/talk.gd")
+
 signal astronaut_died(a: Object)
 signal astronaut_arrived(a: Object)
 ## Two astronauts offer to come: the same list as `candidates`.
 signal candidates_ready(list: Array)
 
-const NAMES := ["Ada", "Amara", "Anouk", "Bao", "Bruno", "Carmen", "Chidi", "Dalia", "Dmitri", "Elena", "Emeka", "Farid",
-	"Freya", "Goran", "Hana", "Hugo", "Ines", "Ivo", "Jaya", "Jonas", "Kaito", "Kemi", "Lars", "Leila", "Luca", "Mei",
-	"Mateo", "Nadia", "Nilo", "Oksana", "Omar", "Petra", "Priya", "Rafael", "Rosa", "Sami", "Sefa", "Tomas", "Uma",
-	"Viktor", "Wanda", "Yusuf", "Zoe"]
+static var NAMES: Array = Chatter.names()
 
 ## Days a full tank of water and food lasts.
 const WATER_DAYS := 1.0
@@ -64,6 +70,8 @@ var candidates: Array = []
 var auto_choose: bool = false
 ## Seconds the lift from the last shipment and the grief over the last death go on.
 var cheer_left: float = 0.0
+## Speech bubbles are shown. A setting of the player, kept for the next colony.
+var bubbles: bool = true
 var grief_left: float = 0.0
 var grief_name: String = ""
 ## Every bed is taken.
@@ -75,6 +83,13 @@ var recruits: Recruits
 var walker: Walker
 var work: Work
 var painter: Painter
+var life: Life
+var diary: Diary
+var bonds: Bonds
+var pastime: Pastime
+var talk: Talk
+## Chance for everything that is not a matter of life and death, apart from the other so neither disturbs it.
+var fun := RandomNumberGenerator.new()
 var _rng := RandomNumberGenerator.new()
 var _arrival_in: float = ARRIVAL_CHECK
 var _since_arrival: float = 0.0
@@ -91,6 +106,11 @@ func _init() -> void:
 	health = Health.new(self)
 	mood = Mood.new(self)
 	recruits = Recruits.new(self)
+	life = Life.new(self)
+	diary = Diary.new(self)
+	bonds = Bonds.new(self)
+	pastime = Pastime.new(self)
+	talk = Talk.new(self)
 
 
 func _ready() -> void:
@@ -99,13 +119,25 @@ func _ready() -> void:
 	World.building_removed.connect(work.forget)
 	World.world_reset.connect(_clear)
 	_clear()
+	astronaut_arrived.connect(func(a: Object) -> void: diary.landed(a))
 	_listen.call_deferred()
 
 
 func _listen() -> void:
 	var progress := Sim.sys("progress")
 	if progress != null and progress.has_signal("shipment_sent"):
-		progress.connect("shipment_sent", func(_i: int) -> void: cheer_left = Mood.SHIP_LASTS * Sim.DAY)
+		progress.connect("shipment_sent", _on_shipment)
+	var explore := Sim.sys("explore")
+	if explore != null and explore.has_signal("deposits_found"):
+		explore.connect("deposits_found", func(item: String, cells: Array) -> void: diary.found(item, cells))
+	var finds := Sim.sys("finds")
+	if finds != null and finds.has_signal("site_done"):
+		finds.connect("site_done", func(site: Dictionary) -> void: diary.visited(site))
+
+
+func _on_shipment(index: int) -> void:
+	cheer_left = Mood.SHIP_LASTS * Sim.DAY
+	diary.shipped(index)
 
 
 func _clear() -> void:
@@ -124,7 +156,12 @@ func _clear() -> void:
 	selected = null
 	walker.clear()
 	work.clear()
+	diary.clear()
+	bonds.clear()
+	pastime.clear()
+	talk.clear()
 	_rng.seed = World.seed_value * 7919 + 17
+	fun.seed = World.seed_value * 6271 + 5
 	_arrival_in = ARRIVAL_CHECK
 	_since_arrival = 0.0
 	_empty_for = 0.0
@@ -142,6 +179,8 @@ func new_game() -> void:
 	for offset in [Vector2i(-1, 0), Vector2i(-1, 1)]:
 		spawn(World.start_cell + offset)
 	recruits.shape_pair(astronauts[0], astronauts[1])
+	for a in astronauts:
+		diary.landed(a)
 
 
 ## Adds a plain astronaut, without traits or skills, on the nearest free cell.
@@ -153,11 +192,14 @@ func spawn(at: Vector2i, given_name: String = "") -> Astronaut:
 
 
 func _put_down(a: Astronaut, at: Vector2i) -> void:
-	a.look = "astronautA" if astronauts.size() % 2 == 0 else "astronautB"
 	var n := Nav.nearest_rest(Nav.node(at), 30, func(x: int) -> bool: return walker.claimed(x))
 	a.put_at(n if n >= 0 else Nav.node(at))
 	# Spread bedtimes out so the crew does not all rest at once.
 	a.awake = fmod(astronauts.size() * 0.37, 0.8) * Sim.DAY
+	if a.life.is_empty():
+		life.give(a)
+	a.lands = [World.biome_at(a.cell())]
+	a.land_tick = World.tick
 	astronauts.append(a)
 
 
@@ -186,6 +228,28 @@ func send_to(a: Object, cell: Vector2i, level: int = 0) -> void:
 		if near >= 0:
 			n = near
 	work.order(a, n)
+
+
+## Those without work turn to look at something for a while, and those not far away come closer.
+func watch(at: Vector2, seconds: float) -> void:
+	pastime.watch(at, seconds)
+
+
+## Puts a line into someone's own story, such as "Found an old lander.". The higher the weight (1 to 7), the more
+## likely it is what they are proudest of; 0 for what they would rather not mention.
+func remember(a: Object, text: String, weight: int = 2) -> void:
+	if a != null and a.alive:
+		diary.write(a, text, weight)
+
+
+func is_night() -> bool:
+	var weather := Sim.sys("weather")
+	return weather != null and weather.has_method("is_night") and weather.call("is_night")
+
+
+func is_storm() -> bool:
+	var weather := Sim.sys("weather")
+	return weather != null and weather.has_method("is_storm") and weather.call("is_storm")
 
 
 ## The closest living astronaut within `radius` cells, or null.
@@ -338,12 +402,19 @@ func tick(dt: float) -> void:
 				health.tick(astronauts[i], dt * SLOW)
 			if astronauts[i].able():
 				mood.tick(astronauts[i], dt * SLOW)
+	if World.tick % SLOW == 0:
+		diary.tick()
+		bonds.tick(dt * SLOW)
+	pastime.tick(dt)
 	work.assign()
 	for a in astronauts:
 		if a.able() and a.landing <= 0.0:
 			work.act(a, dt)
 			if a.job.is_empty():
 				_idle(a, dt)
+				continue
+		a.pose = ""
+		a.plan = {}
 	walker.run_searches()
 	for a in astronauts:
 		if not a.alive:
@@ -441,6 +512,7 @@ func nourish(a: Astronaut, item: String) -> void:
 
 func _collapse(a: Astronaut) -> void:
 	work.drop(a)
+	a.cause = Diary.why(a)
 	a.state = "collapsed"
 	a.countdown = COLLAPSE_TIME
 	a.job_text = "Collapsed"
@@ -466,6 +538,7 @@ func set_down(v: Astronaut, by: Astronaut) -> void:
 
 
 func _die(a: Astronaut) -> void:
+	diary.died(a)
 	a.alive = false
 	a.state = "dead"
 	a.job_text = "Died"
@@ -506,9 +579,13 @@ func _watch_stock(dt: float) -> void:
 # ---------------------------------------------------------------- idling
 
 func _idle(a: Astronaut, dt: float) -> void:
-	a.job_text = "Has no way out" if a.stuck else "Looking for work"
+	var doing := pastime.words(a)
+	a.job_text = "Has no way out" if a.stuck else (doing if doing != "" else "Looking for work")
 	if a.moving() or a.search != null:
+		a.pose = ""
 		return
+	if a.plan.has("node"):
+		pastime.arrive(a)
 	if a.no_path:
 		a.no_path = false
 	_check_way_home(a, dt)
@@ -517,23 +594,12 @@ func _idle(a: Astronaut, dt: float) -> void:
 		return
 	if not Nav.can_rest(a.node):
 		return
-	if _shares_cell(a) or World.object_at(Nav.cell(a.node), a.level) != null:
+	var move: bool = _shares_cell(a) or World.object_at(Nav.cell(a.node), a.level) != null
+	if move:
 		a.wander_in = minf(a.wander_in, 0.0)
 	if a.wander_in > 0.0:
 		return
-	a.wander_in = _rng.randf_range(4.0, 10.0)
-	var home := a.anchor if a.anchor.x >= 0 else World.start_cell
-	if _rng.randf() < 0.3:
-		# Drift back to the hub after a while.
-		a.anchor = Vector2i(-1, -1)
-	for i in 8:
-		var c := home + Vector2i(_rng.randi_range(-4, 4), _rng.randi_range(-4, 4))
-		if not World.in_bounds(c):
-			continue
-		var n := Nav.node(c)
-		if Nav.can_rest(n) and World.object_at(c) == null and not walker.claimed(n, a):
-			walker.request(a, {n: true}, 1500)
-			return
+	pastime.choose(a, move)
 
 
 func _shares_cell(a: Astronaut) -> bool:
@@ -678,11 +744,12 @@ func save_state() -> Dictionary:
 				goal = int(s["node"])
 		list.append(_person(a).merged({"node": a.next if a.next >= 0 else a.node, "alive": a.alive, "food": a.food, "water": a.water,
 			"state": a.state, "carry": a.carry.duplicate(), "countdown": a.countdown, "awake": a.awake, "boost": a.boost,
-			"facing": a.facing, "look": a.look, "stuck": a.stuck, "cut_off": a.cut_off, "goal": goal}))
+			"facing": a.facing, "stuck": a.stuck, "cut_off": a.cut_off, "goal": goal}))
 	var stones: Array = []
 	for g in graves:
 		stones.append({"cell": World.pack(g["cell"]), "name": g["name"]})
 	return {"astronauts": list, "graves": stones, "candidates": candidates.map(_person), "auto_choose": auto_choose,
+		"bubbles": bubbles, "bonds": bonds.save(), "fun": str(fun.state), "next_alert": diary._next_alert,
 		"cheer_left": cheer_left, "grief_left": grief_left, "grief_name": grief_name, "arrival_in": _arrival_in, "since_arrival": _since_arrival,
 		"empty_for": _empty_for, "food_said": _food_said, "water_said": _water_said, "rng": str(_rng.state)}
 
@@ -691,7 +758,10 @@ func save_state() -> Dictionary:
 func _person(a: Astronaut) -> Dictionary:
 	return {"name": a.name, "traits": a.traits.duplicate(), "skills": a.skills.duplicate(), "health": a.health,
 		"conditions": a.conditions.duplicate(true), "mood": a.mood, "ate": a.ate, "ate_ago": a.ate_ago, "slept": a.slept,
-		"toil": a.toil, "cold": a.cold, "care": a.care, "care_left": a.care_left}
+		"toil": a.toil, "cold": a.cold, "care": a.care, "care_left": a.care_left,
+		"look": a.look, "life": a.life.duplicate(), "born": a.born, "trim": a.trim, "arrived": a.arrived, "died": a.died, "cause": a.cause,
+		"farewell": a.farewell.duplicate(true), "story": a.story.duplicate(true), "proud": a.proud.duplicate(), "builds": a.builds,
+		"lands": a.lands.duplicate(), "home": a.home, "mourns": a.mourns, "mourns_left": a.mourns_left}
 
 
 func _load_person(a: Astronaut, e: Dictionary) -> void:
@@ -712,7 +782,29 @@ func _load_person(a: Astronaut, e: Dictionary) -> void:
 	a.cold = float(e.get("cold", 0.0))
 	a.care = float(e.get("care", 0.0))
 	a.care_left = float(e.get("care_left", 0.0))
+	var life_was: Dictionary = e.get("life", {})
+	a.life = {}
+	if life_was.has("line"):
+		for k in ["line", "job", "hobby", "instrument"]:
+			a.life[k] = str(life_was.get(k, ""))
+		a.life["plays"] = life_was.get("plays", false)
+	a.look = e.get("look", a.look)
+	for k in ["born", "trim", "arrived", "died", "builds"]:
+		a.set(k, int(e.get(k, 0)))
+	a.home = int(e.get("home", -1))
+	a.cause = e.get("cause", "")
+	a.farewell = e.get("farewell", [])
+	a.story = e.get("story", []).map(_entry)
+	a.proud = _entry(e["proud"]) if not e.get("proud", []).is_empty() else []
+	a.lands = e.get("lands", []).map(func(i: float) -> int: return int(i))
+	a.mourns = e.get("mourns", "")
+	a.mourns_left = float(e.get("mourns_left", 0.0))
 	a.changed()
+
+
+## Whole numbers come back from a save as fractions.
+static func _entry(e: Array) -> Array:
+	return [int(e[0]), e[1], int(e[2])]
 
 
 func load_state(d: Dictionary) -> void:
@@ -722,6 +814,9 @@ func load_state(d: Dictionary) -> void:
 		_load_person(c, e)
 		candidates.append(c)
 	auto_choose = d.get("auto_choose", false)
+	bubbles = d.get("bubbles", true)
+	bonds.restore(d.get("bonds", {}))
+	diary._next_alert = float(d.get("next_alert", 0.0))
 	cheer_left = float(d.get("cheer_left", 0.0))
 	grief_left = float(d.get("grief_left", 0.0))
 	grief_name = d.get("grief_name", "")
@@ -741,7 +836,6 @@ func load_state(d: Dictionary) -> void:
 		a.awake = float(e["awake"])
 		a.boost = float(e["boost"])
 		a.facing = int(e["facing"])
-		a.look = e["look"]
 		a.stuck = e["stuck"]
 		a.cut_off = float(e["cut_off"])
 		a.put_at(int(e["node"]))
@@ -763,6 +857,17 @@ func load_state(d: Dictionary) -> void:
 	# A colony from before astronauts had traits.
 	for a in plain:
 		recruits.shape(a)
+	# And one from before they had a life: what they did until now is lost, but not who they are.
+	for a in astronauts + candidates:
+		if a.life.is_empty():
+			life.give(a)
+		if a.lands.is_empty() and astronauts.has(a):
+			a.lands = [World.biome_at(a.cell())]
+	if d.has("fun"):
+		fun.state = int(d["fun"])
+	diary.look_up_stars()
+	if astronauts.any(func(a: Astronaut) -> bool: return not a.alive):
+		diary.open_memorial()
 	_share_beds()
 	for a in astronauts:
 		mood.look(a)
