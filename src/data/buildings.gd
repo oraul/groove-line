@@ -297,14 +297,14 @@ static func _power(all: Dictionary) -> void:
 
 static func _transport(all: Dictionary) -> void:
 	_add(all, "track", "Track", "transport", "track", "A rail for trains.", {
-		"on_rough": true, "height": "low", "sprite": "monorail_trackStraight", "sprite_scale": 1.66, "cost": {"steel_beam": 1, "iron_rod": 2}, "build_time": 0.8})
+		"on_rough": true, "height": "low", "sprite": "", "cost": {"steel_beam": 1, "iron_rod": 2}, "build_time": 0.8})
 	_add(all, "station", "Cargo station", "transport", "station", "Loads and unloads cargo cars.", {
 		"size": Vector2i(2, 1), "sprite": "platform_long", "sprite_turn": 1, "sprite_scale": 1.05, "capacity": 100, "power": 6.0, "build_time": 12.0,
-		"cost": {"frame": 8, "steel_plate": 20, "concrete": 30}, "params": {"cargo": "solid"},
+		"cost": {"frame": 8, "steel_plate": 20, "concrete": 30}, "params": {"cargo": "solid", "stores": true},
 		"ports": [_in(0, 0, 3), _out(1, 0, 3)]})
 	_add(all, "tank_station", "Tank station", "transport", "station", "Loads and unloads tank cars.", {
 		"size": Vector2i(2, 1), "sprite": "platform_long", "sprite_turn": 1, "sprite_scale": 1.05, "tint": Color("90c8ff"), "capacity": 200, "power": 6.0, "build_time": 12.0,
-		"cost": {"frame": 8, "steel_plate": 20, "plastic": 20}, "params": {"cargo": "fluid"},
+		"cost": {"frame": 8, "steel_plate": 20, "plastic": 20}, "params": {"cargo": "fluid", "stores": true},
 		"ports": [_in(0, 0, 3, "pipe"), _out(1, 0, 3, "pipe")]})
 	_add(all, "rover_bay", "Rover bay", "transport", "rover_bay", "Home of the rover.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "sprite_scale": 0.95, "tint": Color("c8b0a0"), "capacity": 40, "power": 6.0, "build_time": 16.0,
