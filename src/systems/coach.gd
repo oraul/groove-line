@@ -279,11 +279,20 @@ func _new_tool(hud: Control) -> void:
 
 
 func _point_with_tool(hud: Control) -> void:
-	if _step.get("in_hand", false) and _step["target_cell"] != NONE:
-		_pointer.point(hud.view, _middle_of_target(), 0.0, 2.0)
+	var marked := _marks(hud)
+	if (_step.get("in_hand", false) or marked) and _step["target_cell"] != NONE:
+		var b := World.object_at(_step["target_cell"]) if marked else null
+		var up := Marks.top_of(b, hud.view.rot) if b != null and b.def["height"] == "tall" else 0.0
+		_pointer.point(hud.view, _middle_of_target(), up, 2.0)
 	elif hud.tool == null and _pointer.by_tool:
 		_pointer.stop()
-	_pointer.by_tool = _step.get("in_hand", false)
+	_pointer.by_tool = _step.get("in_hand", false) or marked
+
+
+## The first lessons mark their place on the map for as long as they can be read.
+func _marks(hud: Control) -> bool:
+	return _step.get("mark", false) and hud.tool == null and hud.open_panel() == null and hud.sheet == null \
+		and not hud.dialog.visible and not collapsed and (card == null or not card.explaining_now())
 
 
 func _middle_of_target() -> Vector2:
@@ -298,12 +307,12 @@ func show_me() -> void:
 	var hud := _hud()
 	if hud == null or _step.is_empty():
 		return
+	if _step["sheet"] == "build" and hud.tool == null and Defs.buildings.has(_step["def_id"]) and World.is_unlocked(_step["def_id"]):
+		hud.show_piece(_step["def_id"])
+		return
 	if _step["sheet"] != "" and hud.tool == null:
 		hud.open_sheet(_step["sheet"])
 		match _step["sheet"]:
-			"build":
-				if Defs.buildings.has(_step["def_id"]):
-					hud.sheet.show_category(Defs.buildings[_step["def_id"]]["category"])
 			"goals":
 				if _step["elevator"]:
 					hud.sheet.show_elevator(true)

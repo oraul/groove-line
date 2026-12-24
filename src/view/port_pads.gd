@@ -187,7 +187,7 @@ func _mind_people() -> void:
 	var crew := Sim.sys("crew")
 	var people: Array = crew.astronauts if crew != null and crew.get("astronauts") != null else []
 	for back: Array in _backs:
-		back[3] = not people.any(func(a: Object) -> bool: return a.pos.distance_squared_to(Vector2(back[2])) < 1.2)
+		back[3] = not people.any(func(a: Object) -> bool: return not a.get("inside") and a.pos.distance_squared_to(Vector2(back[2])) < 1.2)
 
 
 func _paint_one(ci: CanvasItem, e: Entry, i: int, alpha: float) -> void:

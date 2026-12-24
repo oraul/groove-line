@@ -194,8 +194,22 @@ storage, and they leave the last parts alone when what a machine makes of them i
 The player can hold deliveries to the elevator back on its card. They hop over low pieces and go around tall ones. They do not walk through each
 other. More astronauts build faster and need more food, water and beds.
 
-Needs: drinking water (pump, purifier, canteen), food (crop dome, kitchen, canteen), beds (habitats set
-the crew limit). Astronauts take breaks to eat, drink and sleep.
+Needs: drinking water (pump, pipes, still or purifier, bottles, canteen), food (rations from home, then crop dome,
+kitchen, canteen), beds (habitats set the crew limit). Astronauts take breaks to eat, drink and sleep.
+
+A day in the life: when someone is thirsty or hungry they walk to the door of the canteen, step inside for a few
+seconds and take one bottle or one portion from its shelves; if they want both before long, they take both. The crew
+fills the canteen from storage, or a belt does. Until there is a canteen they do the same in the hub. When they are
+tired they walk home, to the one bed that is theirs in a habitat, a bunk module or the hub, and sleep inside. Those
+without a bed lie down on the ground beside the hub, rest badly and grumble. The hurt and the sick walk into the
+medical bay, or to their own bed when there is none, and stay until they are well.
+
+All of this shows on the map. Buildings people use have a door with a mat in front of it; nothing tall may be built
+on that cell, and if a belt lies there they squeeze in from another side. Little heads above the roof show who is
+inside and what they do there: a cup, a bowl, a z or a plus. The canteen (the hub while there is none) carries a sign
+with its bottles and portions, amber when the colony has less than a day left and red at zero. A crossed-out cup over
+someone's head means there is nothing to drink anywhere. The Crew panel shows the way of the water and of the food as
+a row of pictures, marks the first broken link and leads to it.
 
 Decline: fine, then hungry or thirsty (slower, warning icon), then collapsed (stops, countdown), then
 dead. About one in-game day without water or three without food before collapse, then a few real

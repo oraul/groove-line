@@ -32,7 +32,8 @@ static func _make(id: String, title: String, text: String, more: Dictionary = {}
 ## Gives an ordinary step an urgent name. `otherwise` is used when there is nothing to build for it.
 func _turn(s: Dictionary, id: String, title: String, otherwise: String) -> Dictionary:
 	if s.is_empty():
-		return _make(id, title, otherwise)
+		# Crew shows the way of water and food piece by piece.
+		return _make(id, title, otherwise, {"sheet": "crew"} if id.ends_with("_water") or id.ends_with("_food") else {})
 	if not s["blocked"]:
 		s["hint"] = "First step: %s" % Words.Words.lower_first(s["title"])
 	s["id"] = id

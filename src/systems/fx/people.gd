@@ -43,7 +43,7 @@ func advance(view: WorldView, dt: float) -> void:
 	var area := view.visible_cells
 	var near := view.zoom > 0.45
 	for a in _crew():
-		if not a.alive or not area.has_point(Vector2i(a.pos)):
+		if not a.alive or _num(a, "inside") > 0.0 or not area.has_point(Vector2i(a.pos)):
 			_steps.erase(a)
 			continue
 		var lift := _num(a, "lift")
@@ -112,7 +112,7 @@ func collect(view: WorldView, out: Array) -> void:
 	var near := view.zoom > 0.4
 	if cheer_left > 0.0 and near:
 		for a in _crew():
-			if a.alive and a.state != "collapsed" and a.pos.distance_to(cheer_at) < 14.0 and view.is_cell_visible(a.pos):
+			if a.alive and _num(a, "inside") == 0.0 and a.state != "collapsed" and a.pos.distance_to(cheer_at) < 14.0 and view.is_cell_visible(a.pos):
 				var f := Sim.tick_fraction()
 				var was: Variant = a.get("prev_pos")
 				var pos: Vector2 = was.lerp(a.pos, f) if was is Vector2 else a.pos

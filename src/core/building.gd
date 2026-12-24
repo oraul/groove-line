@@ -64,6 +64,23 @@ func ports() -> Array:
 	return out
 
 
+## Classes whose buildings people go into.
+const WITH_DOOR := ["hub", "habitat", "canteen", "medbay"]
+
+
+## Where people go in, with map positions: {cell (the footprint cell the door is on), dir, to (the cell in front
+## of it), shift}. Empty for buildings nobody enters. Without a `door` in the def it is in the middle of the front.
+func door() -> Dictionary:
+	var at: Dictionary = def.get("door", {})
+	if at.is_empty():
+		if not WITH_DOOR.has(def.get("class", "")):
+			return {}
+		at = {"cell": Vector2i(size().x - 1, size().y / 2), "dir": 0}
+	var c := Iso.local_to_cell(cell, size(), facing, at["cell"])
+	var d: int = (int(at["dir"]) + facing) & 3
+	return {"cell": c, "dir": d, "to": c + Iso.DIRS[d], "shift": float(at.get("shift", 0.0))}
+
+
 func count(buf: Dictionary) -> int:
 	var n := 0
 	for k in buf:

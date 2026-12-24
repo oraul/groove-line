@@ -8,6 +8,8 @@ extends Node2D
 
 const Tower := preload("res://src/systems/progress/tower.gd")
 
+const HouseSigns := preload("res://src/systems/crew/house_signs.gd")
+
 const EVERY := 0.6
 const WARM := Color(1.0, 0.72, 0.38)
 const FIRE := Color(1.0, 0.48, 0.18)
@@ -133,6 +135,12 @@ func paint_steady(ci: CanvasItem) -> void:
 	_beacons.clear()
 	_guides.clear()
 	lit = 0
+	_inside.clear()
+	var crew := Sim.sys("crew")
+	if crew != null and crew.get("astronauts") is Array:
+		for a in crew.astronauts:
+			if a.get("inside"):
+				_inside[a.inside] = true
 	var bodies: Array = []
 	for b in _view.visible_buildings:
 		var cls: String = b.def["class"]
@@ -156,7 +164,7 @@ func paint_steady(ci: CanvasItem) -> void:
 		if kind[3] > 0.0:
 			_door(ci, b, col, kind[3], mid)
 		if b.def["sprite"] != "":
-			bodies.append([b, mid, Color(col.lerp(Color.WHITE, 0.25), kind[2])])
+			bodies.append([b, mid, Color(col.lerp(Color.WHITE, 0.25), kind[2] * (1.35 if _inside.has(b.id) else 1.0))])
 		match cls:
 			"radar":
 				_beacons.append([mid + Vector2(0, -60.0 * float(b.def.get("sprite_scale", 1.0))), RED, 15.0, b.id * 0.37])
@@ -179,6 +187,10 @@ func _glow(ci: CanvasItem, p: Vector2, rx: float, ry: float, col: Color) -> void
 
 ## Light falling out of the front, when the front can be seen.
 func _door(ci: CanvasItem, b: Building, col: Color, bright: float, mid: Vector2) -> void:
+	var way_in := b.door()
+	if not way_in.is_empty():
+		_doorway(ci, b, way_in, col, bright)
+		return
 	var turned := (b.facing + int(b.def.get("sprite_turn", 0)) + _view.rot) & 3
 	if turned > 1:
 		return
@@ -187,6 +199,18 @@ func _door(ci: CanvasItem, b: Building, col: Color, bright: float, mid: Vector2)
 	var out := Vector2(Iso.HALF_W * side, Iso.HALF_H) * half
 	_glow(ci, mid + out * 0.62 + Vector2(0, -16), 30.0 + 10.0 * half, 30.0 + 8.0 * half, Color(col.lerp(Color(1, 0.95, 0.8), 0.3), bright))
 	_glow(ci, mid + out * 1.35, 62.0 + 26.0 * half, 31.0 + 13.0 * half, Color(col, bright * 0.7))
+
+
+## The same at a door people use.
+func _doorway(ci: CanvasItem, b: Building, d: Dictionary, col: Color, bright: float) -> void:
+	if ((int(d["dir"]) + _view.rot) & 3) > 1:
+		return
+	var at := HouseSigns.door_at(b, d)
+	var u := Vector2(Iso.DIRS[d["dir"]])
+	var foot := _view.cell_pos(at + u * 0.5, b.level)
+	var busy: bool = _inside.has(b.id)
+	_glow(ci, foot + Vector2(0, -24), 34.0, 38.0, Color(col.lerp(Color(1, 0.95, 0.8), 0.3), minf(1.0, bright * (1.0 if busy else 0.7))))
+	_glow(ci, _view.cell_pos(at + u * 1.05, b.level), 82.0, 41.0, Color(col, bright * (0.8 if busy else 0.5)))
 
 
 func _lamp(ci: CanvasItem, b: Building) -> void:
@@ -205,6 +229,8 @@ func _guide(ci: CanvasItem, b: Building) -> void:
 	_glow(ci, p, 9.0, 7.0, Color(1.0, 0.85, 0.55, 0.95))
 
 
+## Buildings with somebody inside: they shine brighter.
+var _inside: Dictionary = {}
 var _tower: RefCounted = null
 
 
@@ -270,7 +296,7 @@ func _paint_helmets(ci: CanvasItem) -> void:
 	var f := Sim.tick_fraction()
 	var nearer := Vector2i(Iso.to_cell(Vector2(0, Iso.HALF_H * 2.0), _view.rot).round())
 	for a in people:
-		if not a.alive or not _view.visible_cells.has_point(Vector2i(a.pos)):
+		if not a.alive or a.get("inside") or not _view.visible_cells.has_point(Vector2i(a.pos)):
 			continue
 		var pos: Vector2 = a.pos
 		var height: Variant = a.get("height")

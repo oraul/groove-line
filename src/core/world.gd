@@ -213,7 +213,37 @@ func can_place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0
 				on_deposit = true
 	if def.has("needs_deposit") and not on_deposit:
 		return {"ok": false, "reason": "Must stand on a deposit you have found."}
+	if is_tall and _covers_door(origin, Iso.footprint(def["size"], facing), level):
+		return {"ok": false, "reason": "That would block a door."}
 	return {"ok": true, "reason": ""}
+
+
+## Whether a footprint would lie on the cell in front of somebody's door.
+func _covers_door(origin: Vector2i, f: Vector2i, level: int) -> bool:
+	for x in f.x:
+		if _door_from(origin + Vector2i(x, 0), 3, level) or _door_from(origin + Vector2i(x, f.y - 1), 1, level):
+			return true
+	for y in f.y:
+		if _door_from(origin + Vector2i(0, y), 2, level) or _door_from(origin + Vector2i(f.x - 1, y), 0, level):
+			return true
+	return false
+
+
+## Whether the building next to `c` in direction `d` has its door towards `c`.
+func _door_from(c: Vector2i, d: int, level: int) -> bool:
+	var b := object_at(c + Iso.DIRS[d], level)
+	if b == null:
+		return false
+	var door := b.door()
+	return not door.is_empty() and door["to"] == c
+
+
+## Whether a cell is in front of a door. Belts and floors may lie there, but nobody should stop on it for long.
+func at_door(c: Vector2i, level: int = 0) -> bool:
+	for d in 4:
+		if _door_from(c, d, level):
+			return true
+	return false
 
 
 ## Places a building. With instant = false it starts as a blueprint the crew must supply and assemble.

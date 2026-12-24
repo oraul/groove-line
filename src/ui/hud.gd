@@ -535,6 +535,17 @@ func start_tool(def_id: String) -> void:
 	refresh()
 
 
+## Opens Build at the card of a definition, or Goals while it is not unlocked.
+func show_piece(def_id: String) -> void:
+	if not Defs.buildings.has(def_id):
+		return
+	if not World.is_unlocked(def_id):
+		open_sheet("goals")
+		return
+	open_sheet("build")
+	sheet.point_at(def_id)
+
+
 func start_remove(area: bool = false) -> void:
 	_enter_tool()
 	tool.start_remove(area)
@@ -767,6 +778,9 @@ func _paint_selection(ci: CanvasItem) -> void:
 		var b := card.building
 		Tool.outline(ci, view, Vector2(b.cell), Vector2(Iso.footprint(b.size(), b.facing)), b.level, Kit.ACCENT)
 		Sides.selected(ci, view, b)
+	elif card.astronaut != null and card.astronaut.get("inside") and World.buildings.has(card.astronaut.inside):
+		var b: Building = World.buildings[card.astronaut.inside]
+		Tool.outline(ci, view, Vector2(b.cell), Vector2(Iso.footprint(b.size(), b.facing)), b.level, Kit.ACCENT)
 	elif card.astronaut != null:
 		var a := card.astronaut
 		var p := view.cell_pos(a.pos, float(a.level))

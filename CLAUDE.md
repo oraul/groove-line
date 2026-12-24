@@ -103,6 +103,10 @@ that draws power and is not supplied runs at 30% speed (`b.powered = false`); it
 - `World.can_rotate(b) -> {ok, reason}` and `World.rotate(b) -> bool` turn a building where it stands, keeping id,
   contents, recipe and data. `building_moved(b)` fires before `building_changed`: a system that remembers cells or
   ports of a building must look again.
+- Doors: classes hub, habitat, canteen and medbay are entered through a door, `def.door = {cell, dir}` like a port (the
+  middle of the front without it). `Building.door() -> {cell, dir, to, shift}` gives it on the map, `World.at_door(c)`
+  tells whether a cell is in front of one, and `World.can_place` refuses tall pieces there. Keep `door.to` free.
+- `HUD.show_piece(def_id)` opens Build at the card of a piece.
 - `view.add_sign(painter)` in `collect_draw` draws above the whole map in full light. Use it for marks the player
   must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
 - `view.things_changed(cells)` after changing deposits or land: redraws the ground there.
@@ -130,12 +134,19 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `join(cell, name = "", from_sky = false, found = "")` is for someone who turns up without being chosen: with traits,
   a life and a first story line (`spawn` makes a plain one for tests). `remember(a, text, weight)` adds to someone's
   story, `watch(at, seconds)` makes those who are free look up, `bubbles` turns speech bubbles on and off.
+  Going indoors (crew/indoors.gd): `a.inside` is the id of the building someone is in, or 0; `a.pos` is the cell at
+  its door meanwhile, and they are not drawn and cannot be tapped. `inside(b) -> Array` who is in there,
+  `doing_inside(a) -> String` ("drinking", "sleeping", ...), `a.home` the building with their bed or -1,
+  `residents(b) -> Array`, `outlook(a) -> String` what they do about their needs. An order or a job elsewhere brings
+  them out. `chain.water()` and `chain.food()` give the supply chain link by link with the first thing that is wrong
+  (crew/chain.gd). Stand-ins for astronauts in tests lack these: read them with `a.get("inside")`.
   An astronaut also has `life` and `story`. Carrying (crew/work.gd): what a site or the elevator is short of goes first.
 - belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir = -1, to_dir = -1) -> Array` of
   `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
   `from_dir` is the direction goods enter the first cell in, `to_dir` the one they must leave the last in (-1 = any);
   works for def classes belt, pipe and track (pipes and trains may forward to it);
-  `port_connected(b: Building, port_index: int) -> bool`.
+  `port_connected(b: Building, port_index: int) -> bool`. pipes also has `sources_of(b) -> Array`: what the pipes
+  leading to `b` are fed by.
 - machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run).
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
 - progress: `available() -> Array` of milestone ids that can be shown now, `can_buy(id) -> Dictionary`

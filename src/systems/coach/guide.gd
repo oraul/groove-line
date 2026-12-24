@@ -86,9 +86,13 @@ func _lesson(id: String, next_id: String) -> Dictionary:
 			"machine":
 				# Lessons cover what keeps the crew alive; other machines are built when their goods are needed.
 				if _recipe_out(def).has("drinking_water"):
-					s = p.source("drinking_water")
-			"canteen": s = p.ensure(b, "The crew eats and drinks in the canteen.", f.free_spot(b, f.home()))
-			"habitat": s = p.ensure(b, "New astronauts only come when there is a free bed.", f.free_spot(b, f.home()))
+					s = _water_words(p.source("drinking_water"))
+			"canteen":
+				s = p.ensure(b, "The still fills bottles, and the crew carries them to the canteen and drinks there.", f.free_spot(b, f.home()))
+				_counted(s, 4)
+			"habitat":
+				s = p.ensure(b, "Astronauts go inside to sleep, and new ones only come when a bed is free.", f.free_spot(b, f.home()))
+				_marked(s)
 			"landing_pad":
 				s = p.ensure(b, "New astronauts land here.", f.free_spot(b, f.home()))
 				if not s.is_empty():
@@ -96,6 +100,41 @@ func _lesson(id: String, next_id: String) -> Dictionary:
 		if _fresh(s):
 			return s
 	return {}
+
+
+## The way of the water, piece by piece, in words that say where each one goes.
+func _water_words(s: Dictionary) -> Dictionary:
+	if not Planner.usable(s) or s["def_id"] == "":
+		return s
+	var def: Dictionary = Defs.buildings[s["def_id"]]
+	var name := Words.thing(s["def_id"])
+	match def.get("class", ""):
+		"miner":
+			s["text"] = "The blue marks on the ground are water. Open Build, choose the %s and place it on the marked spot." % name
+			_counted(s, 1)
+		"machine":
+			s["text"] = "It turns pumped water into bottles the crew can drink. Open Build, choose the %s and place it on the marked spot." % name
+			_counted(s, 2)
+		"pipe":
+			if not s["ends"].is_empty():
+				var from := World.object_at(s["ends"][0])
+				var to := World.object_at(s["ends"][1])
+				if from != null and to != null:
+					s["text"] = "Open Build and choose the %s. Tap the orange mark of the %s, then the blue mark of the %s." % [name, Words.thing(from.def_id), Words.thing(to.def_id)]
+				_counted(s, 3)
+	return s
+
+
+static func _counted(s: Dictionary, n: int) -> void:
+	_marked(s)
+	if not s.is_empty() and s["hint"] == "" and s["def_id"] != "":
+		s["hint"] = "Drinking water, step %d of 4" % n
+
+
+## The place is marked on the map without asking.
+static func _marked(s: Dictionary) -> void:
+	if not s.is_empty() and s["def_id"] != "":
+		s["mark"] = true
 
 
 static func _recipe_out(def: Dictionary) -> Dictionary:

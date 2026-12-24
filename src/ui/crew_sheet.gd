@@ -4,6 +4,7 @@ extends "res://src/ui/sheet.gd"
 const Parts := preload("res://src/ui/crew/parts.gd")
 const Conditions := preload("res://src/data/conditions.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
+const ChainStrip := preload("res://src/ui/crew/chain_strip.gd")
 const Remembered := preload("res://src/ui/crew/remembered.gd")
 const TROUBLE := {"collapsed": 0, "thirsty": 1, "hungry": 2, "fine": 3, "dead": 4}
 const STATE_TEXT := {"fine": "Fine", "hungry": "Hungry", "thirsty": "Thirsty", "collapsed": "Collapsed", "dead": "Lost"}
@@ -13,6 +14,8 @@ var _list: VBoxContainer
 var _waiting: VBoxContainer
 var _anyone: VBoxContainer
 var _remembered: Remembered
+var _water: ChainStrip
+var _food: ChainStrip
 var _rows: Array = []
 
 
@@ -25,6 +28,10 @@ func _init(h: Control) -> void:
 	body.add_child(_waiting)
 	_list = Kit.column(10)
 	var all := Kit.column(10)
+	_water = ChainStrip.new(h, "Water", "cup")
+	_food = ChainStrip.new(h, "Food", "bowl")
+	all.add_child(_water)
+	all.add_child(_food)
 	all.add_child(_list)
 	_anyone = Kit.column(0)
 	all.add_child(_anyone)
@@ -50,9 +57,11 @@ func refresh() -> void:
 		if a.alive:
 			alive += 1
 	var beds: int = crew.beds() if crew != null and crew.has_method("beds") else 0
+	var chain: Object = crew.get("chain") if crew != null else null
+	# The two chains tell it better.
 	var supplies: Array = []
 	var fed := int(have.get("ration", 0)) + int(have.get("meal", 0)) > 0
-	for i in ["ration", "meal", "drinking_water"]:
+	for i in (["ration", "meal", "drinking_water"] if chain == null else []):
 		# One kind of food is enough; the other is only listed while there is some.
 		if Defs.items.has(i) and (int(have.get(i, 0)) > 0 or i == "drinking_water" or not fed):
 			supplies.append([i, int(have.get(i, 0))])
@@ -61,6 +70,11 @@ func refresh() -> void:
 			_summary.add_child(Kit.label("%d crew, %s" % [alive, Kit.count(beds, "bed")], Kit.BODY, Kit.DIM))
 		for s in supplies:
 			_summary.add_child(Kit.chip(s[0], "%s %d" % [Defs.item_name(s[0]), s[1]], Kit.TEXT if s[1] > 0 else Kit.BAD)))
+	_water.visible = chain != null
+	_food.visible = chain != null
+	if chain != null:
+		_water.show_chain(chain.water())
+		_food.show_chain(chain.food())
 	_remembered.refresh(people)
 	var order := people.filter(func(a: Object) -> bool: return a.alive)
 	# Sorting is not stable in the engine, so the original place breaks ties.
@@ -127,8 +141,10 @@ func _add_row(a: Object) -> void:
 	var state := Kit.label("", 26)
 	top.add_child(state)
 	text.add_child(top)
-	var job := Kit.label("", 26, Kit.DIM)
-	job.clip_text = true
+	# What they are doing may take two lines.
+	var job := Kit.label("", 24, Kit.DIM, true)
+	job.max_lines_visible = 2
+	job.custom_minimum_size.y = 72
 	job.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.add_child(job)
 	line.add_child(text)
@@ -142,7 +158,7 @@ func _add_row(a: Object) -> void:
 			meters[m[0]] = Meter.new(m[0], m[1], 118)
 			bars.add_child(meters[m[0]])
 	line.add_child(bars)
-	_list.add_child(Kit.card_button(line, _open.bind(a), Vector2(0, 112)))
+	_list.add_child(Kit.card_button(line, _open.bind(a), Vector2(0, 136)))
 	_rows.append([a, face, state, job, meters])
 
 

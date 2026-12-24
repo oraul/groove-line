@@ -141,6 +141,31 @@ static func paint(ci: CanvasItem, what: String, centre: Vector2, px: float, col:
 		"water":
 			dot.call(12, 15, 6)
 			fill.call([12, 2.5, 17.2, 12.2, 6.8, 12.2])
+		"bottle":
+			ci.draw_rect(Rect2(o + Vector2(9.6, 1.8) * s, Vector2(4.8, 3.4) * s), col)
+			fill.call([10, 6.2, 14, 6.2, 17, 10, 17, 21.6, 7, 21.6, 7, 10])
+		"cup":
+			fill.call([3.5, 5, 16.5, 5, 15, 20.5, 5, 20.5])
+			arc.call(16, 11.5, 4.2, -75, 80)
+		"cup_empty":
+			line.call([3.5, 5, 5, 20.5, 15, 20.5, 16.5, 5, 3.5, 5])
+			arc.call(16, 11.5, 4.2, -75, 80)
+		"bowl":
+			fill.call([2.5, 11.5, 21.5, 11.5, 19.8, 16.2, 16, 20, 8, 20, 4.2, 16.2])
+			line.call([8.5, 9, 9.6, 6.6, 8.5, 4.2], 2.0 * s)
+			line.call([14, 9, 15.1, 6.6, 14, 4.2], 2.0 * s)
+		"bowl_empty":
+			line.call([2.5, 10, 4.4, 16.5, 8, 20, 16, 20, 19.6, 16.5, 21.5, 10], 2.6 * s)
+		"bed":
+			line.call([3, 5.5, 3, 20], 2.8 * s)
+			line.call([3, 16, 21, 16, 21, 20], 2.8 * s)
+			fill.call([5.2, 13.6, 5.2, 10, 9.6, 10, 9.6, 13.6])
+			fill.call([11, 13.6, 11, 9, 19, 9, 21, 11, 21, 13.6])
+		"zed":
+			line.call([6, 5.5, 18, 5.5, 6, 18.5, 18, 18.5], 3.4 * s)
+		"plus":
+			ci.draw_rect(Rect2(o + Vector2(9.2, 3.5) * s, Vector2(5.6, 17) * s), col)
+			ci.draw_rect(Rect2(o + Vector2(3.5, 9.2) * s, Vector2(17, 5.6) * s), col)
 		"tower":
 			line.call([12, 2, 12, 21])
 			line.call([6, 21.5, 12, 6, 18, 21.5])

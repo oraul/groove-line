@@ -524,7 +524,7 @@ func t_floor() -> void:
 	var a: Object = crew.astronauts[0]
 	a.awake = 1.5 * Sim.DAY
 	Sim.step(3)
-	check(a.job_text == "Resting on the floor", "without a bed they rest where they are: " + a.job_text)
+	check(a.job_text == "No free bed: sleeping on the floor", "without a bed or a hub they rest where they are: " + a.job_text)
 	Sim.step(230)
 	check(a.awake < 0.5 * Sim.DAY and a.awake > 0.25 * Sim.DAY, "but not as well")
 

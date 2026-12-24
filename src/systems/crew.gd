@@ -5,6 +5,8 @@ extends Node
 ## injuries and illness in crew/health.gd, mood in crew/mood.gd, who comes with what traits in
 ## crew/recruits.gd. Who they were before is in crew/life.gd, what happened to them in crew/diary.gd, who gets on
 ## with whom in crew/bonds.gd, what they do without work in crew/pastime.gd and what they say in crew/talk.gd.
+## Going into buildings and who has which bed is in crew/indoors.gd, what they do about their needs in words in
+## crew/needs.gd, and where water and food come from in crew/chain.gd.
 ## Dead astronauts stay in `astronauts` with alive = false.
 ##
 ## ARRIVALS: when there is a bed and enough supplies, two `candidates` wait for the player to pick one with
@@ -28,6 +30,10 @@ const Diary := preload("res://src/systems/crew/diary.gd")
 const Bonds := preload("res://src/systems/crew/bonds.gd")
 const Pastime := preload("res://src/systems/crew/pastime.gd")
 const Talk := preload("res://src/systems/crew/talk.gd")
+const Indoors := preload("res://src/systems/crew/indoors.gd")
+const Needs := preload("res://src/systems/crew/needs.gd")
+const Chain := preload("res://src/systems/crew/chain.gd")
+const HouseSigns := preload("res://src/systems/crew/house_signs.gd")
 
 signal astronaut_died(a: Object)
 signal astronaut_arrived(a: Object)
@@ -88,6 +94,10 @@ var diary: Diary
 var bonds: Bonds
 var pastime: Pastime
 var talk: Talk
+var indoors: Indoors
+var needs: Needs
+var chain: Chain
+var signs: HouseSigns
 ## Chance for everything that is not a matter of life and death, apart from the other so neither disturbs it.
 var fun := RandomNumberGenerator.new()
 var _rng := RandomNumberGenerator.new()
@@ -111,12 +121,18 @@ func _init() -> void:
 	bonds = Bonds.new(self)
 	pastime = Pastime.new(self)
 	talk = Talk.new(self)
+	indoors = Indoors.new(self)
+	needs = Needs.new(self)
+	chain = Chain.new(self)
+	signs = HouseSigns.new(self)
 
 
 func _ready() -> void:
 	World.building_added.connect(work.index)
 	World.building_changed.connect(work.index)
 	World.building_removed.connect(work.forget)
+	World.building_removed.connect(indoors.removed)
+	World.building_moved.connect(indoors.moved)
 	World.world_reset.connect(_clear)
 	_clear()
 	astronaut_arrived.connect(func(a: Object) -> void: diary.landed(a))
@@ -146,6 +162,7 @@ func _clear() -> void:
 		a.job = {}
 		a.search = null
 		a.carried_by = null
+		a.inside = 0
 	astronauts.clear()
 	graves.clear()
 	candidates.clear()
@@ -268,12 +285,32 @@ func is_storm() -> bool:
 	return weather != null and weather.has_method("is_storm") and weather.call("is_storm")
 
 
-## The closest living astronaut within `radius` cells, or null.
+## Who is inside a building just now.
+func inside(b: Building) -> Array:
+	return indoors.inside(b)
+
+
+## "drinking", "eating", "sleeping", "getting well", "looking after someone", or "" for someone who is not inside.
+func doing_inside(a: Object) -> String:
+	return Indoors.WORDS.get(Indoors.doing(a), "")
+
+
+## What an astronaut does about thirst, hunger and sleep, in one or two short sentences.
+func outlook(a: Object) -> String:
+	return needs.outlook(a)
+
+
+## Who has their bed in a building.
+func residents(b: Building) -> Array:
+	return indoors.residents(b)
+
+
+## The closest living astronaut within `radius` cells who is not inside a building, or null.
 func astronaut_near(cell: Vector2, radius: float) -> Object:
 	var best: Object = null
 	var best_d := radius * radius
 	for a in astronauts:
-		if a.alive:
+		if a.alive and a.inside == 0:
 			var d: float = (a.pos - cell).length_squared()
 			if d <= best_d:
 				best = a; best_d = d
@@ -330,19 +367,31 @@ func arrival_cost() -> Dictionary:
 func describe(b: Building) -> String:
 	if not b.built:
 		return ""
+	var note := "\nDoor blocked. The crew squeezes in from another side." if Indoors.door_blocked(b) else ""
 	match b.cls():
-		"habitat": return "Beds for %d. Crew %d of %d." % [int(b.def["params"].get("beds", 0)), living(), beds()]
-		"canteen":
-			var food := 0
-			for f in Work.FOODS:
-				food += int(b.inv.get(f, 0))
-			return "Food: %d. Drinking water: %d." % [food, int(b.inv.get(Work.WATER, 0))]
-		"medbay": return "Injuries and illness heal fastest here. Patients: %d of %d." % [work.patients_in(b), int(b.def["params"].get("beds", 1))]
+		"hub": return needs.at_hub(b) + note
+		"habitat": return needs.at_home(b) + note
+		"canteen": return needs.at_table(b) + note
+		"medbay": return "The hurt walk in by themselves. Patients: %d of %d." % [work.patients_in(b), int(b.def["params"].get("beds", 1))] + note
 		"landing_pad": return _arrival_text()
 		"machine":
 			if b.recipe == "drinking_water" and health.unclean():
 				return "Boiled water still makes someone sick now and then. A water purifier puts an end to that."
 	return ""
+
+
+## The canteen has nothing to give: the way to the piece that is missing.
+func actions(b: Building) -> Array:
+	if b.built and b.cls() == "canteen" and needs.next_piece(b) != "":
+		return [{"id": "show_piece", "label": "Show me"}]
+	return []
+
+
+func do_action(b: Building, id: String) -> void:
+	var hud: Object = Sim.main.get("hud") if Sim.main != null else null
+	var piece := needs.next_piece(b)
+	if id == "show_piece" and piece != "" and hud != null and hud.has_method("show_piece"):
+		hud.show_piece(piece)
 
 
 func _arrival_text() -> String:
@@ -409,10 +458,12 @@ func scouted(a: Object, cells: int) -> void:
 func tick(dt: float) -> void:
 	work.index_all()
 	_share_beds()
+	indoors.share_homes()
 	for a in astronauts:
 		a.prev_pos = a.pos
 		a.prev_height = a.height
 		a.prev_lift = a.lift
+		a.prev_indoor = a.indoor
 	for a in astronauts:
 		if a.alive:
 			_needs(a, dt)
@@ -430,9 +481,9 @@ func tick(dt: float) -> void:
 	pastime.tick(dt)
 	work.assign()
 	for a in astronauts:
-		if a.able() and a.landing <= 0.0:
+		if a.able() and a.landing <= 0.0 and not indoors.leaving(a, dt):
 			work.act(a, dt)
-			if a.job.is_empty():
+			if a.job.is_empty() and a.inside == 0:
 				_idle(a, dt)
 				continue
 		a.pose = ""
@@ -442,7 +493,7 @@ func tick(dt: float) -> void:
 		if not a.alive:
 			continue
 		a.landing = maxf(0.0, a.landing - dt)
-		if a.carried_by == null:
+		if a.carried_by == null and a.inside == 0:
 			walker.move(a, dt)
 	for a in astronauts:
 		if a.carried_by != null:
@@ -534,6 +585,7 @@ func nourish(a: Astronaut, item: String) -> void:
 
 func _collapse(a: Astronaut) -> void:
 	work.drop(a)
+	indoors.bring_out(a)
 	a.cause = Diary.why(a)
 	a.state = "collapsed"
 	a.countdown = COLLAPSE_TIME
@@ -560,6 +612,7 @@ func set_down(v: Astronaut, by: Astronaut) -> void:
 
 
 func _die(a: Astronaut) -> void:
+	indoors.bring_out(a)
 	diary.died(a)
 	a.alive = false
 	a.state = "dead"
@@ -601,7 +654,9 @@ func _watch_stock(dt: float) -> void:
 # ---------------------------------------------------------------- idling
 
 func _idle(a: Astronaut, dt: float) -> void:
-	var doing := pastime.words(a)
+	var doing := needs.want(a)
+	if doing == "":
+		doing = pastime.words(a)
 	a.job_text = "Has no way out" if a.stuck else (doing if doing != "" else "Looking for work")
 	if a.moving() or a.search != null:
 		a.pose = ""
@@ -616,7 +671,7 @@ func _idle(a: Astronaut, dt: float) -> void:
 		return
 	if not Nav.can_rest(a.node):
 		return
-	var move: bool = _shares_cell(a) or World.object_at(Nav.cell(a.node), a.level) != null
+	var move: bool = _shares_cell(a) or World.object_at(Nav.cell(a.node), a.level) != null or World.at_door(Nav.cell(a.node), a.level)
 	if move:
 		a.wander_in = minf(a.wander_in, 0.0)
 	if a.wander_in > 0.0:
@@ -628,7 +683,7 @@ func _shares_cell(a: Astronaut) -> bool:
 	for o in astronauts:
 		if o == a:
 			return false
-		if o.alive and o.carried_by == null and not o.moving() and o.node == a.node:
+		if o.alive and o.carried_by == null and o.inside == 0 and not o.moving() and o.node == a.node:
 			return true
 	return false
 
@@ -753,20 +808,27 @@ func _relief_ship() -> void:
 # ---------------------------------------------------------------- drawing and saving
 
 func collect_draw(view: WorldView, out: Array) -> void:
+	signs.collect(view, out)
 	painter.collect(view, out)
 
 
-## Jobs are not saved: everyone finds new work after loading. A player's order is kept.
+## Jobs are not saved: everyone finds new work after loading. A player's order is kept, and those who are inside a
+## building go on with what they do there.
 func save_state() -> Dictionary:
 	var list: Array = []
 	for a in astronauts:
 		var goal := -1
+		var doing := {}
+		if a.inside != 0 and indoors.doing(a) in ["drink", "eat", "sleep", "heal"]:
+			var now: Dictionary = a.job["steps"][0]
+			doing = {"kind": a.job["kind"], "do": now["do"], "item": now.get("item", ""), "taken": now.has("taken"),
+				"paused": now.has("paused"), "busy": a.busy, "inside": a.inside, "indoor": a.indoor}
 		for s in a.job.get("steps", []):
 			if s["do"] == "goto":
 				goal = int(s["node"])
 		list.append(_person(a).merged({"node": a.next if a.next >= 0 else a.node, "alive": a.alive, "food": a.food, "water": a.water,
 			"state": a.state, "carry": a.carry.duplicate(), "countdown": a.countdown, "awake": a.awake, "boost": a.boost,
-			"facing": a.facing, "stuck": a.stuck, "cut_off": a.cut_off, "goal": goal}))
+			"facing": a.facing, "stuck": a.stuck, "cut_off": a.cut_off, "goal": goal, "doing": doing}))
 	var stones: Array = []
 	for g in graves:
 		stones.append({"cell": World.pack(g["cell"]), "name": g["name"]})
@@ -824,6 +886,23 @@ func _load_person(a: Astronaut, e: Dictionary) -> void:
 	a.changed()
 
 
+## Takes up what someone was doing inside a building when the game was saved.
+func _go_on(a: Astronaut, d: Dictionary) -> void:
+	var b: Building = World.buildings.get(int(d.get("inside", 0)))
+	if b == null or not a.able():
+		return
+	var step := {"do": d["do"], "b": b, "at": a.node}
+	if d["item"] != "":
+		step["item"] = d["item"]
+	for k in ["taken", "paused"]:
+		if d[k]:
+			step[k] = true
+	a.job = {"kind": d["kind"], "steps": [step]}
+	a.busy = float(d["busy"])
+	indoors.put_in(a, b, a.node)
+	a.indoor = float(d["indoor"])
+
+
 ## Whole numbers come back from a save as fractions.
 static func _entry(e: Array) -> Array:
 	return [int(e[0]), e[1], int(e[2])]
@@ -868,6 +947,7 @@ func load_state(d: Dictionary) -> void:
 		astronauts.append(a)
 		if int(e["goal"]) >= 0 and a.able():
 			work.order(a, int(e["goal"]))
+		_go_on(a, e.get("doing", {}))
 	for g in d.get("graves", []):
 		graves.append({"cell": World.unpack(g["cell"]), "name": g["name"]})
 	_arrival_in = float(d["arrival_in"])

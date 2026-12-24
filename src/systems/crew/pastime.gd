@@ -151,7 +151,7 @@ func _free_node(c: Vector2i, a: Astronaut) -> int:
 	if not World.in_bounds(c):
 		return -1
 	var n := Nav.node(c)
-	return n if Nav.can_rest(n) and World.object_at(c) == null and not crew.walker.claimed(n, a) else -1
+	return n if Nav.can_rest(n) and World.object_at(c) == null and not World.at_door(c) and not crew.walker.claimed(n, a) else -1
 
 
 func _nearest(cls: String, a: Astronaut, reach: float) -> Building:
@@ -170,7 +170,7 @@ func _sitting(hub: Building) -> int:
 
 
 static func _free(o: Astronaut) -> bool:
-	return o.able() and o.job.is_empty() and not o.moving() and o.landing <= 0.0
+	return o.able() and o.inside == 0 and o.job.is_empty() and not o.moving() and o.landing <= 0.0
 
 
 func _idle_friend(a: Astronaut) -> Astronaut:

@@ -17,6 +17,9 @@ const HELP := [
 	["area", "Floors fill the area between two taps."],
 	["single", "With a tool in hand, use two fingers to move the map."],
 	["crew", "The crew finds work on its own. Tap an astronaut to check on them or send them somewhere."],
+	["bottle", "Water goes from a pump through pipes to a still, which fills bottles. The crew brings them to the canteen."],
+	["cup", "Astronauts walk into the canteen to eat and drink. Without one they use the hub."],
+	["bed", "They sleep in a habitat. Little heads above a roof show who is inside."],
 	["scan", "Scan finds deposits near an astronaut. Miners must stand on one."],
 	["goals", "Goals lists what to deliver next and what it unlocks."],
 	["pause", "You can place blueprints while the game is paused."],
@@ -169,7 +172,12 @@ func _new_colony() -> void:
 func help() -> void:
 	var col := _open("help")
 	_heading(col, "How to play")
-	_points(col, HELP)
+	# Too much for one screen: the list scrolls, the button stays.
+	var list := Kit.column(14)
+	_points(list, HELP)
+	var scroll := Kit.scroller(list)
+	scroll.custom_minimum_size.y = minf(960.0, hud.size.y * 0.75) if hud != null else 960.0
+	col.add_child(scroll)
 	_gap(col, 4)
 	col.add_child(Kit.button("Back", menu, "Primary"))
 

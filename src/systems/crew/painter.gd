@@ -3,11 +3,15 @@ extends RefCounted
 
 const Nav := preload("res://src/systems/crew/nav.gd")
 const Suit := preload("res://src/systems/crew/suit.gd")
+const HouseSigns := preload("res://src/systems/crew/house_signs.gd")
+const Icon := preload("res://src/ui/icon.gd")
+const Marks := preload("res://src/systems/production/marks.gd")
 const Astronaut := preload("res://src/systems/crew/astronaut.gd")
 
 const SIZE := 1.15
 const RING := Color(1.0, 0.93, 0.55)
 const THIRST := Color("5ab4f0")
+const PALE := Color("e8e4de")
 const HUNGER := Color("f0b04a")
 const DANGER := Color("ff5a48")
 const LEGS := Color("8d95a6")
@@ -38,7 +42,7 @@ func collect(view: WorldView, out: Array) -> void:
 		if area.has_point(g["cell"]):
 			view.add_custom(out, Vector2(g["cell"]), 0.0, _grave.bind(view, Vector2(g["cell"])), -0.1)
 	for a in crew.astronauts:
-		if not a.alive or not area.has_point(a.cell()):
+		if not a.alive or not area.has_point(a.cell()) or (a.inside != 0 and a.indoor >= 1.0 and a.prev_indoor >= 1.0):
 			continue
 		var pos: Vector2 = a.prev_pos.lerp(a.pos, f)
 		var height: float = lerpf(a.prev_height, a.height, f)
@@ -52,7 +56,17 @@ func collect(view: WorldView, out: Array) -> void:
 func _needs_sign(a: Astronaut) -> bool:
 	if a.state == "collapsed":
 		return a.carried_by == null
-	return a.state == "hungry" or a.state == "thirsty" or not a.conditions.is_empty()
+	return a.inside == 0 and (a.state == "hungry" or a.state == "thirsty" or not a.conditions.is_empty() or _no_bed(a))
+
+
+## Lying on the floor.
+static func _on_floor(a: Astronaut) -> bool:
+	var steps: Array = a.job.get("steps", [])
+	return not steps.is_empty() and steps[0]["do"] == "nap" and steps[0].has("paused") and a.next < 0
+
+
+static func _no_bed(a: Astronaut) -> bool:
+	return not a.has_bed and _on_floor(a)
 
 
 ## What is wrong with someone, above their head. The body has been drawn before, so `head` is up to date.
@@ -66,9 +80,28 @@ func _sign(ci: CanvasItem, view: WorldView, a: Astronaut) -> void:
 		ci.draw_line(ring + Vector2(0, -8), ring + Vector2(0, 2), Color.WHITE, 3.5)
 		ci.draw_circle(ring + Vector2(0, 7), 2.2, Color.WHITE)
 	elif a.state == "hungry" or a.state == "thirsty":
-		_warning(ci, top - Vector2(0, 12), a.state, view.clock)
+		if crew.anything_for(a.state):
+			_warning(ci, top - Vector2(0, 12), a.state, view.clock)
+		else:
+			_nothing_left(ci, top - Vector2(0, 16), a.state, view)
+	elif _no_bed(a):
+		var s := Marks.scale_for(view.zoom)
+		var at := top - Vector2(0, 14.0 * s)
+		ci.draw_circle(at, 15.0 * s, Color(0.1, 0.08, 0.09, 0.9))
+		Icon.paint(ci, "bed", at, 20.0 * s, PALE)
+		ci.draw_line(at + Vector2(-10, 10) * s, at + Vector2(10, -10) * s, DANGER, 3.0 * s, true)
 	else:
 		_plaster(ci, top - Vector2(0, 8))
+
+
+## An empty cup or bowl, crossed out: there is none left in the whole colony.
+func _nothing_left(ci: CanvasItem, at: Vector2, state: String, view: WorldView) -> void:
+	var s := Marks.scale_for(view.zoom)
+	at.y -= absf(sin(view.clock * 4.0)) * 4.0 + 6.0 * s
+	ci.draw_circle(at, 21.0 * s, Color(0.1, 0.06, 0.07, 0.95))
+	ci.draw_arc(at, 20.0 * s, 0.0, TAU, 28, DANGER, 3.5 * s, true)
+	Icon.paint(ci, "cup_empty" if state == "thirsty" else "bowl_empty", at, 25.0 * s, PALE)
+	ci.draw_line(at + Vector2(-13, 13) * s, at + Vector2(13, -13) * s, DANGER, 4.5 * s, true)
 
 
 func _bubbles(ci: CanvasItem) -> void:
@@ -91,6 +124,13 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		ci.draw_set_transform(Vector2.ZERO)
 	if a.state == "collapsed":
 		_lying(ci, view, a, ground, lift)
+		return
+	if _on_floor(a) and a.carried_by == null:
+		_lying(ci, view, a, ground, lift)
+		_zeds(ci, a.head + Vector2(-34, 22), view.clock)
+		return
+	if a.inside != 0:
+		_in_the_door(ci, view, a, ground)
 		return
 	if a.landing > 0.0:
 		lift += 260.0 * a.landing * a.landing / 2.25
@@ -139,9 +179,28 @@ func _astronaut(ci: CanvasItem, view: WorldView, a: Astronaut, pos: Vector2, hei
 		top.y -= 34.0
 	a.head = top
 	if not _needs_sign(a) and a.job.get("kind", "") in ["sleep", "rest"] and a.busy > 0.0:
-		for i in 2:
-			var s := fmod(view.clock * 0.6 + i * 0.5, 1.0)
-			_zed(ci, top + Vector2(12.0 + 10.0 * s, -18.0 * s), 5.0 + 4.0 * s, Color(1, 1, 1, 1.0 - s))
+		_zeds(ci, top, view.clock)
+
+
+func _zeds(ci: CanvasItem, top: Vector2, clock: float) -> void:
+	for i in 2:
+		var s := fmod(clock * 0.6 + i * 0.5, 1.0)
+		_zed(ci, top + Vector2(12.0 + 10.0 * s, -18.0 * s), 5.0 + 4.0 * s, Color(1, 1, 1, 1.0 - s))
+
+
+## Stepping in or out: towards the door, smaller and fainter.
+func _in_the_door(ci: CanvasItem, view: WorldView, a: Astronaut, ground: Vector2) -> void:
+	var f := clampf(float(Sim.get("_acc")) / Sim.TICK, 0.0, 1.0)
+	var k := clampf(lerpf(a.prev_indoor, a.indoor, f), 0.0, 1.0)
+	var b: Building = World.buildings.get(a.inside)
+	if b == null or k >= 1.0:
+		return
+	var to := HouseSigns.door_at(b, b.door()) if not b.door().is_empty() else b.centre()
+	var feet := ground.lerp(view.cell_pos(to, b.level), 0.75 * k)
+	feet.y -= absf(sin(k * PI * 2.0)) * 3.0
+	_oval(ci, feet, 19.0 * (1.0 - 0.4 * k), 9.0 * (1.0 - 0.4 * k), Color(0, 0, 0, 0.3 * (1.0 - k)))
+	Suit.draw(ci, a.look, a.trim, a.facing, view.rot, feet, Color(1, 1, 1, 1.0 - k * k), Vector2.ONE * SIZE * (1.0 - 0.3 * k))
+	a.head = feet - Vector2(0, 84)
 
 
 ## On the ground with the legs out in front.

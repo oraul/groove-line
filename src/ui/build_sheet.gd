@@ -6,6 +6,8 @@ var _tabs: HBoxContainer
 var _tab_scroll: ScrollContainer
 var _grid: GridContainer
 var _by_id: Dictionary = {}
+## The piece someone asked to see.
+var _pointed: String = ""
 var _scroll: ScrollContainer
 ## [cost box, cost, card content]
 var _cards: Array = []
@@ -43,6 +45,18 @@ func show_category(cat: String) -> void:
 	refresh()
 
 
+## Shows one piece among the others, with a frame round its card.
+func point_at(id: String) -> void:
+	_pointed = id
+	show_category(Defs.buildings[id]["category"])
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_inside_tree() and card_of(id) != null:
+		_scroll.ensure_control_visible(card_of(id))
+
+
 func refresh() -> void:
 	var cats: Array = []
 	for c in Defs.CATEGORIES:
@@ -57,7 +71,7 @@ func refresh() -> void:
 			if c == category:
 				_show_tab.call_deferred(b))
 	var ids := choices(category)
-	Kit.sync(_grid, [category, ids], _fill.bind(ids))
+	Kit.sync(_grid, [category, ids, _pointed], _fill.bind(ids))
 	var have: Dictionary = hud.stock_totals()
 	for c in _cards:
 		hud.fill_cost(c[0], c[1], have)
@@ -98,7 +112,7 @@ func _fill(ids: Array) -> void:
 		cost.add_theme_constant_override("v_separation", 2)
 		text.add_child(cost)
 		line.add_child(text)
-		var b := Kit.card_button(line, hud.start_tool.bind(id), Vector2(0, 156 if def["cost"].size() <= 2 else 176))
+		var b := Kit.card_button(line, hud.start_tool.bind(id), Vector2(0, 156 if def["cost"].size() <= 2 else 176), "Chosen" if id == _pointed else "")
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_grid.add_child(b)
 		_cards.append([cost, def["cost"], pic])

@@ -6,14 +6,15 @@ extends RefCounted
 ##   give {b, items}      hand items over; on a blueprint that is then complete, also assemble it
 ##   work {b}             assemble a blueprint
 ##   dismantle {b}        take a marked building apart
-##   consume {b, item}    eat or drink from a canteen or storage
-##   sleep {b}            rest next to a bed
-##   nap {t}              rest on the floor, right here
+##   consume {b, item}    go in and eat or drink from a canteen, the hub or a storage
+##   sleep {b}            go in and use a bed
+##   camp {node}, nap {t} walk to a spot by the hub, and rest on the floor right here
 ##   rest {b}             lie down in a bed or medical bay until well
 ##   treat {who}          look after someone who is lying down
 ##   aid {who}            give food and water to a collapsed astronaut
 ##   lift {who}, admit {b, who}   carry a collapsed astronaut to a medical bay
 ##   goto {node}, wait {t}        a player's order
+## Steps for people's own needs happen inside buildings that have a door, see indoors.gd.
 ## What a job will still take or bring is worked out from the steps left, so nothing has to be
 ## released when a job is dropped.
 
@@ -52,6 +53,8 @@ const ORDER_STAY := 30.0
 ## Cells further someone walks to a bed to keep away from a rival.
 const RIVAL_WALK := 10.0
 const SLEEP_TIME := 20.0
+## Those who are in the canteen for one thing also take the other when it is this low, and save themselves a way.
+const TOP_UP := 0.6
 ## Without a bed they hold out this many days and are not fully rested afterwards.
 const FLOOR_AFTER := 1.5
 const FLOOR_LEFT := 0.3
@@ -336,7 +339,12 @@ func personal(a: Astronaut) -> bool:
 			_start(a, "sleep", [{"do": "sleep", "b": home}])
 			return true
 	if a.awake >= FLOOR_AFTER * Sim.DAY:
-		_start(a, "sleep", [{"do": "nap", "t": _sleep_time(a)}])
+		var steps: Array = [{"do": "nap", "t": _sleep_time(a)}]
+		var spot: int = crew.indoors.camp(a)
+		if spot >= 0:
+			steps[0]["by_hub"] = true
+			steps.push_front({"do": "camp", "node": spot})
+		_start(a, "sleep", steps)
 		return true
 	return false
 
@@ -397,22 +405,12 @@ func _start_consuming(a: Astronaut, need: String) -> bool:
 
 
 func _bed_near(a: Astronaut) -> Building:
-	var best: Building = null
-	var best_d := 1e12
-	for id in bed_homes:
-		var b: Building = bed_homes[id]
-		var d := (b.centre() - a.pos).length()
-		# Rather a longer walk than a rival next door.
-		if _rival_lives_in(a, b):
-			d += RIVAL_WALK
-		if d < best_d and not _avoided(a, b):
-			best = b; best_d = d
-	return best
+	return crew.indoors.bed_for(a)
 
 
 func _rival_lives_in(a: Astronaut, b: Building) -> bool:
 	for o in crew.astronauts:
-		if o.alive and o.home == b.id and crew.bonds.are_rivals(a, o):
+		if o != a and o.alive and o.home == b.id and crew.bonds.are_rivals(a, o):
 			return true
 	return false
 
@@ -902,6 +900,11 @@ func act(a: Astronaut, dt: float) -> void:
 		if s["t"] <= 0.0 or thirsty or hungry or a.health < 0.3:
 			a.job = {}
 		return
+	if verb == "camp":
+		a.job_text = crew.needs.step_text(a, s)
+		if _go(a, s, {s["node"]: true}) != 0:
+			steps.pop_front()
+		return
 	if verb == "nap":
 		_nap(a, s, dt)
 		return
@@ -917,8 +920,11 @@ func act(a: Astronaut, dt: float) -> void:
 		return
 	a.job_text = _describe_step(a, s)
 	var arrived := 0
-	if s.get("at", -1) == a.node and not a.moving():
+	var room: Building = crew.indoors.room_of(s)
+	if (s.get("at", -1) == a.node and not a.moving()) or (room != null and a.inside == room.id):
 		arrived = 1
+	elif room != null:
+		arrived = _go(a, s, crew.indoors.way_in(room, int(s.get("tier", 0))))
 	else:
 		arrived = _go(a, s, _around(s["who"].node) if b == null else Nav.reach(b, int(s.get("tier", 0))))
 	if arrived == 0:
@@ -934,6 +940,8 @@ func act(a: Astronaut, dt: float) -> void:
 		else:
 			_face(a, s["who"].pos)
 	s["at"] = a.node
+	if room != null and not crew.indoors.enter(a, room, dt):
+		return
 	call("_do_" + verb, a, s, dt)
 
 
@@ -963,7 +971,8 @@ func _go(a: Astronaut, s: Dictionary, goals: Dictionary) -> int:
 	if a.no_path:
 		a.no_path = false
 		var tier := int(s.get("tier", 0)) + 1
-		if is_order or not s.has("b") or tier > 1:
+		# One more for places with a door, which is tried before the other sides.
+		if is_order or not s.has("b") or tier > (1 if crew.indoors.room_of(s) == null else 2):
 			return -1
 		s["tier"] = tier
 		return 0
@@ -1087,13 +1096,28 @@ func _do_consume(a: Astronaut, s: Dictionary, dt: float) -> void:
 			drop(a)
 			return
 		s["taken"] = true
-	if _pause(a, s, 2.0 * Mood.break_length(a), dt):
-		_next(a)
+	# Stepping in is part of it.
+	if _pause(a, s, 2.0 * Mood.break_length(a) - (crew.indoors.STEP if a.inside != 0 else 0.0), dt):
 		crew.nourish(a, s["item"])
+		_also(a, s)
+		_next(a)
+
+
+## The other thing they will want before long, while they are here.
+func _also(a: Astronaut, s: Dictionary) -> void:
+	if a.job["steps"].size() > 1 or crew.indoors.room_of(s) == null:
+		return
+	var drank: bool = s["item"] == WATER
+	if (a.food if drank else a.water) >= TOP_UP:
+		return
+	_count_promises()
+	for item in (FOODS if drank else [WATER]):
+		if available(s["b"], item) > 0:
+			a.job["steps"].append({"do": "consume", "b": s["b"], "item": item})
+			return
 
 
 func _do_sleep(a: Astronaut, s: Dictionary, dt: float) -> void:
-	a.home = s["b"].id
 	if _pause(a, s, _sleep_time(a), dt):
 		a.awake = 0.0
 		a.slept = true
@@ -1101,7 +1125,7 @@ func _do_sleep(a: Astronaut, s: Dictionary, dt: float) -> void:
 
 
 func _nap(a: Astronaut, s: Dictionary, dt: float) -> void:
-	a.job_text = "Resting on the floor"
+	a.job_text = crew.needs.step_text(a, s)
 	if a.moving():
 		return
 	if _pause(a, s, float(s["t"]), dt):
@@ -1171,6 +1195,9 @@ func _do_admit(a: Astronaut, s: Dictionary, dt: float) -> void:
 		return
 	if _pause(a, s, 2.0 / crew.care_speed(a), dt):
 		crew.set_down(s["who"], a)
+		if a.inside != 0:
+			# They get up in there and walk out by themselves.
+			crew.indoors.put_in(s["who"], s["b"], a.node)
 		crew.revive(s["who"], 1.0)
 		crew.diary.rescued(a, s["who"])
 		a.practise("medicine", CARE_PRACTICE)
@@ -1180,7 +1207,6 @@ func _do_admit(a: Astronaut, s: Dictionary, dt: float) -> void:
 # ---------------------------------------------------------------- words
 
 func _describe_step(a: Astronaut, s: Dictionary) -> String:
-	var kind: String = a.job["kind"]
 	var b: Building = s.get("b")
 	var what: String = String(b.def["name"]).to_lower() if b != null else ""
 	match s["do"]:
@@ -1191,9 +1217,7 @@ func _describe_step(a: Astronaut, s: Dictionary) -> String:
 			return "Carrying %s to the %s" % [amounts(s["items"]), what] if not s["items"].is_empty() else "Unloading"
 		"work": return "Building " + what
 		"dismantle": return "Taking down " + what
-		"consume": return "Getting a drink" if kind == "drink" else "Getting food"
-		"sleep": return "Sleeping"
-		"rest": return "Recovering in the medical bay" if b.cls() == "medbay" else "Recovering in bed"
+		"consume", "sleep", "rest": return crew.needs.step_text(a, s)
 		"treat": return "Looking after " + s["who"].name
 		"aid", "lift": return "Rescuing " + s["who"].name
 		"admit": return "Carrying %s to the %s" % [s["who"].name, what]

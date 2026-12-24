@@ -3,7 +3,8 @@ extends RefCounted
 ##
 ## At facing 0 goods come in at the back (dir 2) and leave at the front (dir 0); extra inputs use the
 ## sides (dirs 1 and 3). Every recipe input has its own port, and no two ports of a building share a side
-## of a cell. Pieces whose picture is drawn by the owning system have sprite "".
+## of a cell. A door never shares a side of a cell with a port. Pieces whose picture is drawn by the owning
+## system have sprite "".
 
 const ORES := ["iron_ore", "copper_ore", "limestone", "coal", "sulfur", "bauxite", "tin_ore", "quartz"]
 
@@ -57,6 +58,7 @@ static func _base(all: Dictionary) -> void:
 		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "rotatable": false,
 			# A limit for each item: a hub full of ore must still take the plates everything is waiting for.
 			"capacity": 120, "params": {"each": true},
+		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3},
 		"ports": [_in(0, 1, 2), _in(0, 0, 2), _in(1, 0, 3), _in(0, 1, 1)]})
 	_add(all, "dish", "Satellite dish", "base", "dish", "Clears the shadow far around it once.", {
 		"sprite": "satelliteDish", "sprite_scale": 1.5, "cost": {"iron_plate": 20, "copper_plate": 20, "concrete": 10},
@@ -345,21 +347,27 @@ static func _structures(all: Dictionary) -> void:
 static func _crew(all: Dictionary) -> void:
 	_add(all, "habitat", "Habitat", "crew", "habitat", "A warm bed for two astronauts.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_roundA", "sprite_scale": 1.68, "build_time": 12.0,
-		"cost": {"iron_ingot": 25, "copper_ingot": 10}, "params": {"beds": 2}})
+		"cost": {"iron_ingot": 25, "copper_ingot": 10}, "params": {"beds": 2},
+		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3, "wall": 0.12}})
 	_add(all, "bunk_module", "Bunk module", "crew", "habitat", "Beds for four astronauts in little space.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "sprite_scale": 0.95, "tint": Color("b8dcc8"), "build_time": 14.0,
-		"cost": {"frame": 8, "plastic": 30, "steel_plate": 20}, "params": {"beds": 4}})
-	_add(all, "canteen", "Canteen", "crew", "canteen", "Where the crew eats and drinks.", {
+		"cost": {"frame": 8, "plastic": 30, "steel_plate": 20}, "params": {"beds": 4},
+		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3}})
+	_add(all, "canteen", "Canteen", "crew", "canteen", "The crew comes here to eat and drink. Astronauts stock it from storage, or a belt can bring food and water to its blue marks.", {
 		"sprite": "corridor_window", "sprite_scale": 0.92, "capacity": 40, "build_time": 8.0,
 		"cost": {"iron_ingot": 12, "copper_ingot": 6}, "params": {"stores": true, "accept": ["ration", "meal", "drinking_water"]},
+		# Belts use the open ends, people the hatch in the side.
+		"door": {"cell": Vector2i(0, 0), "dir": 1, "wall": 0.13, "step": 3.0},
 		"ports": [_in(0, 0, 2), _in(0, 0, 0)]})
 	_add(all, "mess_hall", "Mess hall", "crew", "canteen", "A large canteen for a large crew.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "sprite_scale": 0.95, "tint": Color("ffd0a0"), "capacity": 160, "build_time": 14.0,
 		"cost": {"frame": 6, "plastic": 25, "steel_plate": 25}, "params": {"stores": true, "accept": ["ration", "meal", "drinking_water"]},
+		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2)]})
 	_add(all, "medbay", "Medical bay", "crew", "medbay", "The hurt, the sick and the collapsed get well here.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_roundB", "sprite_scale": 1.68, "tint": Color("ffb0b8"), "power": 4.0, "build_time": 14.0,
-		"cost": {"steel_plate": 25, "concrete": 30, "copper_plate": 20}, "params": {"beds": 2}})
+		"cost": {"steel_plate": 25, "concrete": 30, "copper_plate": 20}, "params": {"beds": 2},
+		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3, "wall": 0.12}})
 	_add(all, "locker", "Personal locker", "crew", "storage", "A small locker for the crew.", {
 		"sprite": "monorail_trainBox", "sprite_scale": 0.7, "tint": Color("a8b8ff"), "capacity": 30, "cost": {"iron_plate": 6}, "build_time": 2.0})
 	_add(all, "landing_pad", "Landing pad", "crew", "landing_pad", "New astronauts land here.", {

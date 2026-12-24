@@ -137,7 +137,9 @@ func _put(l: Label, text: String) -> void:
 
 ## An explanation has the card, unless something is wrong or a piece is in hand.
 func explaining_now() -> bool:
-	return not _explain.is_empty() and not _step.get("urgent", false) and hud.tool == null
+	# A problem comes before an explanation, unless the explanation is about that very problem.
+	var other: bool = _step.get("urgent", false) and _step["id"] != _explain.get("id", "")
+	return not _explain.is_empty() and not other and hud.tool == null
 
 
 ## The explanation can be read right now.

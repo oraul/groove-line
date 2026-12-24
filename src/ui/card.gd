@@ -24,6 +24,7 @@ var _tag: Label
 var _scroll: ScrollContainer
 var _body: VBoxContainer
 var _text: VBoxContainer
+var _people: HFlowContainer
 var _sides: VBoxContainer
 var _items: VBoxContainer
 var _recipes: VBoxContainer
@@ -64,10 +65,12 @@ func _init(h: Control) -> void:
 	_person = PersonPanel.new()
 	_person.visible = false
 	_text = Kit.column(4)
+	_people = Kit.flow()
+	_people.visible = false
 	_sides = Kit.column(0)
 	_items = Kit.column(8)
 	_recipes = Kit.column(8)
-	for c in [_text, _bars, _person, _sides, _items, _recipes]:
+	for c in [_text, _people, _bars, _person, _sides, _items, _recipes]:
 		_body.add_child(c)
 	_buttons = GridContainer.new()
 	_buttons.columns = 2
@@ -110,6 +113,7 @@ func _reset() -> void:
 	astronaut = null
 	deposit = Vector2i(-1, -1)
 	_person.visible = false
+	_people.visible = false
 	_choosing = false
 	_scroll.scroll_vertical = 0
 
@@ -152,7 +156,7 @@ func _set_buttons(list: Array) -> void:
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.clip_text = true
 			_buttons.add_child(b)
-		_buttons.columns = 1 if list.size() == 1 else 2)
+		_buttons.columns = 1 if list.size() == 1 else (3 if astronaut != null and list.size() == 3 else 2))
 	_buttons.visible = not list.is_empty()
 
 
@@ -183,6 +187,7 @@ func _refresh_building() -> void:
 		if s["obj"].has_method("describe"):
 			lines.append([str(s["obj"].describe(b)), Kit.TEXT])
 	_set_text(lines)
+	_refresh_people(b)
 	_refresh_sides(b)
 	_refresh_items(b)
 	_refresh_recipes(b)
@@ -202,6 +207,19 @@ func _refresh_building() -> void:
 		else:
 			list.append(["_remove", "Remove" if b.built else "Cancel blueprint", "Danger", _remove])
 	_set_buttons(list)
+
+
+## Who is inside, each a button that opens their card.
+func _refresh_people(b: Building) -> void:
+	var crew := Sim.sys("crew")
+	var who: Array = crew.inside(b) if crew != null and crew.has_method("inside") else []
+	var key := who.map(func(a: Object) -> Array: return [a.get_instance_id(), crew.doing_inside(a)])
+	Kit.sync(_people, [b.id, key], func() -> void:
+		_people.add_child(Kit.label("Inside:", 26, Kit.DIM))
+		for i in who.size():
+			var what: String = key[i][1]
+			_people.add_child(Kit.button(who[i].name + (" (%s)" % what if what != "" else ""), hud.select_astronaut.bind(who[i]))))
+	_people.visible = not who.is_empty()
 
 
 func _do_action(system: Object, b: Building, id: String) -> void:
@@ -261,7 +279,10 @@ func _refresh_items(b: Building) -> void:
 	if not b.wants.is_empty():
 		groups.append(["Still needs", b.wants])
 	if b.built:
-		groups.append_array([["Going in", b.inbuf], ["Coming out", b.outbuf], ["Inside", b.inv]])
+		groups.append_array([["Going in", b.inbuf], ["Coming out", b.outbuf]])
+		# The canteen says it in words.
+		if b.cls() != "canteen":
+			groups.append(["In stock", b.inv])
 	groups = groups.filter(func(g: Array) -> bool: return not g[1].is_empty())
 	Kit.sync(_items, groups, func() -> void:
 		for g in groups:
@@ -369,8 +390,20 @@ func _refresh_astronaut() -> void:
 	_water.value = a.water
 	_items.visible = false
 	_recipes.visible = false
-	_set_text([[str(a.job_text), Kit.TEXT]] if a.alive else [["The colony remembers them.", Kit.DIM]])
-	_set_buttons([["go", "Go here", "Primary", hud.start_go.bind(a)], ["find", "Find", "", func() -> void: hud.go_to(a.pos)]] if a.alive else [])
+	if not a.alive:
+		_set_text([["The colony remembers them.", Kit.DIM]])
+		_set_buttons([])
+		return
+	var crew := Sim.sys("crew")
+	var next: String = crew.outlook(a) if crew != null and crew.has_method("outlook") else ""
+	_set_text([[str(a.job_text).trim_suffix(".") + ("." if a.job_text != "" else ""), Kit.TEXT], [next, Kit.DIM]])
+	var list: Array = [["go", "Go here", "Primary", hud.start_go.bind(a)], ["find", "Find", "", func() -> void: hud.go_to(a.pos)]]
+	var home: Building = World.buildings.get(a.get("home"))
+	if home != null:
+		list.append(["home", "Show home", "", func() -> void:
+			hud.select_building(home)
+			hud.go_to(home.centre())])
+	_set_buttons(list)
 
 
 func _refresh_deposit() -> void:

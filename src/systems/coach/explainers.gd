@@ -10,6 +10,9 @@ const TEXT := {
 	"death": ["A loss for the colony", "A grave marks the spot, and the crew list keeps the name. Water, food and a bed for everyone keep the others safe."],
 	"relief": ["A relief ship has landed", "A new astronaut has arrived with some food and water. The colony goes on from here."],
 	"hurt": ["Someone is hurt or sick", "They slow down and lie down on their own when it gets bad. A bed helps, and a medical bay heals much faster."],
+	"low_water": ["Water is running low", "Less than a day of drinking water is left. Open Crew: the water row shows what is missing, from the pump to the cup."],
+	"canteen": ["The first canteen", "Astronauts bring food and bottled water here from storage and come in to eat and drink. The sign above it shows how much is left."],
+	"inside": ["Where did they go", "Astronauts go inside to eat, drink and sleep. The little heads above a building show who is in."],
 	"candidates": ["A choice of crew", "Two astronauts are ready to join. Pick the one whose strengths you need."],
 	"event": ["Something needs an answer", "Cards like this one ask what you want to do. Take your time: the first choice is always safe, and it is made for you if you wait."],
 	"meteor": ["A gift from the sky", "Meteors never hit your buildings or crew. Each leaves a crater with a small deposit around it, ready to mine."],
@@ -47,6 +50,9 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 			return Facts.living() > 0 and Facts.crew_list().any(func(a: Object) -> bool: return not a.alive)
 		"hurt":
 			return Facts.crew_list().any(func(a: Object) -> bool: return a.alive and a.get("conditions") is Array and not a.conditions.is_empty())
+		"low_water": return Facts.living() > 0 and f.days_of(true) < Facts.living()
+		"canteen": return int(f.counts.get("canteen", 0)) > 0
+		"inside": return Facts.crew_list().any(func(a: Object) -> bool: return a.alive and a.get("inside"))
 		"candidates":
 			var crew := Sim.sys("crew")
 			return crew != null and crew.get("candidates") is Array and not crew.candidates.is_empty()

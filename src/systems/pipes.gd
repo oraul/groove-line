@@ -267,6 +267,17 @@ func port_connected(b: Building, port_index: int) -> bool:
 	return pipe != null and pipe.built
 
 
+## Everything that puts something into the pipes leading to `b`: pumps, machines and tanks that hold something.
+func sources_of(b: Building) -> Array:
+	_sync()
+	var out: Array = []
+	for net: Net in _nets:
+		if net.users.has(b):
+			out.append_array(net.makers)
+			out.append_array(net.tanks.filter(func(t: Building) -> bool: return tank_fluid(t) != ""))
+	return out
+
+
 ## Same as the belts system: a list of pieces for World.place.
 func plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int) -> Array:
 	var belts := Sim.sys("belts")

@@ -26,6 +26,10 @@ extends Node
 ##   machine: String          for class "machine": which recipes it can run
 ##   ports: [ { io: "in" | "out", kind: "belt" | "pipe", cell: Vector2i, dir: int } ]
 ##                            cell is local to the unrotated footprint; dir is the side the port faces (0..3 at facing 0)
+##   door: {cell: Vector2i, dir: int, shift: float, wall: float, step: float}
+##                            where people go in, like a port; shift draws the door that much nearer to the middle of the wall, in cells;
+##                            wall draws a door for pictures without one, that far back from the edge, step pixels up.
+##                            Classes hub, habitat, canteen and medbay have one in the middle of the front without it
 ##   capacity: int            total items a storage holds (of each item with params.each = true), or per-item buffer size
 ##   needs_deposit: Array     item ids, for extractors that must stand on a deposit
 ##   on_rough: bool           may be placed on rough ground without a foundation

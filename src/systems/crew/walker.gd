@@ -59,7 +59,7 @@ func stop(a: Astronaut) -> void:
 ## Whether another astronaut stands on this node or is about to.
 func claimed(n: int, except: Astronaut = null) -> bool:
 	for o in crew.astronauts:
-		if o != except and o.alive and o.carried_by == null and o.destination() == n:
+		if o != except and o.alive and o.carried_by == null and o.inside == 0 and o.destination() == n:
 			return true
 	return false
 
@@ -200,7 +200,7 @@ func _in_the_way(a: Astronaut, n: int) -> bool:
 		return false
 	for i in crew.astronauts.size():
 		var o: Astronaut = crew.astronauts[i]
-		if o == a or not o.alive or o.carried_by != null:
+		if o == a or not o.alive or o.carried_by != null or o.inside != 0:
 			continue
 		if o.next == n or (o.next < 0 and o.node == n):
 			return true

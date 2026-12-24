@@ -117,8 +117,12 @@ var proud: Array = []
 ## Buildings finished, and biomes walked in.
 var builds: int = 0
 var lands: Array = []
-## Id of the building with the bed they use, or -1.
+## Id of the building with their bed, or -1.
 var home: int = -1
+## Id of the building they are in, or 0; and how far they have stepped in, 0..1. See indoors.gd.
+var inside: int = 0
+var indoor: float = 0.0
+var prev_indoor: float = 0.0
 ## A lost friend, and for how many seconds more they are missed.
 var mourns: String = ""
 var mourns_left: float = 0.0

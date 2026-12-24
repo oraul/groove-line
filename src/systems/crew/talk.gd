@@ -99,7 +99,7 @@ func advance(view: WorldView, dt: float) -> void:
 
 
 static func _can_talk(a: Astronaut) -> bool:
-	return a.able() and a.landing <= 0.0 and a.carried_by == null
+	return a.able() and a.inside == 0 and a.landing <= 0.0 and a.carried_by == null
 
 
 ## Whether a bubble over this astronaut would be on the free part of the screen.
