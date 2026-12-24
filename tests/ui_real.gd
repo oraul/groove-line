@@ -212,6 +212,8 @@ func _aim() -> void:
 			for off in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, -1)]:
 				for edge in [Vector2.ZERO, Vector2(0.35, 0.35), Vector2(-0.4, 0.1)]:
 					var at: Vector2 = hud.get_viewport_rect().size * 0.5 + (Iso.to_screen(Vector2(o + off) + edge, rot) - Iso.to_screen(view.focus, rot)) * zoom
+					# Only the aim matters here, not that a second tap on the outline confirms.
+					hud.tool.touched = false
 					tap(at)
 					check(hud.tool.cell == o + off, "turn %d zoom %.2f: a tap at %s gives %s, not %s" % [rot, zoom, at, hud.tool.cell, o + off])
 			hud.end_tool()
