@@ -12,9 +12,11 @@ const Gestures := preload("res://src/ui/gestures.gd")
 const Alerts := preload("res://src/ui/alerts.gd")
 const Card := preload("res://src/ui/card.gd")
 const Dialog := preload("res://src/ui/dialog.gd")
+const Arrivals := preload("res://src/ui/crew/arrivals.gd")
 const SHEETS := {
 	"build": preload("res://src/ui/build_sheet.gd"), "crew": preload("res://src/ui/crew_sheet.gd"),
 	"scan": preload("res://src/ui/scan_sheet.gd"), "goals": preload("res://src/ui/goals_sheet.gd"),
+	"arrival": preload("res://src/ui/crew/arrival_sheet.gd"),
 }
 
 ## Kept clear for the home indicator.
@@ -81,6 +83,9 @@ func _ready() -> void:
 	card = Card.new(self)
 	_dock(card)
 	_build_bar()
+	var arrivals := Arrivals.new(self)
+	arrivals.mark(_bar["crew"])
+	add_child(arrivals)
 	dialog = Dialog.new(self)
 	add_child(dialog)
 	resized.connect(_layout)
@@ -461,7 +466,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 # ---------------------------------------------------------------- sheets
 
-## name: "build", "crew", "scan" or "goals".
+## name: "build", "crew", "scan", "goals" or "arrival" (while candidates wait).
 func open_sheet(what: String) -> void:
 	end_tool()
 	close_sheet()

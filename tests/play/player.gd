@@ -34,6 +34,8 @@ func _init(m: Node) -> void:
 ## Finds the systems and the hub again, also after loading a save.
 func look_up() -> void:
 	crew = Sim.sys("crew")
+	# This player takes whoever comes.
+	crew.auto_choose = true
 	belts = Sim.sys("belts")
 	machines = Sim.sys("machines")
 	progress = Sim.sys("progress")

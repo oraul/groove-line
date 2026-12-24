@@ -1,11 +1,15 @@
 extends "res://src/ui/sheet.gd"
 ## Everyone in the colony, those in trouble first.
 
+const Parts := preload("res://src/ui/crew/parts.gd")
+const Conditions := preload("res://src/data/conditions.gd")
 const TROUBLE := {"collapsed": 0, "thirsty": 1, "hungry": 2, "fine": 3, "dead": 4}
 const STATE_TEXT := {"fine": "Fine", "hungry": "Hungry", "thirsty": "Thirsty", "collapsed": "Collapsed", "dead": "Lost"}
 
 var _summary: HFlowContainer
 var _list: VBoxContainer
+var _waiting: VBoxContainer
+var _anyone: VBoxContainer
 var _rows: Array = []
 
 
@@ -14,8 +18,14 @@ func _init(h: Control) -> void:
 	_summary = Kit.flow()
 	_summary.add_theme_constant_override("h_separation", 24)
 	body.add_child(_summary)
+	_waiting = Kit.column(0)
+	body.add_child(_waiting)
 	_list = Kit.column(10)
-	body.add_child(Kit.scroller(_list))
+	var all := Kit.column(10)
+	all.add_child(_list)
+	_anyone = Kit.column(0)
+	all.add_child(_anyone)
+	body.add_child(Kit.scroller(all))
 
 
 static func state_color(state: String) -> Color:
@@ -49,8 +59,8 @@ func refresh() -> void:
 	var order := people.duplicate()
 	# Sorting is not stable in the engine, so the original place breaks ties.
 	order.sort_custom(func(x: Object, y: Object) -> bool:
-		var rx: int = TROUBLE.get(x.state, 3)
-		var ry: int = TROUBLE.get(y.state, 3)
+		var rx: float = TROUBLE.get(x.state, 3) - (0.5 if unwell(x) != "" else 0.0)
+		var ry: float = TROUBLE.get(y.state, 3) - (0.5 if unwell(y) != "" else 0.0)
 		return rx < ry if rx != ry else people.find(x) < people.find(y))
 	var key: Array = []
 	for a in order:
@@ -63,6 +73,38 @@ func refresh() -> void:
 			_add_row(a))
 	for r in _rows:
 		_update(r)
+	_arrivals(crew)
+
+
+## A row on top while candidates wait, and the setting to let anyone come at the bottom.
+func _arrivals(crew: Object) -> void:
+	var list: Variant = crew.get("candidates") if crew != null else null
+	_waiting.visible = list is Array and not list.is_empty()
+	_anyone.visible = list is Array
+	if not list is Array:
+		return
+	Kit.sync(_waiting, _waiting.visible, func() -> void:
+		var line := Kit.row(14)
+		line.add_child(Kit.Icon.new("good", 48, Kit.ACCENT))
+		var l := Kit.label("New arrival waiting", 28)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(l)
+		line.add_child(Kit.label("Choose", 26, Kit.ACCENT))
+		line.add_child(Kit.Icon.new("right", 34, Kit.ACCENT))
+		_waiting.add_child(Kit.card_button(line, hud.open_sheet.bind("arrival"), Vector2(0, Kit.TAP), "Chosen")))
+	Kit.sync(_anyone, crew.auto_choose, func() -> void:
+		var line := Kit.row(14)
+		var l := Kit.label("Let anyone come, without asking me", 26)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(l)
+		line.add_child(Kit.label("On" if crew.auto_choose else "Off", 26, Kit.GOOD if crew.auto_choose else Kit.DIM))
+		_anyone.add_child(Kit.card_button(line, _toggle_anyone, Vector2(0, Kit.TAP))))
+
+
+func _toggle_anyone() -> void:
+	var crew := Sim.sys("crew")
+	crew.auto_choose = not crew.auto_choose
+	refresh()
 
 
 func _add_row(a: Object) -> void:
@@ -84,27 +126,43 @@ func _add_row(a: Object) -> void:
 	job.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.add_child(job)
 	line.add_child(text)
-	var bars := Kit.column(10)
-	bars.size_flags_horizontal = Control.SIZE_SHRINK_END
-	bars.alignment = BoxContainer.ALIGNMENT_CENTER
-	var food := Meter.new("food", Kit.ACCENT, 170)
-	var water := Meter.new("water", Kit.BLUE, 170)
-	bars.add_child(food)
-	bars.add_child(water)
+	var bars := GridContainer.new()
+	bars.columns = 2
+	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var meters := {}
+	for m in [["health", Parts.HEALTH], ["food", Kit.ACCENT], ["mood", Parts.MOOD], ["water", Kit.BLUE]]:
+		if a.get(m[0]) != null:
+			meters[m[0]] = Meter.new(m[0], m[1], 118)
+			bars.add_child(meters[m[0]])
 	line.add_child(bars)
 	_list.add_child(Kit.card_button(line, _open.bind(a), Vector2(0, 112)))
-	_rows.append([a, face, state, job, food, water])
+	_rows.append([a, face, state, job, meters])
 
 
 func _update(r: Array) -> void:
 	var a: Object = r[0]
 	var col := state_color(a.state)
-	r[1].color = col
+	var hurt := unwell(a)
+	r[1].icon = "hurt" if hurt != "" else "crew"
 	r[2].text = STATE_TEXT.get(a.state, str(a.state).capitalize())
+	if hurt != "" and a.state == "fine":
+		col = Kit.BAD
+		r[2].text = hurt
+	r[1].color = Kit.BAD if hurt != "" else col
 	r[2].add_theme_color_override("font_color", col)
 	r[3].text = a.job_text if a.alive else "Remembered here."
-	r[4].value = a.food
-	r[5].value = a.water
+	for m in r[4]:
+		r[4][m].value = a.get(m)
+
+
+## "Hurt" or "Sick" for a living astronaut with a condition, "Weak" for low health, else "".
+static func unwell(a: Object) -> String:
+	if not a.alive or a.get("conditions") == null:
+		return ""
+	if not a.conditions.is_empty():
+		return "Sick" if Conditions.ALL[a.conditions[0]["id"]]["sick"] else "Hurt"
+	return "Weak" if a.health < 0.5 else ""
 
 
 func _open(a: Object) -> void:

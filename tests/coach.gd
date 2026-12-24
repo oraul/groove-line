@@ -223,6 +223,34 @@ func _urgent() -> void:
 	a.state = "fine"
 	World.stock_add("ration", 60)
 
+	# Health and mood.
+	crew.health.afflict(a, "bruised_ribs", "", 0.9)
+	check(coach.current()["id"] != "hurt", "someone hurt with a bed gets well alone, got " + coach.current()["id"])
+	a.has_bed = false
+	s = at("hurt", "someone badly hurt has no bed")
+	check(s["title"].contains(a.name) and s["title"].contains("hurt"), "it says who: " + s["title"])
+	_well_said(s)
+	a.has_bed = true
+	World.unlock_building("medbay")
+	_well_said(at("hurt", "a medical bay is known but not built"))
+	World.unlocked_buildings.erase("medbay")
+	check(_due().has("hurt"), "being hurt is explained once")
+	a.conditions.clear()
+	a.changed()
+	a.health = 1.0
+	check(not _due().has("candidates"), "no choice to explain yet")
+	crew.candidates = crew.recruits.pair()
+	check(_due().has("candidates"), "the first choice of crew is explained")
+	crew.candidates = []
+	for who in crew.astronauts:
+		who.mood = 0.1
+		who.mood_why = [["Nothing but packed rations", -0.05]]
+	s = at("low_mood", "everyone is unhappy")
+	check(s["hint"].contains("rations"), "with the main reason: " + s["hint"])
+	_well_said(s)
+	for who in crew.astronauts:
+		who.mood = 0.5
+
 	# Power.
 	var bench2 := _build("workbench", "hand_iron_rod")
 	bench2.def = bench2.def.duplicate()
@@ -238,6 +266,12 @@ func _urgent() -> void:
 		who.alive = false
 		who.state = "dead"
 	at("all_dead", "nobody is left")
+
+
+func _due() -> Array:
+	coach._facts.refresh()
+	var none := {}
+	return coach.Explainers.due(coach._facts, none, coach._guide.did).map(func(e: Dictionary) -> String: return e["id"])
 
 
 # ---------------------------------------------------------------- the workshop tier and after
