@@ -36,7 +36,8 @@ func content() -> void:
 func fresh(n: int, hub: bool = true) -> Building:
 	World.reset(1)
 	World.seen.fill(1)
-	Sim.time = 0.0
+	# Past the first minutes, in which accidents are held back.
+	Sim.time = 4.0 * Sim.DAY
 	crew.auto_choose = false
 	for i in n:
 		crew.spawn(O + Vector2i(-2 - i, 0), "T%d" % i)
@@ -422,7 +423,7 @@ func t_cold() -> void:
 	fresh(2)
 	World.biome.fill(3)
 	# The middle of a clear day.
-	Sim.time = 0.3 * Sim.DAY
+	Sim.time = 4.3 * Sim.DAY
 	var a: Object = crew.astronauts[0]
 	var b: Object = crew.astronauts[1]
 	give(b, ["feels_cold"])
@@ -435,12 +436,12 @@ func t_cold() -> void:
 	a.cold = 0.0
 	crew.health.tick(a, 1.0)
 	var by_day: float = a.cold
-	Sim.time = 0.85 * Sim.DAY
+	Sim.time = 4.85 * Sim.DAY
 	a.cold = 0.0
 	crew.health.tick(a, 1.0)
 	check(is_equal_approx(by_day, 1.0) and a.cold > 2.0, "and nights are colder: %.2f and %.2f" % [by_day, a.cold])
 	a.cold = so_far
-	Sim.time = 0.3 * Sim.DAY
+	Sim.time = 4.3 * Sim.DAY
 	for i in 70:
 		crew.health.tick(a, 1.0)
 	check(not a.condition("frostnip").is_empty(), "and to everyone in the end")

@@ -26,6 +26,8 @@ const CARE := 1.0
 const CARE_TIME := 60.0
 
 const LANDING_RISK := 0.04
+## Seconds from the landing in which nobody has an accident or falls ill by chance.
+const SPARED := 600.0
 ## Days awake after which hops are risky, and after which work strains the back.
 const EXHAUSTED := 1.6
 const OVERWORKED := 2.0
@@ -73,7 +75,7 @@ func hurt(a: Astronaut, amount: float) -> void:
 
 
 func _chance(a: Astronaut, risk: float, key: String) -> bool:
-	return crew._rng.randf() < risk * a.mod(key)
+	return Sim.time >= SPARED and crew._rng.randf() < risk * a.mod(key)
 
 
 ## Called when a hop ends. Only the exhausted and the starving land badly.
