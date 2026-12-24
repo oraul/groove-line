@@ -5,12 +5,19 @@ extends Node2D
 ## CAMERA: `focus` is the (fractional) cell at the middle of the screen, `zoom` the scale and `rot` the
 ## quarter-turn of the view. Change them through set_focus / set_zoom / turn; read cell_at() to pick.
 ##
-## DRAWING: every frame the view asks the core and each system (collect_draw) for drawables, sorts them
-## back to front and draws them. Systems add drawables with add_sprite() and add_custom().
+## DRAWING: the map is drawn in rows, one per unit of depth, back to front. Each row has two layers. The
+## lower one holds rocks and deposits; it is drawn once and kept until the land changes (things_changed) or
+## the view turns. The upper one holds what may move: every frame the view asks the core and each system
+## (collect_draw) for drawables, sorts them back to front and shares them out over the rows. Systems add
+## drawables with add_sprite() and add_custom().
 
 const ZOOM_MIN := 0.28
 const ZOOM_MAX := 1.7
 const CHUNK := 20
+## Chunks of rocks kept beyond those in view before the oldest are dropped.
+const SPARE_CHUNKS := 24
+## Turned either way, depths lie within this many rows.
+const ROWS := World.W + World.H
 const SHADOW := Color(0.075, 0.06, 0.065)
 const BLUEPRINT := Color(0.55, 0.8, 1.0, 0.5)
 const REMOVING := Color(1.0, 0.45, 0.4, 0.75)
@@ -28,20 +35,26 @@ var overlay_painters: Array = []
 var clock: float = 0.0
 
 var _ground: Node2D
-var _entities: Node2D
+var _floor: _Layer
+var _still: Array = []             # row -> _Still or null: rocks and deposits
+var _moving: Array = []            # row -> _Layer or null: everything else
+var _used: Array = []              # rows whose upper layer has something in it
+var _rocks: Dictionary = {}        # chunk key -> Array of rows it is drawn in
+var _stale: Dictionary = {}        # chunk key -> true: rocks to draw again
+var _rocks_rot: int = 0
 var _overlay: Node2D
 var _chunks: Dictionary = {}       # chunk key -> MeshInstance2D
 var _dirty: Dictionary = {}        # chunk key -> true
-var _things: Dictionary = {}       # chunk key -> Array[Vector2i] cells with decor or deposits
-var _things_ready: bool = false
 var _by_chunk: Dictionary = {}     # chunk key -> Array[Building]
 var _view_px: Rect2 = Rect2()
 
 
 func _ready() -> void:
 	_ground = Node2D.new(); add_child(_ground)
-	_entities = _Layer.new(); _entities.painter = _draw_entities; add_child(_entities)
-	_overlay = _Layer.new(); _overlay.painter = _draw_overlay; add_child(_overlay)
+	_floor = _Layer.new(); _floor.view = self; _floor.z_index = 1; add_child(_floor)
+	_still.resize(ROWS + 1)
+	_moving.resize(ROWS + 1)
+	_overlay = _Overlay.new(); _overlay.painter = _draw_overlay; _overlay.z_index = 2 * ROWS + 10; add_child(_overlay)
 	World.building_added.connect(_on_added)
 	World.building_removed.connect(_on_removed)
 	World.revealed.connect(_on_revealed)
@@ -53,8 +66,8 @@ func _ready() -> void:
 func reload() -> void:
 	for k in _chunks:
 		_chunks[k].queue_free()
-	_chunks.clear(); _dirty.clear(); _things.clear(); _by_chunk.clear()
-	_things_ready = false
+	_chunks.clear(); _dirty.clear(); _by_chunk.clear()
+	_drop_rocks()
 	for id in World.buildings:
 		_on_added(World.buildings[id])
 
@@ -131,7 +144,8 @@ func _process(delta: float) -> void:
 	var b := Vector2i(clampi(ceili(hi.x), 0, World.W - 1), clampi(ceili(hi.y), 0, World.H - 1))
 	visible_cells = Rect2i(a, b - a + Vector2i.ONE)
 	_update_chunks()
-	_entities.queue_redraw()
+	_update_rocks()
+	_share_out()
 	_overlay.queue_redraw()
 
 
@@ -243,6 +257,7 @@ func _on_removed(b: Building) -> void:
 func _on_revealed(cells: Array) -> void:
 	for c in cells:
 		_dirty[_key_of(c)] = true
+		_stale[_key_of(c)] = true
 		# The soft edge of neighbouring chunks changes too.
 		if c.x % CHUNK == 0 and c.x > 0: _dirty[_key_of(c + Vector2i(-1, 0))] = true
 		if c.y % CHUNK == 0 and c.y > 0: _dirty[_key_of(c + Vector2i(0, -1))] = true
@@ -250,39 +265,124 @@ func _on_revealed(cells: Array) -> void:
 		if c.y % CHUNK == CHUNK - 1 and c.y < World.H - 1: _dirty[_key_of(c + Vector2i(0, 1))] = true
 
 
-func _index_things() -> void:
-	_things.clear()
-	for c in World.decor:
-		var k := _key_of(c)
-		if not _things.has(k): _things[k] = []
-		_things[k].append(c)
-	for c in World.deposits:
-		if not World.decor.has(c):
-			var k := _key_of(c)
-			if not _things.has(k): _things[k] = []
-			_things[k].append(c)
-	_things_ready = true
+## Tell the view that rocks or deposits changed (map generation, a scan that found something): which cells,
+## or none for all of them.
+func things_changed(cells: Array = []) -> void:
+	if cells.is_empty():
+		for k in _rocks:
+			_stale[k] = true
+	for c in cells:
+		_stale[_key_of(c)] = true
 
 
-## Tell the view that decor or deposits changed (map generation, a scan that found something).
-func things_changed() -> void:
-	_things_ready = false
+## Row of a depth under the current turn of the view.
+func _row_of(depth: float) -> int:
+	var first := 0
+	match rot & 3:
+		1: first = 1 - World.H
+		2: first = 2 - World.W - World.H
+		3: first = 1 - World.W
+	return clampi(floori(depth + 0.001) - first, 0, ROWS)
 
 
-func _draw_entities(ci: CanvasItem) -> void:
-	if not _things_ready:
-		_index_things()
-	var out: Array = []
+func _drop_rocks() -> void:
+	for s in _still:
+		if s != null and not s.chunks.is_empty():
+			s.chunks.clear()
+			s.queue_redraw()
+	_rocks.clear()
+	_stale.clear()
+	_rocks_rot = rot
+
+
+func _update_rocks() -> void:
+	if _rocks_rot != rot:
+		_drop_rocks()
+	var want := {}
 	for k in _chunk_keys_in_view():
-		for c in _things.get(k, []):
+		want[k] = true
+		if not _rocks.has(k) or _stale.has(k):
+			_build_rocks(k)
+	if _rocks.size() > want.size() + SPARE_CHUNKS:
+		for k in _rocks.keys():
+			if not want.has(k):
+				_clear_rocks(k)
+				_rocks.erase(k)
+				_stale.erase(k)
+
+
+func _clear_rocks(k: int) -> void:
+	for r in _rocks.get(k, []):
+		_still[r].chunks.erase(k)
+		_still[r].queue_redraw()
+
+
+func _build_rocks(k: int) -> void:
+	_clear_rocks(k)
+	_stale.erase(k)
+	var rows := {}
+	var x0 := (k % 1000) * CHUNK
+	var y0 := (k / 1000) * CHUNK
+	for y in range(y0, mini(y0 + CHUNK, World.H)):
+		for x in range(x0, mini(x0 + CHUNK, World.W)):
+			var c := Vector2i(x, y)
 			if World.seen[World.idx(c)] == 0:
 				continue
+			var row := _row_of(Iso.depth(Vector2(c), rot))
 			var dep: Dictionary = World.deposits.get(c, {})
 			if not dep.is_empty() and dep.get("found", false):
-				add_custom(out, Vector2(c), 0.0, _paint_deposit.bind(c, dep), -0.7)
+				var under := maxi(row - 1, 0)
+				if not rows.has(under): rows[under] = []
+				rows[under].append([_paint_deposit.bind(c, dep)])
 			var dec: Dictionary = World.decor.get(c, {})
 			if not dec.is_empty():
-				add_sprite(out, Vector2(c), 0.0, dec["sprite"], dec.get("facing", 0), dec.get("tint", Color.WHITE))
+				var s: Array = Art.sprites.get(String(dec["sprite"]) + "_" + Iso.suffix(dec.get("facing", 0), rot), [])
+				if not s.is_empty():
+					if not rows.has(row): rows[row] = []
+					rows[row].append([Rect2(Iso.to_screen(Vector2(c), rot) + Vector2(s[4], s[5]), Vector2(s[2], s[3])),
+						Rect2(s[0], s[1], s[2], s[3]), dec.get("tint", Color.WHITE)])
+	for r in rows:
+		if _still[r] == null:
+			_still[r] = _Still.new()
+			_still[r].z_index = 2 + r * 2
+			add_child(_still[r])
+		_still[r].chunks[k] = rows[r]
+		_still[r].queue_redraw()
+	_rocks[k] = rows.keys()
+
+
+## Collects everything that may move and hands it to the rows.
+func _share_out() -> void:
+	for r in _used:
+		_moving[r].list = []
+		_moving[r].queue_redraw()
+	_used.clear()
+	var floors: Array = []
+	var last: _Layer = null
+	var last_row := -1
+	for d in _collect():
+		if d[0] < -ROWS - 100.0:
+			floors.append(d)
+			continue
+		var r := _row_of(d[0])
+		if r != last_row:
+			last_row = r
+			if _moving[r] == null:
+				_moving[r] = _Layer.new()
+				_moving[r].view = self
+				_moving[r].z_index = 3 + r * 2
+				add_child(_moving[r])
+			last = _moving[r]
+			_used.append(r)
+			last.queue_redraw()
+		last.list.append(d)
+	_floor.list = floors
+	_floor.queue_redraw()
+
+
+## Drawables of this frame, back to front.
+func _collect() -> Array:
+	var out: Array = []
 	for b in visible_buildings:
 		var def: Dictionary = b.def
 		var base: String = def.get("sprite", "")
@@ -292,7 +392,7 @@ func _draw_entities(ci: CanvasItem) -> void:
 				tint = BLUEPRINT
 			elif b.remove_marked:
 				tint = REMOVING
-			var bias := (-1000.0 if b.level == 0 else -0.6) if def["height"] == "floor" else 0.0
+			var bias := (-2000.0 if b.level == 0 else -0.6) if def["height"] == "floor" else 0.0
 			add_sprite(out, b.centre(), float(b.level), base, b.facing + int(def.get("sprite_turn", 0)), tint,
 				float(def.get("sprite_scale", 1.0)), bias)
 		if not b.built and (b.progress > 0.0 or not b.delivered.is_empty()):
@@ -301,23 +401,22 @@ func _draw_entities(ci: CanvasItem) -> void:
 		if s["obj"].has_method("collect_draw"):
 			s["obj"].collect_draw(self, out)
 	out.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
-	for d in out:
-		if d[1] == 0:
-			Art.draw_sprite(ci, d[2], d[3], rot, d[4], d[5], d[6])
-		else:
-			d[2].call(ci)
+	return out
 
 
 func _paint_deposit(ci: CanvasItem, c: Vector2i, dep: Dictionary) -> void:
 	var p := cell_pos(Vector2(c))
 	var col: Color = Defs.items.get(dep["item"], {}).get("color", Color.GRAY)
 	var n := 3 + int(dep.get("quality", 1)) * 2 if dep.get("quality_known", false) else 4
+	# A dark stain sets the lumps off from ground of a similar colour, such as copper on red sand.
+	ci.draw_colored_polygon(Art._ellipse(p, 52.0, 26.0, 16), Color(0.08, 0.04, 0.04, 0.3))
 	for i in n:
 		var h := hash(c.x * 31 + c.y * 977 + i * 131)
 		var off := Vector2(float(h % 70) - 35.0, float((h / 70) % 30) - 15.0)
-		var r := 5.0 + float((h / 2100) % 5)
-		ci.draw_colored_polygon(Art._ellipse(p + off, r * 1.5, r * 0.8, 8), col.darkened(0.25))
+		var r := 6.5 + float((h / 2100) % 5)
+		ci.draw_colored_polygon(Art._ellipse(p + off, r * 1.5, r * 0.8, 8), col.darkened(0.35))
 		ci.draw_colored_polygon(Art._ellipse(p + off + Vector2(-1, -2), r * 1.1, r * 0.55, 8), col)
+		ci.draw_colored_polygon(Art._ellipse(p + off + Vector2(-2, -4), r * 0.5, r * 0.22, 6), col.lightened(0.35))
 
 
 func _paint_progress(ci: CanvasItem, b: Building) -> void:
@@ -340,7 +439,31 @@ func _draw_overlay(ci: CanvasItem) -> void:
 		painter.call(ci)
 
 
-class _Layer extends Node2D:
+class _Overlay extends Node2D:
 	var painter: Callable
 	func _draw() -> void:
 		painter.call(self)
+
+
+## Drawables of one row (or all floors), redrawn every frame it is in use.
+class _Layer extends Node2D:
+	var view: WorldView
+	var list: Array = []
+	func _draw() -> void:
+		for d in list:
+			if d[1] == 0:
+				Art.draw_sprite(self, d[2], d[3], view.rot, d[4], d[5], d[6])
+			else:
+				d[2].call(self)
+
+
+## Rocks and deposits of one row, by chunk.
+class _Still extends Node2D:
+	var chunks: Dictionary = {}
+	func _draw() -> void:
+		for k in chunks:
+			for e in chunks[k]:
+				if e.size() == 1:
+					e[0].call(self)
+				else:
+					draw_texture_rect_region(Art.texture, e[0], e[1], e[2])
