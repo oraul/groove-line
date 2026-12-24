@@ -3,7 +3,8 @@ extends Node
 ##
 ## items[id] = {
 ##   name: String, color: Color,
-##   shape: "ore" | "ingot" | "plate" | "rod" | "coil" | "box" | "drop" | "gem" | "log" | "food" | "instrument",
+##   shape: "ore" | "ingot" | "plate" | "rod" | "coil" | "box" | "drop" | "gem" | "log" | "food" | ...,
+##     or an instrument or set by its own id; the full list is in src/view/tokens.gd
 ##   fluid: bool (optional, default false) }
 ##
 ## recipes[id] = { name: String, machine: String, in: {item: n}, out: {item: n}, time: seconds }

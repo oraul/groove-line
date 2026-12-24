@@ -8,6 +8,8 @@ extends Node
 ## Our own pictures live in the atlas beside the placeholders. art/map.json, which tools/make_atlas.py copies into
 ## atlas.json, says who uses them: `dress` applies it to the building table, `swaps` to pictures drawn by name.
 
+const Tokens := preload("res://src/view/tokens.gd")
+
 var texture: Texture2D
 ## name -> [x, y, w, h, offset_x, offset_y]
 var sprites: Dictionary = {}
@@ -89,60 +91,21 @@ func icon(base: String, facing: int = 0) -> AtlasTexture:
 	return t
 
 
-## Draws an item as a small shaded token centred on `pos`. `size` is its width in pixels.
-## Items have no art in the pack, so every item is drawn from its colour and shape in Defs.items.
+## Draws an item as a small token centred on `pos`. `size` is its width in pixels.
+## Items have no art in the pack: view/tokens.gd draws each from its colour and shape in Defs.items. The shape of an
+## instrument or a set is its own id.
 func draw_item(ci: CanvasItem, item_id: String, pos: Vector2, size: float = 22.0) -> void:
-	var def: Dictionary = Defs.items.get(item_id, {})
-	var col: Color = def.get("color", Color(0.8, 0.8, 0.8))
-	var dark := col.darkened(0.35)
-	var light := col.lightened(0.3)
-	var h := size * 0.5
-	ci.draw_colored_polygon(_ellipse(pos + Vector2(0, h * 0.55), h * 0.95, h * 0.4), Color(0, 0, 0, 0.28))
-	match def.get("shape", "box"):
-		"ore":
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h, h * 0.3), pos + Vector2(-h * 0.5, -h * 0.6),
-				pos + Vector2(h * 0.3, -h * 0.8), pos + Vector2(h, -h * 0.1), pos + Vector2(h * 0.6, h * 0.6), pos + Vector2(-h * 0.4, h * 0.7)]), dark)
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h * 0.5, -h * 0.6), pos + Vector2(h * 0.3, -h * 0.8),
-				pos + Vector2(h * 0.2, 0), pos + Vector2(-h * 0.5, h * 0.1)]), col)
-		"ingot":
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h, 0), pos + Vector2(-h * 0.2, -h * 0.45),
-				pos + Vector2(h, 0), pos + Vector2(h, h * 0.4), pos + Vector2(h * 0.2, h * 0.8), pos + Vector2(-h, h * 0.4)]), dark)
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h, 0), pos + Vector2(-h * 0.2, -h * 0.45),
-				pos + Vector2(h, 0), pos + Vector2(h * 0.2, h * 0.45)]), light)
-		"plate":
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h, h * 0.1), pos + Vector2(0, -h * 0.4),
-				pos + Vector2(h, h * 0.1), pos + Vector2(h, h * 0.3), pos + Vector2(0, h * 0.8), pos + Vector2(-h, h * 0.3)]), dark)
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h, h * 0.1), pos + Vector2(0, -h * 0.4),
-				pos + Vector2(h, h * 0.1), pos + Vector2(0, h * 0.6)]), col)
-		"rod":
-			ci.draw_line(pos + Vector2(-h * 0.8, h * 0.5), pos + Vector2(h * 0.8, -h * 0.5), dark, size * 0.3)
-			ci.draw_line(pos + Vector2(-h * 0.8, h * 0.38), pos + Vector2(h * 0.8, -h * 0.62), light, size * 0.1)
-		"coil":
-			ci.draw_arc(pos, h * 0.65, 0, TAU, 16, dark, size * 0.26)
-			ci.draw_arc(pos, h * 0.65, PI, TAU, 10, light, size * 0.1)
-		"drop":
-			ci.draw_colored_polygon(_ellipse(pos + Vector2(0, h * 0.15), h * 0.7, h * 0.7), col)
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h * 0.5, -h * 0.25), pos + Vector2(0, -h), pos + Vector2(h * 0.5, -h * 0.25)]), col)
-			ci.draw_circle(pos + Vector2(-h * 0.25, 0), h * 0.18, light)
-		"gem":
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(0, -h), pos + Vector2(h * 0.7, -h * 0.2),
-				pos + Vector2(0, h * 0.8), pos + Vector2(-h * 0.7, -h * 0.2)]), col)
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(0, -h), pos + Vector2(h * 0.7, -h * 0.2), pos + Vector2(0, -h * 0.1)]), light)
-		"log":
-			ci.draw_line(pos + Vector2(-h * 0.8, h * 0.3), pos + Vector2(h * 0.6, -h * 0.4), dark, size * 0.42)
-			ci.draw_circle(pos + Vector2(h * 0.6, -h * 0.4), size * 0.21, light)
-		"food":
-			ci.draw_colored_polygon(_ellipse(pos, h * 0.85, h * 0.6), dark)
-			ci.draw_colored_polygon(_ellipse(pos + Vector2(0, -h * 0.15), h * 0.7, h * 0.42), col)
-		"instrument":
-			ci.draw_colored_polygon(_ellipse(pos + Vector2(-h * 0.2, h * 0.25), h * 0.6, h * 0.5), col)
-			ci.draw_line(pos + Vector2(0, 0), pos + Vector2(h * 0.8, -h * 0.9), dark, size * 0.16)
-			ci.draw_circle(pos + Vector2(-h * 0.2, h * 0.25), h * 0.18, dark)
-		_:
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h * 0.8, -h * 0.1), pos + Vector2(0, -h * 0.55),
-				pos + Vector2(h * 0.8, -h * 0.1), pos + Vector2(h * 0.8, h * 0.45), pos + Vector2(0, h * 0.9), pos + Vector2(-h * 0.8, h * 0.45)]), dark)
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-h * 0.8, -h * 0.1), pos + Vector2(0, -h * 0.55),
-				pos + Vector2(h * 0.8, -h * 0.1), pos + Vector2(0, h * 0.35)]), col)
+	Tokens.paint(ci, item_id, pos, size)
+
+
+## The outline of an item filled with one colour, for what nobody has seen yet.
+func draw_item_silhouette(ci: CanvasItem, item_id: String, pos: Vector2, size: float, color: Color) -> void:
+	Tokens.paint_silhouette(ci, item_id, pos, size, color)
+
+
+## Whether an item is an instrument, by its shape. Sets of instruments are not.
+func is_instrument(item_id: String) -> bool:
+	return Tokens.is_instrument(item_id)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float, n: int = 14) -> PackedVector2Array:

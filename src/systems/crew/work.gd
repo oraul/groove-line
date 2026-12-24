@@ -222,7 +222,7 @@ func _drop_off(item: String, from: Vector2i, a: Astronaut = null) -> Building:
 static func _enough(from: Building, item: String) -> int:
 	if from.cls() == "miner":
 		return ENOUGH_RAW
-	return ENOUGH_INSTRUMENTS if Defs.items.get(item, {}).get("shape", "") == "instrument" else ENOUGH
+	return ENOUGH_INSTRUMENTS if Art.is_instrument(item) else ENOUGH
 
 
 func _avoided(a: Astronaut, b: Building) -> bool:

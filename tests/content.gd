@@ -3,7 +3,7 @@ extends RefCounted
 ## game can be played from landing to the last shipment without a part that cannot be made yet.
 
 const Content := preload("res://src/data/content.gd")
-const SHAPES := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "instrument"]
+const Tokens := preload("res://src/view/tokens.gd")
 ## Classes the owning system draws itself.
 const SELF_DRAWN := ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track"]
 ## Params each class cannot work without.
@@ -66,7 +66,7 @@ func _items() -> void:
 	var ids: Array = Content.items().keys()
 	for i in ids.size():
 		var a: Dictionary = Defs.items[ids[i]]
-		check(SHAPES.has(a["shape"]), "item '%s' has unknown shape '%s'" % [ids[i], a["shape"]])
+		check((Tokens.GOODS + Tokens.INSTRUMENTS + Tokens.CASES.keys()).has(a["shape"]), "item '%s' has unknown shape '%s'" % [ids[i], a["shape"]])
 		for j in range(i + 1, ids.size()):
 			var b: Dictionary = Defs.items[ids[j]]
 			check(a["name"] != b["name"], "items '%s' and '%s' share a name" % [ids[i], ids[j]])

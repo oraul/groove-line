@@ -31,7 +31,7 @@ const SETS := {
 		"items": {
 			"iron_ore": Color("a86a55"), "coal": Color("4a4852"), "crude_oil": Color("5a4668"), "steel_cable": Color("4f6684"),
 			"brass_ingot": Color("e6bd4c"), "brass_tube": Color("f0c640"), "piano": Color("4a4450"), "pickup": Color("565a78"),
-			"plastic": Color("f4efe2"), "concrete": Color("c4bcaa"), "wood": Color("b57c45"),
+			"plastic": Color("f4efe2"), "concrete": Color("b2aa9a"), "wood": Color("b57c45"),
 		},
 	},
 }

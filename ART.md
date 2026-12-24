@@ -250,7 +250,8 @@ no blood, no wreck still burning. The memorial and the graves are plain, pale an
 
 Icons of the interface stay flat, drawn in code in one colour, 24 px and larger. They are signs, not pictures. Building
 buttons show the piece itself (its `SE` picture), so they change by themselves. Item tokens stay in code: shape says what
-kind of thing it is, colour which one. Their hues must stay apart; `tests/art.gd` checks the colony set.
+kind of thing it is, colour which one; every instrument has a shape of its own, a set is an open case with its lead
+instrument inside, and all have the same light rim. `tests/tokens.gd` checks that colours of one shape stay apart in both sets.
 
 ## Night
 
