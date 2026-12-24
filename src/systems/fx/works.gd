@@ -60,6 +60,9 @@ func clear() -> void:
 
 
 func look_of(b: Building) -> String:
+	# A picture with working frames shows its own fire and smoke.
+	if Art.frames(b.def.get("sprite", "")) > 0:
+		return ""
 	var c := b.cls()
 	return LOOK.get(b.def.get("machine", c), LOOK.get(c, "")) if c == "machine" else LOOK.get(c, "")
 

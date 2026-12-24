@@ -14,6 +14,8 @@ extends Node2D
 
 const PortPads := preload("res://src/view/port_pads.gd")
 const WORK_LIGHT := 0.6
+## Working frames of a picture shown each second.
+const FRAME_RATE := 5.0
 const ZOOM_MIN := 0.28
 const ZOOM_MAX := 1.7
 const CHUNK := 20
@@ -426,6 +428,8 @@ func _collect() -> Array:
 				tint = BLUEPRINT
 			elif b.remove_marked:
 				tint = REMOVING
+			elif b.data.get("working", false) and Art.frames(base) > 0:
+				base = "%s_w%d" % [base, 1 + (int(clock * FRAME_RATE) + b.id) % Art.frames(base)]
 			var bias := (-2000.0 if b.level == 0 else -0.6) if def["height"] == "floor" else 0.0
 			add_sprite(out, b.centre(), float(b.level), base, b.facing + int(def.get("sprite_turn", 0)), tint,
 				float(def.get("sprite_scale", 1.0)), bias)

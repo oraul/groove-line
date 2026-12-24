@@ -1,7 +1,7 @@
 extends RefCounted
 ## One piece in all four facings on open ground, with belts, a machine and an astronaut beside it, to judge a new
 ## picture in the game: --piece=ID (smelter), --turn=N, --zoom=Z, --floor=1 for foundations that show the
-## footprint, --part=0..1 for the time of day.
+## footprint, --part=0..1 for the time of day, --work=1 to show the pieces at work.
 
 func setup(main: Node) -> void:
 	var id: String = main.args.get("piece", "smelter")
@@ -33,6 +33,11 @@ func setup(main: Node) -> void:
 		Sim.time = (3.0 + float(main.args["part"])) * Sim.DAY
 	else:
 		Sim.time = 0.3 * Sim.DAY
+	if main.args.has("work"):
+		main.get_tree().process_frame.connect(func() -> void:
+			for k in World.buildings:
+				if World.buildings[k].def_id == id:
+					World.buildings[k].data["working"] = true)
 	main.view.set_focus(Vector2(mid))
 	main.view.set_zoom(float(main.args.get("zoom", "1.0")))
 	if main.hud != null:

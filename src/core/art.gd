@@ -17,6 +17,7 @@ var sprites: Dictionary = {}
 var swaps: Dictionary = {}
 var _looks: Dictionary = {}
 var _icons: Dictionary = {}
+var _frames: Dictionary = {}
 
 
 func _ready() -> void:
@@ -37,6 +38,7 @@ func use_map(map: Dictionary) -> void:
 		if has(map["pictures"][base].get("sprite", "")):
 			swaps[base] = map["pictures"][base]
 	_icons.clear()
+	_frames.clear()
 
 
 ## Gives a building definition its own picture, if the map has one: sprite, turn, scale and tint are all replaced,
@@ -58,6 +60,16 @@ func dress(id: String, def: Dictionary) -> void:
 
 func has(base: String) -> bool:
 	return sprites.has(base + "_SE")
+
+
+## How many working frames a picture has, named "<base>_w1", "<base>_w2" and so on: 0 for a still one.
+func frames(base: String) -> int:
+	if not _frames.has(base):
+		var n := 0
+		while sprites.has("%s_w%d_SE" % [base, n + 1]):
+			n += 1
+		_frames[base] = n
+	return _frames[base]
 
 
 ## Draws an atlas sprite with its anchor at `pos`. `facing` is the piece's facing on the map and `rot`
