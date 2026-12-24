@@ -58,6 +58,11 @@ func step(n: int = 1) -> void:
 				s["obj"].tick(TICK)
 
 
+## How far the current tick has run, 0..1, for smooth drawing between ticks.
+func tick_fraction() -> float:
+	return clampf(_acc / TICK, 0.0, 1.0)
+
+
 func _process(delta: float) -> void:
 	if not running or speed == 0:
 		return
