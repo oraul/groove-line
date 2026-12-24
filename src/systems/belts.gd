@@ -91,6 +91,7 @@ func _ready() -> void:
 	World.building_added.connect(_on_changed)
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
+	World.building_moved.connect(_on_moved)
 	World.world_reset.connect(_forget)
 
 
@@ -176,6 +177,13 @@ func _on_removed(b: Building) -> void:
 		for p in b.ports():
 			if p["kind"] == "belt":
 				_touch(p["to"])
+
+
+## A turned building may meet other belts than before. It happens rarely, so all links are made again.
+func _on_moved(b: Building) -> void:
+	if CLASSES.has(b.cls()) or _has_belt_port(b):
+		_full = true
+		_redraw()
 
 
 func _has_belt_port(b: Building) -> bool:
@@ -702,11 +710,13 @@ func takes_from(b: Building, level: int, dir: int) -> bool:
 	return p != null and _entry(p, level, dir) >= 0
 
 
-func plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int) -> Array:
+## `from_dir` is the direction goods enter the first cell in and `to_dir` the one they must leave the last
+## cell in, for a line that starts or ends at one particular port; -1 leaves it open.
+func plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir: int = -1, to_dir: int = -1) -> Array:
 	_sync()
 	var r := Router.new()
 	r.belts = self
-	return r.plan(def_id, from, to, level)
+	return r.plan(def_id, from, to, level, from_dir, to_dir)
 
 
 func port_connected(b: Building, port_index: int) -> bool:

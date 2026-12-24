@@ -41,6 +41,7 @@ func _ready() -> void:
 	World.building_added.connect(_on_added)
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
+	World.building_moved.connect(_on_moved)
 	World.world_reset.connect(_clear)
 	World.world_loaded.connect(_on_loaded)
 
@@ -96,6 +97,14 @@ func _on_changed(b: Building) -> void:
 	if b.built and not known and c != "rover_bay" and _refresh_in < 0.0:
 		# While a crew lays track piece by piece, look at it about once a second.
 		_refresh_in = 1.0
+
+
+## A turned station may stand next to other track, and trains stop on another side of it.
+func _on_moved(b: Building) -> void:
+	if b.cls() == "track":
+		painter.touched(b)
+	elif b.cls() == "station" and b.built:
+		_refresh_in = 0.0
 
 
 func _on_removed(b: Building) -> void:

@@ -13,6 +13,9 @@ signal building_added(b: Building)
 ## Emitted when a blueprint is finished or a building's visible state changes.
 signal building_changed(b: Building)
 signal building_removed(b: Building)
+## Emitted by rotate(), before building_changed: the building now covers other cells and its ports face
+## another way. Systems that remember where a building stands or what it joins look at it again.
+signal building_moved(b: Building)
 ## Cells newly uncovered.
 signal revealed(cells: Array)
 ## kind: "crew" | "stock" | "line" | "power" | "info" | "good". The HUD shows these in the alert strip.
@@ -284,6 +287,35 @@ func remove(b: Building, give_back: bool = true) -> void:
 		for k in back:
 			refund(k, int(back[k]))
 	building_removed.emit(b)
+
+
+## Whether a building can be turned a quarter turn where it stands. Returns { ok: bool, reason: String }.
+func can_rotate(b: Building) -> Dictionary:
+	if not b.def.get("rotatable", true):
+		return {"ok": false, "reason": "This one cannot be turned."}
+	var s := b.size()
+	if s.x == s.y:
+		return {"ok": true, "reason": ""}
+	if b.def["height"] == "floor" and not can_remove(b)["ok"]:
+		return {"ok": false, "reason": "Something stands on it."}
+	# The turned footprint keeps the same minimum corner, so four turns lead back to the start.
+	_stamp(b, 0)
+	var r := can_place(b.def_id, b.cell, (b.facing + 1) & 3, b.level)
+	_stamp(b, b.id)
+	return r if r["ok"] else {"ok": false, "reason": "No room to turn. " + r["reason"]}
+
+
+## Turns a building or blueprint a quarter turn in place. It keeps its id, contents, recipe and data.
+## Returns false when can_rotate() says no. Belts and pipes around it stay where they are.
+func rotate(b: Building) -> bool:
+	if not buildings.has(b.id) or not can_rotate(b)["ok"]:
+		return false
+	_stamp(b, 0)
+	b.facing = (b.facing + 1) & 3
+	_stamp(b, b.id)
+	building_moved.emit(b)
+	building_changed.emit(b)
+	return true
 
 
 func _stamp(b: Building, value: int) -> void:
