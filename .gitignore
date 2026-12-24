@@ -1,0 +1,5 @@
+.godot/
+*.import.tmp
+node_modules/
+/android/
+*.translation

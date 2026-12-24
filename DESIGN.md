@@ -1,0 +1,239 @@
+# Groove Line: game design
+
+An isometric factory game for the phone. A crew of astronauts on a red planet builds a factory, builds a
+space elevator, and ships musical instruments up it. Portrait, one thumb, played in a mobile browser.
+
+## Goal: the space elevator
+
+The elevator is built in five sections. Each finished section carries a new class of instrument.
+
+| Step | Section | Needs | Then ship |
+| --- | --- | --- | --- |
+| 1 | Foundation and base | Concrete, iron plates | Bells, chimes, cymbals |
+| 2 | Tower frame | Steel beams | Drums, tambourines, drum kits |
+| 3 | Cable and winch | Steel cable, motors | Guitars, violins, banjos, pianos |
+| 4 | Cargo cabin | Frames, plastic | Trumpets, horns, marching sets |
+| 5 | Control station | Circuits, power link | Electric guitars, electric pianos, synthesizers |
+
+Each finished section adds a visible piece to the tower. When a set ships, the elevator plays a short
+phrase on those instruments; each later shipment adds its instruments. The last shipment (tier 8) is
+the full orchestra and plays the complete piece. That is the end of the game; play continues after.
+
+## Map
+
+One 300 by 300 map, five biomes, colony starts in the middle of the red plains beside the elevator site.
+
+| Biome | Opens at | Rich in | Terrain |
+| --- | --- | --- | --- |
+| Red plains | Start | Iron, copper, limestone, a little coal, groundwater | Flat, easy to build on |
+| Canyons | 2.7 Lookout | Coal, sulfur | Narrow floors between cliffs |
+| Tar basin | 3.3 Scouting | Crude oil | Soft (rough) ground, most buildings need foundations |
+| Frost flats | 5.7 Frost expedition | Water ice, bauxite, tin ore (for brass) | Open and cold, astronauts tire faster |
+| Crystal highlands | 6.5 Rich veins | Quartz, rich deposits of every ore | Plateaus behind cliff walls with a few passes |
+
+Exploring: the map starts in shadow. Each astronaut clears about 8 tiles around them as they walk and
+cleared land stays clear. A satellite dish clears about 40 tiles around itself. Rovers and trains clear
+what they pass. Nothing can be built in shadow. Biome milestones do not clear shadow: they mark the
+direction of the biome and unlock its resources for scanning.
+
+Finding resources: deposits are hidden until scanned.
+
+| Tool | Range | Shows | Unlocks |
+| --- | --- | --- | --- |
+| Hand scanner | ~15 tiles around an astronaut | Deposits of one chosen resource | 0.2 |
+| Radar tower | ~60 tiles, needs power, sweeps slowly | Every deposit of the resources it is set to | 2.7 |
+| Deep radar | Its whole biome | Quality, plus oil and water | 5.7 |
+
+Only resources unlocked by milestones can be searched. A first scan shows the resource only; quality
+(poor, normal, rich: mining speed x0.5, x1, x2) shows when an astronaut stands on it or by deep radar.
+
+Trains (4.7): track is laid like a belt; stations load and unload through belt ports; a train loops a
+list of stations; cargo cars hold one item type, tank cars one fluid. Track is a low piece: astronauts
+hop it but wait for a passing train. Trains never crash; they wait.
+
+## Tiers and milestones
+
+Milestones are bought at the hub with parts from colony storage. Inside a tier any order, except tier 0
+which runs in order as the tutorial. Tiers 1 and 2 open when tier 0 is complete. Tiers 3 and 4 need
+elevator section 1 built and shipped; tier 5 needs section 2; tier 6 section 3; tier 7 section 4;
+tier 8 section 5.
+
+| Tier | Milestone | Unlocks |
+| --- | --- | --- |
+| 0 Landing | 0.1 Hub | Hub, hand mining (dig site), storage |
+| | 0.2 First machines | Hand scanner, miner, smelter |
+| | 0.3 Moving goods | Belts, hub delivery port |
+| | 0.4 Survival | Water pump, canteen; packed rations run out |
+| | 0.5 Shelter | First habitat, a second astronaut |
+| | 0.6 Workbench | Hand crafting, small crate |
+| 1 Workshop | 1.1 Shaping | Constructor: plates, rods |
+| | 1.2 Sorting | Splitter, merger |
+| | 1.3 Foundation | Elevator site, first section order |
+| | 1.4 Farming | Crop dome, kitchen |
+| | 1.5 Bell foundry | Bell and chime recipes |
+| | 1.6 Stockroom | Storage container, personal locker |
+| 2 Groundwork | 2.1 Stone | Limestone mining, concrete |
+| | 2.2 Power | Coal generator, power poles |
+| | 2.3 Speed | Belt Mk2 |
+| | 2.4 Paving | Foundations, ramps, stairs, walkways |
+| | 2.5 Clean water | Water purifier, water tank |
+| | 2.6 Cymbals | Cymbal recipe, packing station |
+| | 2.7 Lookout | Satellite dish, radar tower, the canyons open |
+| 3 Steel | 3.1 Foundry | Steel from iron and coal |
+| | 3.2 Assembly | Assembler (2 inputs): beams, frames |
+| | 3.3 Scouting | The tar basin opens |
+| | 3.4 Deep mining | Miner Mk2 |
+| | 3.5 Second level | Raised platforms, support pillars, belt lift |
+| | 3.6 Care | Medical bay, rescue of collapsed astronauts |
+| 4 Fluids | 4.1 Wells | Oil well, pipes, pump |
+| | 4.2 Refining | Refinery: plastic |
+| | 4.3 Drums | Membrane, drum workshop: drum, tambourine, drum kit |
+| | 4.4 Fuel | Fuel generator, fluid tank |
+| | 4.5 Filters | Smart splitter |
+| | 4.6 Bigger crew | Bunk module, food store, better meals |
+| | 4.7 Monorail | Track, stations, cargo train, tank cars |
+| 5 Strings | 5.1 Wire | Wire drawer, wire, steel cable |
+| | 5.2 Greenhouse | Wood from greenhouse domes, sawmill |
+| | 5.3 Luthier | Strings, tuning pegs; guitar, violin, banjo, piano |
+| | 5.4 Manufacturing | Manufacturer (4 ports; motors use 3) |
+| | 5.5 Crossings | Belt bridge, underground belt |
+| | 5.6 Tuning | Tuning station: tuned instruments |
+| | 5.7 Frost expedition | The frost flats open, deep radar |
+| 6 Brass | 6.1 Alloy | Tin ore, alloy furnace, brass |
+| | 6.2 Tubing | Tube bender, valves |
+| | 6.3 Brass workshop | Trumpet, horn, marching set |
+| | 6.4 Rover | Rover and rover bay |
+| | 6.5 Rich veins | Miner Mk3, the crystal highlands open |
+| | 6.6 High lines | Power towers, switches |
+| 7 Electronics | 7.1 Quartz | Quartz mining, circuit printer |
+| | 7.2 Grid | Solar panels, battery bank |
+| | 7.3 Magnets | Magnets and pickups |
+| | 7.4 Overdrive | A speed setting on every production machine, at higher power cost |
+| | 7.5 Express | Belt Mk3, large warehouse |
+| | 7.6 Studio | Electric guitar, electric piano, synthesizer |
+| 8 Orchestra | 8.1 The score | The full orchestra order is revealed |
+| | 8.2 Rehearsal | A test shipment of one instrument from each family |
+| | 8.3 Final shipment | The full orchestra goes up and the piece plays |
+
+## Resources and production
+
+Raw (map): iron ore, copper ore, limestone, coal, quartz, sulfur, bauxite, tin ore, crude oil, water.
+Grown: wood and crops, in domes that need water and power.
+Refined: iron, copper and steel ingots, brass, concrete, plastic, drinking water.
+Parts: plates, rods, wire, steel cable, tubes, beams, membranes, boards.
+Assemblies: frames, motors, circuits, magnets.
+Crew supplies: packed rations (starting stock only), meals, drinking water.
+
+Machine classes (no recipe has more than four inputs; one recipe per machine at a time, switchable):
+
+| Class | Inputs | Makes | Unlocks |
+| --- | --- | --- | --- |
+| Smelter | 1 | Ingots | 0.2 |
+| Constructor | 1 | Plates, rods, wire, tone bars, tuning pegs, keys | 1.1 |
+| Foundry | 2 | Steel, brass | 3.1 |
+| Assembler | 2 | Beams, frames, shells, strings, valves, pickups | 3.2 |
+| Refinery | 1-2, fluids | Plastic, fuel, membranes | 4.2 |
+| Manufacturer | 3 or 4 | Motors, winch gear, cabin panels; control units, cabin systems, orchestra crates | 5.4 |
+| Instrument workshops | 2-4 | Finished instruments | with each family |
+
+Bigger class, bigger footprint, more power, longer to build. Every input has its own belt port.
+
+Instruments are linked through shared parts; no instrument is an ingredient of another.
+
+| Part | Made from | Used in |
+| --- | --- | --- |
+| Copper wire | Copper ingot | Strings, pickups, circuits |
+| Strings | Steel wire wound with copper wire | Guitar, violin, banjo, piano, electric guitar |
+| Tuning pegs | Iron rods | Guitar, violin, banjo |
+| Boards | Wood | Guitar, violin, piano, electric guitar |
+| Keys | Wood, later plastic | Piano, electric piano, synthesizer |
+| Tone bars | Iron rods | Chime set, electric piano |
+| Shell | Rolled steel plate | Drum, banjo |
+| Membrane | Plastic | Drum, tambourine, banjo |
+| Brass tubing | Brass | Trumpet, horn |
+| Valves | Brass, iron rods | Trumpet, horn |
+| Pickups | Magnets, copper wire | Electric guitar, electric piano |
+| Circuits | Quartz, copper wire | Electric guitar, electric piano, synthesizer |
+| Frame | Steel beams | Piano, drum kit |
+
+| Tier | Instrument | Parts |
+| --- | --- | --- |
+| 1 | Bell | Copper plate, iron rod |
+| 1 | Chime set | Tone bars, iron rods |
+| 2 | Cymbal | Copper plates |
+| 4 | Drum | Shell, membrane |
+| 4 | Tambourine | Membrane, plastic hoop, small copper discs |
+| 5 | Guitar | Boards, strings, tuning pegs |
+| 5 | Violin | Boards, strings, tuning pegs |
+| 5 | Banjo | Shell, membrane, strings, tuning pegs |
+| 5 | Piano | Frame, boards, strings, keys |
+| 6 | Trumpet | Brass tubing, valves |
+| 6 | Horn | Brass tubing, valves |
+| 7 | Electric guitar | Boards, strings, pickups, circuits |
+| 7 | Electric piano | Tone bars, keys, pickups, circuits |
+| 7 | Synthesizer | Keys, circuits, plastic |
+
+Sets, put together at the packing station: drum kit (3 drums, 2 cymbals, frame; tier 4), marching set
+(1 trumpet, 1 drum, 2 cymbals; tier 6), orchestra sections (tier 8). Tuned instruments pass through the
+tuning station; later shipments ask for tuned ones.
+
+## Crew and survival
+
+The player gives orders; astronauts do the work. The player places a blueprint, an astronaut brings
+the parts from storage and assembles it. Astronauts take jobs from a queue on their own: build, carry,
+eat, drink, sleep. They hop over low pieces and go around tall ones. They do not walk through each
+other. More astronauts build faster and need more food, water and beds.
+
+Needs: drinking water (pump, purifier, canteen), food (crop dome, kitchen, canteen), beds (habitats set
+the crew limit). Astronauts take breaks to eat, drink and sleep.
+
+Decline: fine, then hungry or thirsty (slower, warning icon), then collapsed (stops, countdown), then
+dead. About one in-game day without water or three without food before collapse, then a few real
+minutes of countdown. Another astronaut can bring supplies to a collapsed one or carry them to the
+medical bay. A grave marker stays where an astronaut died and the crew panel keeps the name.
+
+The game pauses when the app is closed. Low stocks raise an alert before anyone is hungry. New
+astronauts arrive at the landing pad when there is a free bed and enough food and water; each arrival
+costs a delivery of goods. If the whole crew dies the base stays; after a delay a relief ship lands
+one astronaut with rations. Expeditions: an astronaut sent into the shadow carries rations and water;
+too long a trip ends in a collapse. An astronaut walled in is flagged in the crew panel.
+
+## Factory rules
+
+Collisions: everything is solid. Floor pieces (foundations, walkways) are walked on and built on. Low
+pieces (belts, pipes, rails, small rocks, crates) are hopped over. Tall pieces (machines, habitats,
+walls, the elevator) block. Cliffs block except by ramp or stairs. Belts and pipes cannot cross on one
+level: crossing needs a belt bridge, an underground belt or the raised level. Items on a belt keep a
+gap and queue; nothing piles up or falls off. A foundation cannot be removed while something stands on
+it. Removing a building returns its parts.
+
+Foundations: machines need level ground (flat tiles or foundations). Foundations bridge craters and
+rough ground. Astronauts walk faster on them. Height: ground plus one raised level, joined by ramps,
+stairs and belt lifts.
+
+Splitter: 1 belt in, up to 3 out, alternates, skips a full output. Merger: up to 3 in, 1 out,
+alternates. Smart splitter: a filter per output plus overflow.
+
+## Phone controls
+
+Top strip: alerts; tapping one moves the camera there. Bottom bar: Build, Remove, Crew, Scan, Goals.
+Above the bar while a tool is active: rotate piece, confirm, cancel, undo. Corner: rotate view, pause
+and speed.
+
+| Gesture | Look mode (default) | Tool mode |
+| --- | --- | --- |
+| One-finger drag | Move the camera | Move the outline |
+| Two-finger drag | Move the camera | Move the camera |
+| Pinch | Zoom | Zoom |
+| Tap | Select and inspect | Place a point |
+
+Building: pick an item; an outline appears slightly above the finger (green fits, red collides); drag,
+rotate, confirm; the tool stays active. Belts, pipes and track: tap the start, tap the end, the game
+previews a route with corners; confirm. Foundations fill the rectangle between two taps. Tapping an
+astronaut opens a card with food, water, job and a Go here button. The view turns in quarter steps.
+Outlines can be placed while paused.
+
+## Art
+
+Kenney Space Kit (CC0) packed into assets/atlas.png. Items, belts and anything the pack lacks are
+drawn in code. Our own images replace pieces later: same name, angle and light, four directions.

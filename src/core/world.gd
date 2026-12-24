@@ -1,0 +1,539 @@
+extends Node
+## Autoload "World": the whole state of the map and everything standing on it, plus the rules for
+## placing, removing and colliding. Systems read and change the world only through this API.
+##
+## COLLISION MODEL
+## Each cell has, on each of two levels (0 ground, 1 raised), a floor slot and an object slot.
+##   "floor" pieces (foundations at level 0, platforms at level 1) fill the floor slot.
+##   "low" pieces (belts, pipes, track, crates) and "tall" pieces (machines, walls) fill the object slot.
+## Astronauts walk on free cells, hop over low pieces and are blocked by tall ones.
+## Level 1 only exists where a platform is. A tall piece cannot stand under a platform.
+
+signal building_added(b: Building)
+## Emitted when a blueprint is finished or a building's visible state changes.
+signal building_changed(b: Building)
+signal building_removed(b: Building)
+## Cells newly uncovered.
+signal revealed(cells: Array)
+## kind: "crew" | "stock" | "line" | "power" | "info" | "good". The HUD shows these in the alert strip.
+signal alert(kind: String, text: String, cell: Vector2i)
+signal unlocks_changed()
+signal world_reset()
+
+const W := 300
+const H := 300
+enum T { GROUND, ROUGH, ROCK, CLIFF, PIT }
+## What stands in the way of an astronaut on a cell.
+enum Walk { FREE, SLOW, HOP, BLOCKED }
+const STORAGE_CLASSES := ["hub", "storage"]
+
+var seed_value: int = 1
+var tick: int = 0
+var terrain := PackedByteArray()
+var biome := PackedByteArray()
+## 1 where the shadow has been lifted.
+var seen := PackedByteArray()
+var _floor: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
+var _obj: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
+## Vector2i -> { item: String, quality: int (0 poor, 1 normal, 2 rich), found: bool, quality_known: bool }
+var deposits: Dictionary = {}
+## Vector2i -> { sprite: String, facing: int, tint: Color } for rocks, cliffs and craters drawn on the ground.
+var decor: Dictionary = {}
+var buildings: Dictionary = {}
+var _next_id: int = 1
+var unlocked_buildings: Dictionary = {}
+var unlocked_recipes: Dictionary = {}
+var milestones_done: Dictionary = {}
+## Free-form switches set by milestones and systems, e.g. "overdrive".
+var flags: Dictionary = {}
+## Where the colony started; the camera opens here.
+var start_cell := Vector2i(W / 2, H / 2)
+
+
+func _ready() -> void:
+	reset(1)
+
+
+## Clears everything to flat, unexplored ground. Map generation fills it in afterwards.
+func reset(new_seed: int) -> void:
+	seed_value = new_seed
+	tick = 0
+	var n := W * H
+	terrain.resize(n); terrain.fill(T.GROUND)
+	biome.resize(n); biome.fill(0)
+	seen.resize(n); seen.fill(0)
+	for l in 2:
+		_floor[l].resize(n); _floor[l].fill(0)
+		_obj[l].resize(n); _obj[l].fill(0)
+	deposits.clear()
+	decor.clear()
+	buildings.clear()
+	_next_id = 1
+	unlocked_buildings.clear()
+	unlocked_recipes.clear()
+	milestones_done.clear()
+	flags.clear()
+	start_cell = Vector2i(W / 2, H / 2)
+	world_reset.emit()
+
+
+# ---------------------------------------------------------------- cells
+
+func in_bounds(c: Vector2i) -> bool:
+	return c.x >= 0 and c.y >= 0 and c.x < W and c.y < H
+
+
+func idx(c: Vector2i) -> int:
+	return c.y * W + c.x
+
+
+func terrain_at(c: Vector2i) -> int:
+	return terrain[idx(c)] if in_bounds(c) else T.CLIFF
+
+
+func biome_at(c: Vector2i) -> int:
+	return biome[idx(c)] if in_bounds(c) else 0
+
+
+func is_seen(c: Vector2i) -> bool:
+	return in_bounds(c) and seen[idx(c)] == 1
+
+
+## The object (low or tall piece) on a cell, or null.
+func object_at(c: Vector2i, level: int = 0) -> Building:
+	if not in_bounds(c):
+		return null
+	return buildings.get(_obj[level][idx(c)])
+
+
+## The floor piece (foundation or platform) on a cell, or null.
+func floor_at(c: Vector2i, level: int = 0) -> Building:
+	if not in_bounds(c):
+		return null
+	return buildings.get(_floor[level][idx(c)])
+
+
+## True where the raised level exists.
+func has_level(c: Vector2i, level: int) -> bool:
+	return level == 0 or floor_at(c, 1) != null
+
+
+## Uncovers a disc of cells. Returns how many were new.
+func reveal(centre: Vector2i, radius: float) -> int:
+	var r := int(ceil(radius))
+	var fresh: Array = []
+	for y in range(centre.y - r, centre.y + r + 1):
+		for x in range(centre.x - r, centre.x + r + 1):
+			var c := Vector2i(x, y)
+			if in_bounds(c) and seen[idx(c)] == 0 and Vector2(c - centre).length() <= radius + 0.3:
+				seen[idx(c)] = 1
+				fresh.append(c)
+	if not fresh.is_empty():
+		revealed.emit(fresh)
+	return fresh.size()
+
+
+## How an astronaut can cross a cell. Blueprints do not block.
+func walk(c: Vector2i, level: int = 0) -> int:
+	if not in_bounds(c):
+		return Walk.BLOCKED
+	if level == 1:
+		if floor_at(c, 1) == null:
+			return Walk.BLOCKED
+	else:
+		var t := terrain[idx(c)]
+		if t == T.ROCK or t == T.CLIFF:
+			return Walk.BLOCKED
+		if t == T.PIT and floor_at(c, 0) == null:
+			return Walk.BLOCKED
+	var b := object_at(c, level)
+	if b != null and b.built:
+		if b.def["height"] == "tall":
+			return Walk.BLOCKED
+		return Walk.HOP
+	if level == 0 and terrain[idx(c)] == T.ROUGH and floor_at(c, 0) == null:
+		return Walk.SLOW
+	return Walk.FREE
+
+
+# ---------------------------------------------------------------- placing
+
+## Checks a placement. Returns { ok: bool, reason: String }. `reason` is a short sentence for the player.
+func can_place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0) -> Dictionary:
+	var def: Dictionary = Defs.buildings.get(def_id, {})
+	if def.is_empty():
+		return {"ok": false, "reason": "Unknown building."}
+	var is_floor: bool = def["height"] == "floor"
+	var is_tall: bool = def["height"] == "tall"
+	var on_deposit := false
+	for c in Iso.cells(origin, def["size"], facing):
+		if not in_bounds(c):
+			return {"ok": false, "reason": "Outside the map."}
+		if seen[idx(c)] == 0:
+			return {"ok": false, "reason": "Unexplored. Send an astronaut there first."}
+		var t := terrain[idx(c)]
+		if level == 0:
+			if t == T.ROCK or t == T.CLIFF:
+				return {"ok": false, "reason": "Rock in the way."}
+			if is_floor:
+				if _floor[0][idx(c)] != 0 or _obj[0][idx(c)] != 0:
+					return {"ok": false, "reason": "Something is already here."}
+			else:
+				if _obj[0][idx(c)] != 0:
+					return {"ok": false, "reason": "Something is already here."}
+				if (t == T.ROUGH or t == T.PIT) and _floor[0][idx(c)] == 0 and not def.get("on_rough", false):
+					return {"ok": false, "reason": "Rough ground. Lay a foundation first."}
+				if is_tall and _floor[1][idx(c)] != 0:
+					return {"ok": false, "reason": "Too tall to fit under the platform."}
+		else:
+			if is_floor:
+				if _floor[1][idx(c)] != 0:
+					return {"ok": false, "reason": "Something is already here."}
+				var below := object_at(c, 0)
+				if below != null and below.def["height"] == "tall":
+					return {"ok": false, "reason": "A tall building is underneath."}
+			else:
+				if _floor[1][idx(c)] == 0:
+					return {"ok": false, "reason": "Needs a platform underneath."}
+				if _obj[1][idx(c)] != 0:
+					return {"ok": false, "reason": "Something is already here."}
+		if def.has("needs_deposit"):
+			var d: Dictionary = deposits.get(c, {})
+			if not d.is_empty() and d.get("found", false) and def["needs_deposit"].has(d["item"]):
+				on_deposit = true
+	if def.has("needs_deposit") and not on_deposit:
+		return {"ok": false, "reason": "Must stand on a deposit you have found."}
+	return {"ok": true, "reason": ""}
+
+
+## Places a building. With instant = false it starts as a blueprint the crew must supply and assemble.
+## Returns the Building, or null when can_place fails.
+func place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0, instant: bool = false) -> Building:
+	if not can_place(def_id, origin, facing, level)["ok"]:
+		return null
+	var b := Building.new()
+	b.id = _next_id
+	_next_id += 1
+	b.def_id = def_id
+	b.def = Defs.buildings[def_id]
+	b.cell = origin
+	b.facing = facing & 3
+	b.level = level
+	b.wants = b.def["cost"].duplicate()
+	buildings[b.id] = b
+	_stamp(b, b.id)
+	building_added.emit(b)
+	if instant or (b.wants.is_empty() and b.def.get("build_time", 3.0) <= 0.0):
+		finish(b)
+	return b
+
+
+## Turns a blueprint into a working building.
+func finish(b: Building) -> void:
+	if b.built:
+		return
+	b.built = true
+	b.progress = 1.0
+	b.wants = {}
+	b.delivered = {}
+	building_changed.emit(b)
+
+
+## Asks the crew to dismantle a building. Blueprints vanish at once and return what was delivered.
+func mark_remove(b: Building) -> void:
+	if not b.built:
+		remove(b, true)
+		return
+	b.remove_marked = true
+	building_changed.emit(b)
+
+
+## Whether a building may be removed: a floor cannot go while something stands on it.
+func can_remove(b: Building) -> Dictionary:
+	if b.def["height"] == "floor":
+		for c in b.cells():
+			if _obj[b.level][idx(c)] != 0:
+				return {"ok": false, "reason": "Something stands on it."}
+	return {"ok": true, "reason": ""}
+
+
+## Removes a building at once. With refund = true its cost (or what was delivered, for a blueprint)
+## and its contents go to colony storage where there is room.
+func remove(b: Building, refund: bool = true) -> void:
+	if not buildings.has(b.id):
+		return
+	_stamp(b, 0)
+	buildings.erase(b.id)
+	if refund:
+		var back: Dictionary = b.def["cost"].duplicate() if b.built else b.delivered.duplicate()
+		for buf in [b.inv, b.inbuf, b.outbuf]:
+			for k in buf:
+				back[k] = int(back.get(k, 0)) + int(buf[k])
+		for k in back:
+			if not Defs.items.get(k, {}).get("fluid", false):
+				stock_add(k, int(back[k]))
+	building_removed.emit(b)
+
+
+func _stamp(b: Building, value: int) -> void:
+	var layer: PackedInt32Array = _floor[b.level] if b.def["height"] == "floor" else _obj[b.level]
+	for c in b.cells():
+		layer[idx(c)] = value
+
+
+# ---------------------------------------------------------------- items in and out of buildings
+
+## Whether a building would take one `item` right now (from a belt, a pipe or an astronaut).
+func accepts(b: Building, item: String) -> bool:
+	if int(b.wants.get(item, 0)) > 0:
+		return true
+	if not b.built:
+		return false
+	var c := b.cls()
+	if STORAGE_CLASSES.has(c) or b.def.get("params", {}).get("stores", false):
+		var filter: Array = b.def.get("params", {}).get("accept", [])
+		if not filter.is_empty() and not filter.has(item):
+			return false
+		return b.count(b.inv) < int(b.def.get("capacity", 0))
+	if b.recipe != "":
+		var need: Dictionary = Defs.recipes[b.recipe]["in"]
+		if need.has(item):
+			return int(b.inbuf.get(item, 0)) < maxi(int(need[item]) * 3, int(b.def.get("capacity", 0)))
+	return false
+
+
+## Gives items to a building. Returns how many it took.
+func insert(b: Building, item: String, n: int = 1) -> int:
+	var took := 0
+	while took < n and accepts(b, item):
+		if int(b.wants.get(item, 0)) > 0:
+			b.wants[item] = int(b.wants[item]) - 1
+			if int(b.wants[item]) <= 0:
+				b.wants.erase(item)
+			if b.built:
+				b.inv[item] = int(b.inv.get(item, 0)) + 1
+			else:
+				b.delivered[item] = int(b.delivered.get(item, 0)) + 1
+		elif b.recipe != "" and Defs.recipes[b.recipe]["in"].has(item) and not STORAGE_CLASSES.has(b.cls()):
+			b.inbuf[item] = int(b.inbuf.get(item, 0)) + 1
+		else:
+			b.inv[item] = int(b.inv.get(item, 0)) + 1
+		took += 1
+	return took
+
+
+## The item a building offers at its outputs right now, or "".
+func output_item(b: Building) -> String:
+	if not b.built:
+		return ""
+	for k in b.outbuf:
+		if int(b.outbuf[k]) > 0:
+			return k
+	if STORAGE_CLASSES.has(b.cls()):
+		for k in b.inv:
+			if int(b.inv[k]) > 0:
+				return k
+	return ""
+
+
+## Takes up to n of an item out of a building's output buffer or store. Returns how many came out.
+func take(b: Building, item: String, n: int = 1) -> int:
+	var buf: Dictionary = b.outbuf if int(b.outbuf.get(item, 0)) > 0 else b.inv
+	var got := mini(n, int(buf.get(item, 0)))
+	if got > 0:
+		buf[item] = int(buf[item]) - got
+		if int(buf[item]) <= 0:
+			buf.erase(item)
+	return got
+
+
+# ---------------------------------------------------------------- colony stock
+
+func _storages() -> Array:
+	var out: Array = []
+	for id in buildings:
+		var b: Building = buildings[id]
+		if b.built and STORAGE_CLASSES.has(b.cls()):
+			out.append(b)
+	return out
+
+
+## How many of an item the colony holds across the hub and all storage.
+func stock(item: String) -> int:
+	var n := 0
+	for b in _storages():
+		n += int(b.inv.get(item, 0))
+	return n
+
+
+func has_stock(cost: Dictionary) -> bool:
+	for k in cost:
+		if stock(k) < int(cost[k]):
+			return false
+	return true
+
+
+## Removes items from storage wherever they are. Returns false and takes nothing if there are too few.
+func stock_take(cost: Dictionary) -> bool:
+	if not has_stock(cost):
+		return false
+	for k in cost:
+		var left := int(cost[k])
+		for b in _storages():
+			left -= take(b, k, left)
+			if left <= 0:
+				break
+	return true
+
+
+## Puts items into storage wherever there is room. Returns how many did not fit.
+func stock_add(item: String, n: int) -> int:
+	var left := n
+	for b in _storages():
+		left -= insert(b, item, left)
+		if left <= 0:
+			break
+	return left
+
+
+## Nearest built storage holding at least one of `item`, or null.
+func nearest_storage_with(item: String, from: Vector2i) -> Building:
+	var best: Building = null
+	var best_d := 1e12
+	for b in _storages():
+		if int(b.inv.get(item, 0)) > 0:
+			var d := Vector2(b.cell - from).length_squared()
+			if d < best_d:
+				best_d = d; best = b
+	return best
+
+
+## Nearest built storage that would accept `item`, or null.
+func nearest_storage_for(item: String, from: Vector2i) -> Building:
+	var best: Building = null
+	var best_d := 1e12
+	for b in _storages():
+		if accepts(b, item):
+			var d := Vector2(b.cell - from).length_squared()
+			if d < best_d:
+				best_d = d; best = b
+	return best
+
+
+## All buildings of a class. Pass built_only = false to include blueprints.
+func of_class(c: String, built_only: bool = true) -> Array:
+	var out: Array = []
+	for id in buildings:
+		var b: Building = buildings[id]
+		if b.cls() == c and (b.built or not built_only):
+			out.append(b)
+	return out
+
+
+# ---------------------------------------------------------------- unlocks
+
+func is_unlocked(def_id: String) -> bool:
+	return unlocked_buildings.has(def_id)
+
+
+func unlock_building(def_id: String) -> void:
+	unlocked_buildings[def_id] = true
+	unlocks_changed.emit()
+
+
+func unlock_recipe(recipe_id: String) -> void:
+	unlocked_recipes[recipe_id] = true
+	unlocks_changed.emit()
+
+
+func say(kind: String, text: String, cell: Vector2i = Vector2i(-1, -1)) -> void:
+	alert.emit(kind, text, cell)
+
+
+# ---------------------------------------------------------------- saving
+
+## Vector2i <-> "x,y" for JSON keys and values.
+static func pack(c: Vector2i) -> String:
+	return "%d,%d" % [c.x, c.y]
+
+
+static func unpack(s: String) -> Vector2i:
+	var p := s.split(",")
+	return Vector2i(int(p[0]), int(p[1]))
+
+
+func save_dict() -> Dictionary:
+	var deps := {}
+	for c in deposits:
+		deps[pack(c)] = deposits[c]
+	var dec := {}
+	for c in decor:
+		var d: Dictionary = decor[c]
+		dec[pack(c)] = {"sprite": d["sprite"], "facing": d.get("facing", 0), "tint": d.get("tint", Color.WHITE).to_html()}
+	var bs: Array = []
+	for id in buildings:
+		var b: Building = buildings[id]
+		bs.append({"id": b.id, "def": b.def_id, "cell": pack(b.cell), "facing": b.facing, "level": b.level, "built": b.built,
+			"progress": b.progress, "rm": b.remove_marked, "wants": b.wants, "delivered": b.delivered, "inv": b.inv,
+			"inbuf": b.inbuf, "outbuf": b.outbuf, "recipe": b.recipe, "data": b.data})
+	var systems := {}
+	for s in Sim.systems:
+		if s["obj"].has_method("save_state"):
+			systems[s["name"]] = s["obj"].save_state()
+	return {"v": 1, "seed": seed_value, "tick": tick, "time": Sim.time, "start": pack(start_cell),
+		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_DEFLATE)),
+		"biome": Marshalls.raw_to_base64(biome.compress(FileAccess.COMPRESSION_DEFLATE)),
+		"seen": Marshalls.raw_to_base64(seen.compress(FileAccess.COMPRESSION_DEFLATE)),
+		"deposits": deps, "decor": dec, "buildings": bs, "next_id": _next_id,
+		"ub": unlocked_buildings.keys(), "ur": unlocked_recipes.keys(), "md": milestones_done.keys(), "flags": flags,
+		"systems": systems}
+
+
+func load_dict(d: Dictionary) -> bool:
+	if int(d.get("v", 0)) != 1:
+		return false
+	reset(int(d["seed"]))
+	tick = int(d["tick"])
+	Sim.time = float(d.get("time", 0.0))
+	start_cell = unpack(d["start"])
+	var n := W * H
+	terrain = Marshalls.base64_to_raw(d["terrain"]).decompress(n, FileAccess.COMPRESSION_DEFLATE)
+	biome = Marshalls.base64_to_raw(d["biome"]).decompress(n, FileAccess.COMPRESSION_DEFLATE)
+	seen = Marshalls.base64_to_raw(d["seen"]).decompress(n, FileAccess.COMPRESSION_DEFLATE)
+	for k in d["deposits"]:
+		var dep: Dictionary = d["deposits"][k]
+		dep["quality"] = int(dep.get("quality", 1))
+		deposits[unpack(k)] = dep
+	for k in d["decor"]:
+		var e: Dictionary = d["decor"][k]
+		decor[unpack(k)] = {"sprite": e["sprite"], "facing": int(e.get("facing", 0)), "tint": Color.html(e.get("tint", "ffffff"))}
+	for e in d["buildings"]:
+		if not Defs.buildings.has(e["def"]):
+			continue
+		var b := Building.new()
+		b.id = int(e["id"]); b.def_id = e["def"]; b.def = Defs.buildings[b.def_id]
+		b.cell = unpack(e["cell"]); b.facing = int(e["facing"]); b.level = int(e["level"])
+		b.built = e["built"]; b.progress = float(e["progress"]); b.remove_marked = e.get("rm", false)
+		b.wants = _ints(e["wants"]); b.delivered = _ints(e["delivered"]); b.inv = _ints(e["inv"])
+		b.inbuf = _ints(e["inbuf"]); b.outbuf = _ints(e["outbuf"]); b.recipe = e["recipe"]; b.data = e["data"]
+		buildings[b.id] = b
+		_stamp(b, b.id)
+	_next_id = int(d["next_id"])
+	for k in d["ub"]: unlocked_buildings[k] = true
+	for k in d["ur"]: unlocked_recipes[k] = true
+	for k in d["md"]: milestones_done[k] = true
+	flags = d.get("flags", {})
+	var systems: Dictionary = d.get("systems", {})
+	for s in Sim.systems:
+		if s["obj"].has_method("load_state") and systems.has(s["name"]):
+			s["obj"].load_state(systems[s["name"]])
+	unlocks_changed.emit()
+	return true
+
+
+## JSON turns every number into a float; item counts must be ints again.
+func _ints(src: Dictionary) -> Dictionary:
+	var out := {}
+	for k in src:
+		out[k] = int(src[k])
+	return out
