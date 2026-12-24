@@ -6,6 +6,8 @@ extends RefCounted
 ## Local space: x runs along the piece's direction of travel, y to its right, h is height in pixels.
 ## `sd` is the direction as seen on screen, (facing + view rotation) & 3.
 
+const Palette := preload("res://src/view/palette.gd")
+
 const BELT_H := 6.0
 const RAIL_H := 9.0
 const HALF := 0.29
@@ -14,12 +16,12 @@ const EDGE := 0.37
 const FRAMES := 10
 const CHEVRON_GAP := 0.5
 
-const SURFACE := Color("343941")
-const RAIL := Color("a4adb8")
-const CHEVRON := Color("f4c04a")
+static var SURFACE: Color = Palette.of("belt_surface")
+static var RAIL: Color = Palette.of("belt_rail")
+static var CHEVRON: Color = Palette.of("belt_chevron")
 const SHADE := Color(0, 0, 0, 0.25)
 const BOX := Color("d8dde3")
-const MOUTH := Color("1d2026")
+static var MOUTH: Color = Palette.of("belt_mouth")
 const BLUE := Color(0.45, 0.75, 1.0)
 
 ## Looks: how a piece is tinted.
@@ -304,15 +306,15 @@ func junction(sd: int, outs: Array, body: Color, look: int) -> Array:
 	_box(-0.44, 0.44, -0.44, 0.44, 0, h, body)
 	for d in 4:
 		_mouth(d, 0.442, 0.25, 2.0, 18.0, body.lightened(0.25))
-	var hub := Color("2c3138")
+	var hub := Palette.of("belt_hub")
 	_quad(_pt(-0.36, -0.36, h), _pt(0.36, -0.36, h), _pt(0.36, 0.36, h), _pt(-0.36, 0.36, h), hub)
 	if outs.is_empty():
 		for d: int in [1, 3]:
-			_arrow(_turned(-0.33, 0, d), _turned(-0.09, 0, d), h, Color("9fb0c2"), 0.035, 0.1)
-		_arrow(Vector2(-0.33, 0), Vector2(-0.09, 0), h, Color("9fb0c2"), 0.035, 0.1)
+			_arrow(_turned(-0.33, 0, d), _turned(-0.09, 0, d), h, Palette.of("belt_hint"), 0.035, 0.1)
+		_arrow(Vector2(-0.33, 0), Vector2(-0.09, 0), h, Palette.of("belt_hint"), 0.035, 0.1)
 		_arrow(Vector2(0.0, 0), Vector2(0.34, 0), h, CHEVRON, 0.06, 0.18)
 	else:
-		_arrow(Vector2(-0.33, 0), Vector2(-0.07, 0), h, Color("9fb0c2"), 0.045, 0.12)
+		_arrow(Vector2(-0.33, 0), Vector2(-0.07, 0), h, Palette.of("belt_hint"), 0.045, 0.12)
 		var dirs := [0, 3, 1]
 		for i in 3:
 			var col: Color = outs[i]
@@ -320,7 +322,7 @@ func junction(sd: int, outs: Array, body: Color, look: int) -> Array:
 				_arrow(_turned(0.05, 0, dirs[i]), _turned(0.34, 0, dirs[i]), h, col, 0.045, 0.15)
 			else:
 				# Closed: a bar across instead of an arrow.
-				var bar := Color("d8574a")
+				var bar := Palette.of("closed")
 				var a := _turned(0.27, -0.13, dirs[i])
 				var b := _turned(0.27, 0.13, dirs[i])
 				var w := _turned(0.06, 0, dirs[i])
@@ -372,7 +374,7 @@ func underground(sd: int, exit: bool, frame: int, rail: Color, look: int) -> Arr
 	var near := 1.0 if (sd < 2) != exit else -1.0
 	var hood := _new_part(0.25 * near + 0.2)
 	var h := 24.0
-	var body := Color("6d7784")
+	var body := Palette.of("belt_hood")
 	_box(x0, x1, -0.42, 0.42, 0, h, body)
 	if exit:
 		_mouth(0, x1 + 0.002, 0.28, BELT_H, 20.0, CHEVRON)
@@ -395,7 +397,7 @@ func lift(sd: int, up: bool, frame: int, rail: Color, look: int) -> Array:
 	var a := 0.0 if up else 0.5
 	_strip(a, a + 0.5, 0, rail)
 	_chevrons(frame, a, a + 0.5, 0)
-	var body := Color("6d7784")
+	var body := Palette.of("belt_hood")
 	var mast := _new_part(0.1)
 	_box(-0.24, 0.24, -0.38, 0.38, 0, Iso.LEVEL_H, body)
 	_mouth(2 if up else 0, 0.243, 0.26, BELT_H, 22.0, rail)
@@ -435,7 +437,7 @@ func lift(sd: int, up: bool, frame: int, rail: Color, look: int) -> Array:
 
 # ---------------------------------------------------------------- pipes
 
-const PIPE := Color("b9c2cc")
+static var PIPE: Color = Palette.of("pipe")
 const PIPE_R := 0.115
 const PIPE_H := 11.0
 
@@ -512,7 +514,7 @@ func pipe(mask: int, glow: Color, body: Color, valve: int, look: int) -> Array:
 	if not straight or mask == 0:
 		_ball(12.5, PIPE_H + 1.0, body.lerp(Color(glow.r, glow.g, glow.b), glow.a * 0.7))
 	if valve != 0:
-		var paint := Color("58b368") if valve == 1 else Color("d8574a")
+		var paint := Palette.of("open") if valve == 1 else Palette.of("closed")
 		_box(-0.17, 0.17, -0.17, 0.17, 2.0, 22.0, body.darkened(0.15))
 		var c := _pt(0, 0, 32.0)
 		_quad(c + Vector2(-2, 0), c + Vector2(2, 0), c + Vector2(2, 12), c + Vector2(-2, 12), body.darkened(0.4))

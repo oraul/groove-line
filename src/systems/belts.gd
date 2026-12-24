@@ -23,6 +23,7 @@ extends Node
 
 const Lane := preload("res://src/systems/logistics/lane.gd")
 const Shapes := preload("res://src/systems/logistics/shapes.gd")
+const Palette := preload("res://src/view/palette.gd")
 const Sheet := preload("res://src/systems/logistics/item_sheet.gd")
 const Router := preload("res://src/systems/logistics/router.gd")
 
@@ -949,9 +950,9 @@ func _draw_piece(p: Piece, cell: Vector2, rot: int, step: int) -> void:
 		"belt":
 			parts = _shapes.belt(sd, p.mask, frame, rail, look)
 		"splitter":
-			parts = _shapes.junction(sd, [Shapes.CHEVRON, Shapes.CHEVRON, Shapes.CHEVRON], def.get("tint", Color("5f8fc4")), look)
+			parts = _shapes.junction(sd, [Shapes.CHEVRON, Shapes.CHEVRON, Shapes.CHEVRON], def.get("tint", Palette.of("splitter")), look)
 		"merger":
-			parts = _shapes.junction(sd, [], def.get("tint", Color("63a37a")), look)
+			parts = _shapes.junction(sd, [], def.get("tint", Palette.of("merger")), look)
 		"smart_splitter":
 			var cols: Array = []
 			for o: String in OUTPUTS:
@@ -960,7 +961,7 @@ func _draw_piece(p: Piece, cell: Vector2, rot: int, step: int) -> void:
 					"none": cols.append(Color(0, 0, 0, 0))
 					"overflow": cols.append(Color("b98cff"))
 					var item: cols.append(Defs.items.get(item, {}).get("color", Color.WHITE).lightened(0.15))
-			parts = _shapes.junction(sd, cols, def.get("tint", Color("9a6fc0")), look)
+			parts = _shapes.junction(sd, cols, def.get("tint", Palette.of("smart_splitter")), look)
 		"belt_bridge":
 			parts = _shapes.bridge(sd, 0 if p.under < 0 else (p.under - b.facing) & 3, frame, rail, look)
 		"underground":

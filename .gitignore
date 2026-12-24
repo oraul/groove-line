@@ -4,3 +4,4 @@ node_modules/
 /android/
 *.translation
 .claude/worktrees/
+__pycache__/

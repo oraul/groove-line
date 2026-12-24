@@ -4,10 +4,16 @@ extends Node
 ## Atlas sprites are named "<base>_<SE|SW|NW|NE>". Each has an offset from its anchor, and the anchor
 ## is the ground centre of the tile the piece stands on, so draw_sprite() takes the world pixel
 ## position of that tile centre (Iso.to_screen).
+##
+## Our own pictures live in the atlas beside the placeholders. art/map.json, which tools/make_atlas.py copies into
+## atlas.json, says who uses them: `dress` applies it to the building table, `swaps` to pictures drawn by name.
 
 var texture: Texture2D
 ## name -> [x, y, w, h, offset_x, offset_y]
 var sprites: Dictionary = {}
+## Placeholder name -> {sprite, scale}: pictures drawn instead of it wherever it is asked for by name.
+var swaps: Dictionary = {}
+var _looks: Dictionary = {}
 var _icons: Dictionary = {}
 
 
@@ -15,6 +21,37 @@ func _ready() -> void:
 	texture = load("res://assets/atlas.png")
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/atlas.json"))
 	sprites = data["sprites"]
+	use_map(data.get("map", {}))
+
+
+## Takes over a map of our own pictures. Entries without a picture are left out, so their pieces keep the placeholder.
+func use_map(map: Dictionary) -> void:
+	_looks = {}
+	swaps = {}
+	for id in map.get("buildings", {}):
+		if has(map["buildings"][id].get("sprite", "")):
+			_looks[id] = map["buildings"][id]
+	for base in map.get("pictures", {}):
+		if has(map["pictures"][base].get("sprite", "")):
+			swaps[base] = map["pictures"][base]
+	_icons.clear()
+
+
+## Gives a building definition its own picture, if the map has one: sprite, turn, scale and tint are all replaced,
+## and the door that is drawn over pictures without one goes away unless the entry says "draw_door".
+func dress(id: String, def: Dictionary) -> void:
+	var look: Dictionary = _looks.get(id, {})
+	if look.is_empty():
+		return
+	def["sprite"] = look["sprite"]
+	def["sprite_turn"] = int(look.get("sprite_turn", 0))
+	def["sprite_scale"] = float(look.get("sprite_scale", 1.0))
+	def.erase("tint")
+	if look.has("tint"):
+		def["tint"] = Color(String(look["tint"]))
+	if def.has("door") and not look.get("draw_door", false):
+		def["door"] = def["door"].duplicate()
+		def["door"].erase("wall")
 
 
 func has(base: String) -> bool:
@@ -25,6 +62,9 @@ func has(base: String) -> bool:
 ## the view rotation; together they pick which of the four pictures to use.
 func draw_sprite(ci: CanvasItem, base: String, facing: int, rot: int, pos: Vector2,
 		modulate: Color = Color.WHITE, scale: float = 1.0) -> void:
+	if swaps.has(base):
+		scale *= float(swaps[base].get("scale", 1.0))
+		base = swaps[base]["sprite"]
 	var s: Array = sprites.get(base + "_" + Iso.suffix(facing, rot), [])
 	if s.is_empty():
 		return
@@ -34,6 +74,8 @@ func draw_sprite(ci: CanvasItem, base: String, facing: int, rot: int, pos: Vecto
 
 ## A texture of one sprite for use in UI (buttons, cards). Cached.
 func icon(base: String, facing: int = 0) -> AtlasTexture:
+	if swaps.has(base):
+		base = swaps[base]["sprite"]
 	var key := base + "_" + Iso.SUFFIX[facing & 3]
 	if _icons.has(key):
 		return _icons[key]
