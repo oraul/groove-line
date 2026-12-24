@@ -5,7 +5,7 @@ extends RefCounted
 const Content := preload("res://src/data/content.gd")
 const SHAPES := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "instrument"]
 ## Classes the owning system draws itself.
-const SELF_DRAWN := ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve"]
+const SELF_DRAWN := ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track"]
 ## Params each class cannot work without.
 const CLASS_PARAMS := {
 	"hub": [], "storage": [], "elevator": [], "miner": ["rate"], "machine": [], "generator": ["fuel"], "battery": ["store"],
