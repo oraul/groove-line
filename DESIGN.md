@@ -277,6 +277,35 @@ burns up. By day, soft cloud shadows drift over the land; at night the crystals 
 
 A strip under the status line shows where the sun or moon stands, the time of day and the weather.
 North is up and to the right before the view is turned, as on the rover's signs.
+## Events and discoveries
+
+Discoveries: 29 sites are hidden on every map, picked from the seed, on ground that can be walked to and
+never within 20 tiles of the landing. The better ones lie farther out. A site shows when its land leaves the
+shadow (a message, a mark over it, an arrow at the edge of the screen). Tap it, or its line in the journal,
+and send someone; after a few seconds there the result card opens and goods go to storage.
+
+| Site | Number | Where | Gives |
+| --- | --- | --- | --- |
+| Wrecked lander | 7 | Everywhere | Supplies or parts, rarer farther out, and a page of its log |
+| Silent probe, old rover | 4 and 3 | Everywhere | Choose: parts, or pay a repair and see a large area |
+| Old outpost | 5 | Outer lands | The log of an earlier crew, in order whichever is found first; the fifth brings their unfinished harp home |
+| Cave | 5 | One per land | A rich deposit |
+| Lookout hill, canyon arch, tar geyser, frozen lake, crystal garden | 1 each | One per land | Names the land, shows 30 tiles around, lifts the mood for a day |
+| Distress beacon | By event | In the shadow | A stranded astronaut joins, or waits there for a free bed |
+
+Events: one card at a time, never in the first eight minutes, then four to six minutes apart. A card has one
+to three choices and says what each does. The game runs on; the card can be put aside as a badge, and after
+two and a half minutes the first choice, always a safe one, is taken. No event can ruin a colony: a jammed
+machine works itself loose, a request that runs out costs nothing.
+
+Kinds: requests from orbit (ten minutes, a crate or a new astronaut in return), supply capsules and trade,
+moments in the crew, beacons, small troubles, and moments of the colony (first night, a death, ten people,
+halfway up the tower).
+
+Radio: people on Lantern station hear the music. Marit runs control, Benno cooks, Pim is seven. They answer
+every section and shipment and call now and then. Messages show in a banner that leaves by itself.
+
+The journal button (lower left) holds the discoveries and the log: the last 200 lines of what happened.
 
 ## Factory rules
 
