@@ -56,7 +56,7 @@ func new_game() -> void:
 		return
 	var stock := Content.start_stock()
 	for item in stock:
-		World.insert(hub, item, stock[item])
+		hub.inv[item] = int(stock[item])
 
 
 ## The hub stands on the start cell, or on the nearest spot with room for it.
@@ -329,10 +329,6 @@ func do_action(b: Building, id: String) -> void:
 
 func describe(b: Building) -> String:
 	match b.cls():
-		"hub":
-			return "Colony storage. Room for %d of each item." % int(b.def.get("capacity", 0)) + _full_of(b)
-		"storage":
-			return _full_of(b).strip_edges()
 		"elevator":
 			if not b.built:
 				return "The site of the space elevator."
@@ -345,18 +341,6 @@ func describe(b: Building) -> String:
 				return "Building the %s. Still needs %s." % [String(s["name"]).to_lower(), list_items(s["wants"])]
 			return "Ready to ship: needs %s." % list_items(s["wants"])
 	return ""
-
-
-## Which items this storage takes no more of: a mixed belt that ends here waits behind them.
-static func _full_of(b: Building) -> String:
-	if not b.built or not b.def["params"].get("each", false):
-		return ""
-	var cap := int(b.def.get("capacity", 0))
-	var names: Array = b.inv.keys().filter(func(k: String) -> bool: return int(b.inv[k]) >= cap)
-	if names.is_empty():
-		return ""
-	names = names.map(func(k: String) -> String: return Defs.item_name(k).to_lower())
-	return "\nFull of %s." % (", ".join(names.slice(0, 3)) + (" and more" if names.size() > 3 else ""))
 
 
 ## "12 steel beams, 3 drums and 40 concrete"
@@ -417,4 +401,17 @@ func load_state(d: Dictionary) -> void:
 	section = clampi(int(d.get("section", 0)), 0, Defs.elevator.size())
 	stage = "ship" if d.get("stage", "build") == "ship" else "build"
 	_win_due = bool(d.get("win_due", false))
+	_catch_up()
 	_find_elevator()
+
+
+## What a milestone reached long ago brings by now, and nothing that has gone out of use.
+func _catch_up() -> void:
+	for id in World.milestones_done:
+		for b in Defs.milestones.get(id, {}).get("buildings", []):
+			World.unlocked_buildings[b] = true
+		for r in Defs.milestones.get(id, {}).get("recipes", []):
+			World.unlocked_recipes[r] = true
+	for id in World.unlocked_buildings.keys():
+		if Defs.buildings.get(id, {}).get("retired", false):
+			World.unlocked_buildings.erase(id)

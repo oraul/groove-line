@@ -30,7 +30,7 @@ func run(main: Node) -> bool:
 	var hub: Building = World.of_class("hub")[0]
 	World.unlocked_recipes["t_split"] = true
 
-	# Refunds: more than fits anywhere ends up in the hub, with what the machine had already taken in.
+	# Refunds: what fits nowhere lies on the ground, with what the machine had already taken in.
 	hub.inv = {"t_a": 120}
 	var works := World.place("t_works", O + Vector2i(8, 8), 0, 0, true)
 	works.recipe = "t_split"
@@ -39,6 +39,7 @@ func run(main: Node) -> bool:
 	check(int(works.inbuf.get("t_a", 0)) == 2, "the machine started: %s" % works.inbuf)
 	World.remove(works, true)
 	check(World.stock("t_a") == 120 + 3 + 4, "cost, buffer and running recipe come back, stock %d" % World.stock("t_a"))
+	check(int(hub.inv["t_a"]) == 120 and World.of_class("pile").size() == 1, "beside the machine, not in the hub")
 
 	# Outputs by kind.
 	var two := World.place("t_works", O + Vector2i(8, 8), 0, 0, true)

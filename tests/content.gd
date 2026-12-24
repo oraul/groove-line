@@ -5,10 +5,10 @@ extends RefCounted
 const Content := preload("res://src/data/content.gd")
 const SHAPES := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "instrument"]
 ## Classes the owning system draws itself.
-const SELF_DRAWN := ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track"]
+const SELF_DRAWN := ["pile", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track"]
 ## Params each class cannot work without.
 const CLASS_PARAMS := {
-	"hub": [], "storage": [], "elevator": [], "miner": ["rate"], "machine": [], "generator": ["fuel"], "battery": ["store"],
+	"hub": [], "pile": [], "storage": [], "elevator": [], "miner": ["rate"], "machine": [], "generator": ["fuel"], "battery": ["store"],
 	"pole": ["range", "link"], "switch": ["range", "link"], "belt": ["speed"], "splitter": [], "merger": [], "smart_splitter": [],
 	"belt_bridge": [], "underground": ["range"], "belt_lift": [], "pipe": [], "valve": [], "tank": [], "foundation": [],
 	"platform": ["level"], "stairs": [], "walkway": [], "deco": [], "habitat": ["beds"], "canteen": ["stores", "accept"],
@@ -140,12 +140,12 @@ func _buildings() -> void:
 			check(not Defs.recipes_for(b.get("machine", "")).is_empty(), "machine '%s' has no recipe" % id)
 		if c == "miner":
 			_miner(id, b)
-		if ["hub", "storage", "tank", "canteen"].has(c):
+		if ["storage", "tank", "canteen"].has(c):
 			check(int(b.get("capacity", 0)) > 0, "building '%s' needs a capacity" % id)
 		if c == "generator":
 			check(float(b.get("gen", 0)) > 0.0, "generator '%s' makes no power" % id)
 			_refs(b["params"].get("fuel", {}), "generator '%s'" % id)
-		if SELF_DRAWN.has(c):
+		if SELF_DRAWN.has(c) or id == "pallet":
 			check(b["sprite"] == "", "'%s' is drawn by its system and must not have a sprite" % id)
 		else:
 			check(Art.has(b["sprite"]), "building '%s' uses unknown sprite '%s'" % [id, b["sprite"]])
@@ -205,7 +205,7 @@ func _milestones() -> void:
 	check(by_flag == FLAGS, "flags are set at %s, expected %s" % [by_flag, FLAGS])
 	for b in Content.buildings():
 		# The crew system unlocks the memorial when someone has died.
-		check(by_building.has(b) or b in ["hub", "memorial"], "building '%s' is never unlocked" % b)
+		check(by_building.has(b) or b in ["hub", "memorial", "loose_pile"] or Defs.buildings[b].get("retired", false), "building '%s' is never unlocked" % b)
 	for r in Content.recipes():
 		check(by_recipe.has(r), "recipe '%s' is never unlocked" % r)
 	var tiers := Content.tiers()

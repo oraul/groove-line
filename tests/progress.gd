@@ -2,6 +2,7 @@ extends RefCounted
 ## Progression: the first colony, milestone order, gates and costs, and the elevator from an empty site to
 ## the last shipment. Uses its own small milestone and elevator tables, so content can change freely.
 
+const Depot := preload("res://tests/depot.gd")
 var fails: int = 0
 var p: Object
 var log: Array = []
@@ -38,8 +39,9 @@ func _real_start() -> void:
 	check(World.stock("ration") > 0 and World.stock("drinking_water") > 0 and World.stock("iron_plate") > 0, "the hub holds starting supplies")
 	check(World.unlocked_buildings.is_empty() and World.milestones_done.is_empty(), "nothing is unlocked before the first milestone")
 	check(p.available() == ["0.1"] and p.can_buy("0.1")["ok"], "the first milestone is free")
-	check(p.describe(hubs[0]) == "Colony storage. Room for %d of each item." % int(hubs[0].def["capacity"]), "hub text: " + p.describe(hubs[0]))
+	check(not World.accepts(hubs[0], "iron_plate"), "the hub takes no goods")
 	check(p.buy("0.1") and World.is_unlocked("dig_site"), "the first milestone unlocks the dig site")
+	check(World.is_unlocked("pallet"), "and somewhere to put the ore")
 	var ore := false
 	for c in World.deposits:
 		if World.deposits[c]["item"] == "iron_ore" and World.can_place("dig_site", c)["ok"]:
@@ -70,6 +72,7 @@ func _tables() -> void:
 
 
 func _milestones() -> void:
+	Depot.put()
 	check(not p.buy("0.2"), "tier 0 runs in order")
 	check(p.can_buy("0.2")["reason"] == "Finish First first.", "order reason: " + p.can_buy("0.2")["reason"])
 	check(p.buy("0.1") and not p.buy("0.1"), "a milestone is bought once")

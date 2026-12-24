@@ -54,12 +54,12 @@ static func _machine(all: Dictionary, id: String, b_name: String, category: Stri
 # ---------------------------------------------------------------- tables
 
 static func _base(all: Dictionary) -> void:
-	_add(all, "hub", "Hub", "base", "hub", "The centre of the colony. Stores parts and pays for milestones.", {
+	_add(all, "hub", "Hub", "base", "hub", "The home of the crew, with beds for two. It holds the supplies you landed with; new goods go into storage.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "rotatable": false,
-			# A limit for each item: a hub full of ore must still take the plates everything is waiting for.
-			"capacity": 120, "params": {"each": true},
-		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3},
-		"ports": [_in(0, 1, 2), _in(0, 0, 2), _in(1, 0, 3), _in(0, 1, 1)]})
+		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3}})
+	# Goods that found no room in storage. The game lays them down itself.
+	_add(all, "loose_pile", "Loose goods", "base", "pile", "These found no room in storage. They keep, and the crew puts them away as soon as there is space.", {
+		"height": "low", "rotatable": false, "on_rough": true, "build_time": 0.0})
 	_add(all, "dish", "Satellite dish", "base", "dish", "Clears the shadow far around it once.", {
 		"sprite": "satelliteDish", "sprite_scale": 1.5, "cost": {"iron_plate": 20, "copper_plate": 20, "concrete": 10},
 		"build_time": 12.0, "params": {"radius": 40}})
@@ -250,22 +250,25 @@ static func _pipes(all: Dictionary) -> void:
 
 
 static func _storage(all: Dictionary) -> void:
-	_add(all, "pallet", "Storage pallet", "storage", "storage", "A simple place to keep a few things. Too small for belts.", {
-		"height": "low", "sprite": "barrels_rail", "sprite_scale": 1.45, "capacity": 20, "cost": {"iron_plate": 1}, "build_time": 1.5})
-	_add(all, "crate", "Small crate", "storage", "storage", "Holds a few parts. Works with belts.", {
-		"height": "low", "sprite": "barrels", "sprite_scale": 1.45, "tint": Color("b8d8ff"), "capacity": 50, "cost": {"iron_plate": 4}, "build_time": 2.0,
+	# The ladder: what is new in each step is room, and from the crate on belts. Everything up to the crate is paid
+	# with what a colony without workbench can make again.
+	_add(all, "pallet", "Storage pallet", "storage", "storage", "An open stack for two kinds of goods. Put it where the crew works. Too small for belts.", {
+		"height": "low", "capacity": 24, "cost": {"iron_plate": 1}, "build_time": 1.5, "params": {"kinds": 2}})
+	_add(all, "crate", "Crate", "storage", "storage", "Holds a few parts. A belt can run in at the blue mark and out at the orange one.", {
+		"height": "low", "sprite": "barrels", "sprite_scale": 1.45, "tint": Color("b8d8ff"), "capacity": 80, "cost": {"iron_ingot": 6}, "build_time": 2.0,
 		"ports": [_in(0, 0, 2), _out(0, 0, 0)]})
-	_add(all, "delivery_port", "Delivery port", "storage", "storage", "Takes goods from belts into colony storage. The crew puts nothing in it.", {
-		"sprite": "corridor_end", "sprite_scale": 1.0, "capacity": 120, "params": {"belts_only": true, "each": true}, "cost": {"iron_plate": 4}, "build_time": 4.0,
+	# Kept for old saves, where belts end in it. No milestone brings it any more.
+	_add(all, "delivery_port", "Delivery port", "storage", "storage", "An older kind of crate with two ways in for belts.", {
+		"sprite": "corridor_end", "sprite_scale": 1.0, "capacity": 120, "params": {"each": true}, "retired": true, "cost": {"iron_plate": 4}, "build_time": 4.0,
 		"ports": [_in(0, 0, 2), _in(0, 0, 0)]})
-	_add(all, "container", "Storage container", "storage", "storage", "Holds many parts.", {
-		"sprite": "monorail_trainBox", "sprite_scale": 1.15, "capacity": 200, "cost": {"iron_plate": 25, "iron_rod": 10}, "build_time": 6.0,
+	_add(all, "container", "Storage container", "storage", "storage", "Holds many parts. Works with belts.", {
+		"sprite": "monorail_trainBox", "sprite_scale": 1.15, "capacity": 300, "cost": {"iron_plate": 20, "iron_rod": 10}, "build_time": 6.0,
 		"ports": [_in(0, 0, 2), _out(0, 0, 0)]})
-	_add(all, "food_store", "Food store", "storage", "storage", "Keeps food and drinking water only.", {
-		"sprite": "monorail_trainPassenger", "sprite_scale": 1.15, "tint": Color("b0f0a0"), "capacity": 200, "build_time": 8.0,
-		"cost": {"steel_plate": 20, "plastic": 20}, "params": {"accept": ["ration", "meal", "drinking_water", "crops"]},
+	_add(all, "food_store", "Food store", "storage", "storage", "Keeps food and drinking water only, so ore can never take their place.", {
+		"sprite": "monorail_trainPassenger", "sprite_scale": 1.15, "tint": Color("b0f0a0"), "capacity": 160, "build_time": 6.0,
+		"cost": {"iron_plate": 12, "copper_plate": 6}, "params": {"accept": ["ration", "meal", "drinking_water", "crops"]},
 		"ports": [_in(0, 0, 2), _out(0, 0, 0)]})
-	_add(all, "warehouse", "Large warehouse", "storage", "storage", "Holds a mountain of parts.", {
+	_add(all, "warehouse", "Large warehouse", "storage", "storage", "Holds a mountain of parts. Works with belts.", {
 		"size": Vector2i(3, 2), "sprite": "hangar_largeA", "sprite_scale": 0.97, "capacity": 2000, "build_time": 24.0,
 		"cost": {"steel_beam": 60, "frame": 20, "concrete": 150},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _out(2, 0, 0), _out(2, 1, 0)]})
@@ -368,8 +371,8 @@ static func _crew(all: Dictionary) -> void:
 		"size": Vector2i(2, 2), "sprite": "hangar_roundB", "sprite_scale": 1.68, "tint": Color("ffb0b8"), "power": 4.0, "build_time": 14.0,
 		"cost": {"steel_plate": 25, "concrete": 30, "copper_plate": 20}, "params": {"beds": 2},
 		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3, "wall": 0.12}})
-	_add(all, "locker", "Personal locker", "crew", "storage", "A small locker for the crew.", {
-		"sprite": "monorail_trainBox", "sprite_scale": 0.7, "tint": Color("a8b8ff"), "capacity": 30, "cost": {"iron_plate": 6}, "build_time": 2.0})
+	_add(all, "locker", "Personal locker", "crew", "storage", "A small cupboard for the crew. Four kinds of goods.", {
+		"sprite": "monorail_trainBox", "sprite_scale": 0.7, "tint": Color("a8b8ff"), "capacity": 40, "cost": {"iron_plate": 4}, "build_time": 2.0, "params": {"kinds": 4}})
 	_add(all, "landing_pad", "Landing pad", "crew", "landing_pad", "New astronauts land here.", {
 		"size": Vector2i(2, 2), "height": "low", "sprite": "platform_large", "sprite_scale": 1.05, "rotatable": false, "build_time": 8.0,
 		"cost": {"iron_ingot": 20}})

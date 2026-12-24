@@ -9,6 +9,7 @@ const Sides := preload("res://src/ui/sides.gd")
 const CrewSheet := preload("res://src/ui/crew_sheet.gd")
 const PersonPanel := preload("res://src/ui/crew/person_panel.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
+const StorePanel := preload("res://src/ui/store_panel.gd")
 const MAX_BODY := 520.0
 const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
 
@@ -33,6 +34,7 @@ var _buttons: GridContainer
 var _food: CrewSheet.Meter
 var _water: CrewSheet.Meter
 var _person: PersonPanel
+var _store: StorePanel
 
 
 func _init(h: Control) -> void:
@@ -70,7 +72,9 @@ func _init(h: Control) -> void:
 	_sides = Kit.column(0)
 	_items = Kit.column(8)
 	_recipes = Kit.column(8)
-	for c in [_text, _people, _bars, _person, _sides, _items, _recipes]:
+	_store = StorePanel.new(h)
+	_store.visible = false
+	for c in [_text, _people, _bars, _person, _store, _sides, _items, _recipes]:
 		_body.add_child(c)
 	_buttons = GridContainer.new()
 	_buttons.columns = 2
@@ -113,6 +117,8 @@ func _reset() -> void:
 	astronaut = null
 	deposit = Vector2i(-1, -1)
 	_person.visible = false
+	_store.visible = false
+	_store.building = null
 	_people.visible = false
 	_choosing = false
 	_scroll.scroll_vertical = 0
@@ -189,6 +195,9 @@ func _refresh_building() -> void:
 	_set_text(lines)
 	_refresh_people(b)
 	_refresh_sides(b)
+	_store.visible = StorePanel.shows(b)
+	if _store.visible:
+		_store.show_store(b)
 	_refresh_items(b)
 	_refresh_recipes(b)
 	var list: Array = []
@@ -280,8 +289,8 @@ func _refresh_items(b: Building) -> void:
 		groups.append(["Still needs", b.wants])
 	if b.built:
 		groups.append_array([["Going in", b.inbuf], ["Coming out", b.outbuf]])
-		# The canteen says it in words.
-		if b.cls() != "canteen":
+		# The canteen says it in words, storage has its own list.
+		if b.cls() != "canteen" and not StorePanel.shows(b):
 			groups.append(["In stock", b.inv])
 	groups = groups.filter(func(g: Array) -> bool: return not g[1].is_empty())
 	Kit.sync(_items, groups, func() -> void:

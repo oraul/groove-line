@@ -19,9 +19,6 @@ var site_since: Dictionary = {}
 var stock: Dictionary = {}
 ## Item -> how many astronauts have in their hands.
 var carried: Dictionary = {}
-## Items in storage, and how many fit.
-var stored: int = 0
-var room: int = 0
 
 var _known: Dictionary = {}
 var _stale: bool = true
@@ -85,14 +82,8 @@ func refresh() -> void:
 		for id in World.buildings:
 			_index(World.buildings[id])
 	stock.clear()
-	stored = 0
-	room = 0
 	for c in World.STORAGE_CLASSES:
 		for b in built(c):
-			# Stores with room for so much of each item never fill up as a whole.
-			if not b.def["params"].has("accept") and not b.def["params"].get("each", false):
-				stored += b.count(b.inv)
-				room += int(b.def.get("capacity", 0))
 			for k in b.inv:
 				stock[k] = int(stock.get(k, 0)) + int(b.inv[k])
 	carried.clear()
@@ -146,6 +137,25 @@ func site_where(test: Callable) -> Building:
 func hub() -> Building:
 	var list := built("hub")
 	return null if list.is_empty() else list[0]
+
+
+## The nearest storage a new belt with `item` can run into, or null.
+func belt_store(item: String, near: Vector2) -> Building:
+	var best: Building = null
+	for b in built("storage"):
+		if World.room_in(b, item) > 0 and open_port(b, "in", "belt") >= 0 \
+				and (best == null or b.centre().distance_squared_to(near) < best.centre().distance_squared_to(near)):
+			best = b
+	return best
+
+
+## Unlocked storage that takes an item, the smallest first. With `belt` only what a belt can run into.
+static func stores_for(item: String, belt: bool = false) -> Array:
+	var out := unlocked("storage", func(d: Dictionary) -> bool:
+		var only: Array = d["params"].get("accept", [])
+		return (only.is_empty() or only.has(item)) and (not belt or d["ports"].any(func(p: Dictionary) -> bool: return p["io"] == "in" and p["kind"] == "belt")))
+	out.sort_custom(func(x: String, y: String) -> bool: return int(Defs.buildings[x]["capacity"]) < int(Defs.buildings[y]["capacity"]))
+	return out
 
 
 func home() -> Vector2i:

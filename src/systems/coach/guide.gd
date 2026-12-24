@@ -82,6 +82,13 @@ func _lesson(id: String, next_id: String) -> Dictionary:
 						continue
 					var site := f.site_where(func(x: Building) -> bool: return x.def_id == b)
 					s = p.site_step(site) if site != null else p.place_on(b, item)
+			"storage":
+				# Before anything is dug there has to be a place for it. Digging can go on while it is being built.
+				if f.built("storage").is_empty() and f.site_where(func(x: Building) -> bool: return x.cls() == "storage") == null:
+					s = p.place(b, "Goods need a place to lie.", _by_the_ore(b, _ore_for(next_id)), {})
+					if s["id"] == "place:" + b:
+						s["text"] = "Goods need a place to lie. Open Build, choose the %s and place it beside the ore." % Words.thing(b)
+					_marked(s)
 			"belt": s = _first_belt(b)
 			"machine":
 				# Lessons cover what keeps the crew alive; other machines are built when their goods are needed.
@@ -152,6 +159,13 @@ static func _solid_ore(def: Dictionary) -> String:
 	return ""
 
 
+## A free place beside the nearest deposit of an ore, else near the hub.
+func _by_the_ore(def_id: String, item: String) -> Vector2i:
+	var diggers := Facts.extractors_for(item)
+	var ore := f.deposit_spot(diggers[0], item) if not diggers.is_empty() else NONE
+	return f.free_spot(def_id, ore if ore != NONE else f.home(), 1)
+
+
 ## The raw material behind the first part a milestone asks for.
 func _ore_for(id: String) -> String:
 	for item in Defs.milestones[id].get("cost", {}):
@@ -186,8 +200,10 @@ func _first_belt(def_id: String) -> Dictionary:
 		for m in f.built("machine"):
 			if _first_out(m) != "" and Facts.has_port(m, "out", "belt"):
 				a = m
-				b = f.hub()
-				why = "Now let a belt bring the %s home." % Words.many(_first_out(m))
+				b = f.belt_store(_first_out(m), m.centre())
+				if b == null:
+					return p.belt_end(m, _first_out(m), "A belt needs something to run into.")
+				why = "Now let a belt take the %s away." % Words.many(_first_out(m))
 				break
 	if a == null or b == null:
 		return {}

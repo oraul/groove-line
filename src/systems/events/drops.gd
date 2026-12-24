@@ -76,7 +76,7 @@ func _call_someone(crew: Object, d: Dictionary) -> void:
 func _open(d: Dictionary, who: Object) -> void:
 	d["open"] = Sim.time
 	for item in d["items"]:
-		World.refund(item, int(d["items"][item]))
+		World.refund(item, int(d["items"][item]), d["cell"])
 	var what: String = events.list_items(d["items"])
 	World.say("stock", "%s: %s." % ["%s unpacked the capsule" % who.name if who != null else "The capsule is unpacked", what], d["cell"])
 	events.log("A capsule brought %s." % what, "stock")

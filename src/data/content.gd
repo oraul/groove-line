@@ -19,7 +19,7 @@ static func buildings() -> Dictionary:
 	return Buildings.buildings()
 
 
-## What the hub holds when the colony lands: food for two astronauts for some twenty days, water for about
+## What the hub holds when the colony lands, the only goods that are ever in it: food for two astronauts for some twenty days, water for about
 ## six and the parts for the first miners and smelters. Iron plates can only be made again from milestone 0.6.
 static func start_stock() -> Dictionary:
 	return {"ration": 24, "drinking_water": 20, "iron_plate": 40}
@@ -27,18 +27,18 @@ static func start_stock() -> Dictionary:
 
 static func milestones() -> Dictionary:
 	var all := {
-		"0.1": _m("Hub", "Unpack the hub and dig the first ore by hand.", {},
-			["dig_site", "pallet"]),
+		"0.1": _m("Hub", "Unpack the hub, lay out a pallet and dig the first ore by hand.", {},
+			["pallet", "dig_site"]),
 		"0.2": _m("First machines", "Find ore with the scanner, mine it and smelt it.", {"iron_ore": 10},
 			["miner", "smelter"], ["iron_ingot", "copper_ingot"], ["scanner"]),
-		"0.3": _m("Moving goods", "Let belts carry goods to the hub.", {"iron_ingot": 10},
-			["belt", "delivery_port"]),
+		"0.3": _m("Moving goods", "Let belts carry goods into crates.", {"iron_ingot": 10},
+			["belt", "crate"]),
 		"0.4": _m("Survival", "Pump water and pipe it to a still before the packed supplies run out.", {"iron_ingot": 15, "copper_ingot": 5},
 			["water_pump", "pipe", "still", "canteen"], ["drinking_water"]),
 		"0.5": _m("Shelter", "Build more beds and welcome a new astronaut.", {"iron_ingot": 25, "copper_ingot": 10},
 			["habitat", "landing_pad"]),
 		"0.6": _m("Workbench", "Make simple parts by hand.", {"iron_ingot": 30, "copper_ingot": 15},
-			["workbench", "crate"], ["hand_iron_plate", "hand_iron_rod"]),
+			["workbench"], ["hand_iron_plate", "hand_iron_rod"]),
 
 		"1.1": _m("Shaping", "Machines that turn ingots into plates and rods.", {"iron_plate": 15, "iron_rod": 10},
 			["constructor"], ["iron_plate", "iron_rod", "copper_plate"]),
@@ -46,8 +46,8 @@ static func milestones() -> Dictionary:
 			["splitter", "merger"]),
 		"1.3": _m("Foundation", "Mark the site of the space elevator.", {"iron_plate": 40, "copper_plate": 20},
 			["elevator"]),
-		"1.4": _m("Farming", "Grow crops and cook fresh meals.", {"iron_plate": 30, "iron_rod": 20, "copper_plate": 20},
-			["crop_dome", "kitchen"], ["crops", "meal"]),
+		"1.4": _m("Farming", "Grow crops, cook fresh meals and keep them safe.", {"iron_plate": 30, "iron_rod": 20, "copper_plate": 20},
+			["crop_dome", "kitchen", "food_store"], ["crops", "meal"]),
 		"1.5": _m("Bell foundry", "Make the first instruments: bells and chimes.", {"copper_plate": 30, "iron_rod": 30},
 			["bell_foundry"], ["bell", "tone_bar", "chime_set"]),
 		"1.6": _m("Stockroom", "More room for parts and personal things.", {"iron_plate": 50, "iron_rod": 20},
@@ -89,10 +89,10 @@ static func milestones() -> Dictionary:
 			["drum_workshop"], ["membrane", "cured_membrane", "shell", "plastic_hoop", "copper_disc", "drum", "tambourine", "drum_kit"]),
 		"4.4": _m("Fuel", "Strong generators that run on fuel.", {"plastic": 60, "frame": 20},
 			["fuel_generator", "fluid_tank"], ["fuel"]),
-		"4.5": _m("Filters", "Send each item down its own belt.", {"plastic": 40, "copper_plate": 100},
-			["smart_splitter"]),
+		"4.5": _m("Filters", "Send each item down its own belt, into a store as large as you need.", {"plastic": 40, "copper_plate": 100},
+			["smart_splitter", "warehouse"]),
 		"4.6": _m("Bigger crew", "More beds, more food and better meals.", {"frame": 25, "plastic": 60, "meal": 30},
-			["bunk_module", "food_store", "mess_hall"], ["hearty_meal"], ["better_meals"]),
+			["bunk_module", "mess_hall"], ["hearty_meal"], ["better_meals"]),
 		"4.7": _m("Monorail", "Trains for goods from far away.", {"steel_beam": 80, "frame": 30, "plastic": 50},
 			["track", "station", "tank_station"]),
 
@@ -132,8 +132,8 @@ static func milestones() -> Dictionary:
 			[], ["magnet", "pickup"]),
 		"7.4": _m("Overdrive", "Run any production machine faster for more power.", {"control_unit": 20, "motor": 100},
 			[], [], ["overdrive"]),
-		"7.5": _m("Express", "The fastest belts and the largest warehouse.", {"control_unit": 25, "motor": 100, "steel_beam": 300},
-			["belt_3", "warehouse"]),
+		"7.5": _m("Express", "The fastest belts there are.", {"control_unit": 25, "motor": 100, "steel_beam": 300},
+			["belt_3"]),
 		"7.6": _m("Studio", "Make electric guitars, electric pianos and synthesizers.", {"pickup": 40, "circuit": 100, "board": 200},
 			["electronics_studio"], ["plastic_key", "electric_guitar", "electric_piano", "synthesizer",
 				"tuned_electric_guitar", "tuned_electric_piano", "tuned_synthesizer"]),

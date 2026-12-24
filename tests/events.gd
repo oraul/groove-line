@@ -2,6 +2,7 @@ extends "res://tests/scenarios/story_common.gd"
 ## Events: when they come, that every choice of every event works, requests, radio, the log and saving.
 
 const Checks := preload("res://src/systems/events/checks.gd")
+const Depot := preload("res://tests/depot.gd")
 var fails: int = 0
 var events: Node
 

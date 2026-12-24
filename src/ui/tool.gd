@@ -11,7 +11,7 @@ const Words := preload("res://src/systems/production/words.gd")
 const NONE := Vector2i(-1, -1)
 const ROUTE_CLASSES := ["belt", "pipe", "track"]
 ## The colony cannot go on without these.
-const KEEP_CLASSES := ["hub", "elevator"]
+const KEEP_CLASSES := ["hub", "elevator", "pile"]
 const AREA_CAP := 200
 ## A line end this close to the cell of a free port, in cells, snaps to it.
 const SNAP := 1.5
@@ -470,7 +470,7 @@ static func remove_or_keep(b: Building) -> String:
 		World.building_changed.emit(b)
 		return "%s stays." % b.def["name"]
 	if KEEP_CLASSES.has(b.cls()):
-		return "The colony needs this one."
+		return "The colony needs this one." if b.cls() != "pile" else "The crew clears these when storage has room."
 	var r := World.can_remove(b)
 	if not r["ok"]:
 		return r["reason"]

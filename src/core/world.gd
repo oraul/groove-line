@@ -30,7 +30,17 @@ const H := 300
 enum T { GROUND, ROUGH, ROCK, CLIFF, PIT }
 ## What stands in the way of an astronaut on a cell.
 enum Walk { FREE, SLOW, HOP, BLOCKED }
-const STORAGE_CLASSES := ["hub", "storage"]
+## Whatever holds colony stock. Only "storage" takes new goods: a hub holds what the colony landed with, and a
+## "pile" is what lay on the ground when nothing had room.
+const STORAGE_CLASSES := ["hub", "storage", "pile"]
+## The definition of a pile of loose goods. The game places these itself, see drop_loose().
+const PILE := "loose_pile"
+const PILE_REACH := 3
+## Items a filter can name, unless the definition says how many kinds fit (params.kinds).
+const FILTER_MOST := 4
+const NOWHERE := Vector2i(-1, -1)
+## Ticks between two alerts about goods on the ground.
+const PILE_SAID_EVERY := 600
 
 var seed_value: int = 1
 var tick: int = 0
@@ -46,9 +56,10 @@ var deposits: Dictionary = {}
 ## Not saved: the map generator works it out again from terrain and biome after loading.
 var decor: Dictionary = {}
 var buildings: Dictionary = {}
-## Finished hubs and storage buildings. Look the list up with _storages(): it is made again when stale.
+## Finished hubs, storage buildings and piles. Look the list up with _storages(): it is made again when stale.
 var _stores: Array = []
 var _stores_stale: bool = true
+var _pile_said: int = -PILE_SAID_EVERY
 var _next_id: int = 1
 var unlocked_buildings: Dictionary = {}
 var unlocked_recipes: Dictionary = {}
@@ -78,6 +89,7 @@ func reset(new_seed: int) -> void:
 	decor.clear()
 	buildings.clear()
 	_stores_stale = true
+	_pile_said = -PILE_SAID_EVERY
 	_next_id = 1
 	unlocked_buildings.clear()
 	unlocked_recipes.clear()
@@ -186,10 +198,10 @@ func can_place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0
 			if t == T.ROCK or (t == T.CLIFF and def.get("class", "") != "stairs"):
 				return {"ok": false, "reason": "Rock in the way."}
 			if is_floor:
-				if _floor[0][idx(c)] != 0 or _obj[0][idx(c)] != 0:
+				if _floor[0][idx(c)] != 0 or (_obj[0][idx(c)] != 0 and not _on_pile(c)):
 					return {"ok": false, "reason": "Something is already here."}
 			else:
-				if _obj[0][idx(c)] != 0:
+				if _obj[0][idx(c)] != 0 and not _on_pile(c):
 					return {"ok": false, "reason": "Something is already here."}
 				if (t == T.ROUGH or t == T.PIT) and _floor[0][idx(c)] == 0 and not def.get("on_rough", false):
 					return {"ok": false, "reason": "Rough ground. Lay a foundation first."}
@@ -216,6 +228,12 @@ func can_place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0
 	if is_tall and _covers_door(origin, Iso.footprint(def["size"], facing), level):
 		return {"ok": false, "reason": "That would block a door."}
 	return {"ok": true, "reason": ""}
+
+
+## Loose goods do not stop anybody from building: place() pushes them aside.
+func _on_pile(c: Vector2i) -> bool:
+	var b := object_at(c)
+	return b != null and b.def_id == PILE
 
 
 ## Whether a footprint would lie on the cell in front of somebody's door.
@@ -251,6 +269,14 @@ func at_door(c: Vector2i, level: int = 0) -> bool:
 func place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0, instant: bool = false) -> Building:
 	if not can_place(def_id, origin, facing, level)["ok"]:
 		return null
+	var aside := {}
+	if level == 0:
+		for c in Iso.cells(origin, Defs.buildings[def_id]["size"], facing):
+			if _on_pile(c):
+				var pile := object_at(c)
+				for k in pile.inv:
+					aside[k] = int(aside.get(k, 0)) + int(pile.inv[k])
+				remove(pile, false)
 	var b := Building.new()
 	b.id = _next_id
 	_next_id += 1
@@ -265,6 +291,8 @@ func place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0, in
 	building_added.emit(b)
 	if instant or (b.wants.is_empty() and b.def.get("build_time", 3.0) <= 0.0):
 		finish(b)
+	for k in aside:
+		drop_loose(k, aside[k], origin)
 	return b
 
 
@@ -306,17 +334,19 @@ func remove(b: Building, give_back: bool = true) -> void:
 	_stamp(b, 0)
 	buildings.erase(b.id)
 	_stores_stale = true
+	var back := {}
 	if give_back:
-		var back: Dictionary = b.def["cost"].duplicate() if b.built else b.delivered.duplicate()
+		back = b.def["cost"].duplicate() if b.built else b.delivered.duplicate()
 		var held: Array = [b.inv, b.inbuf, b.outbuf]
 		if b.data.get("busy", false) and Defs.recipes.has(b.recipe):
 			held.append(Defs.recipes[b.recipe]["in"])
 		for buf in held:
 			for k in buf:
 				back[k] = int(back.get(k, 0)) + int(buf[k])
-		for k in back:
-			refund(k, int(back[k]))
+	# Everybody forgets the building before its goods look for a place.
 	building_removed.emit(b)
+	for k in back:
+		refund(k, int(back[k]), b.cell)
 
 
 ## Whether a building can be turned a quarter turn where it stands. Returns { ok: bool, reason: String }.
@@ -371,17 +401,68 @@ func accepts(b: Building, item: String) -> bool:
 			if k != item and int(b.inv[k]) > 0:
 				return false
 		return true
-	if STORAGE_CLASSES.has(c) or b.def.get("params", {}).get("stores", false):
+	if STORAGE_CLASSES.has(c):
+		return room_in(b, item) > 0
+	if b.def.get("params", {}).get("stores", false):
 		var filter: Array = b.def.get("params", {}).get("accept", [])
 		if not filter.is_empty() and not filter.has(item):
 			return false
-		if b.def["params"].get("each", false):
-			return int(b.inv.get(item, 0)) < int(b.def.get("capacity", 0))
 		return b.count(b.inv) < int(b.def.get("capacity", 0))
 	if Defs.recipes.has(b.recipe):
 		var need: Dictionary = Defs.recipes[b.recipe]["in"]
 		if need.has(item):
 			return int(b.inbuf.get(item, 0)) < maxi(int(need[item]) * 3, int(b.def.get("capacity", 0)))
+	return false
+
+
+## How many more of an item a storage building would take. 0 for a hub, a pile, a storage that is being emptied
+## or taken down, and for goods its filter leaves out.
+func room_in(b: Building, item: String) -> int:
+	if not b.built or b.cls() != "storage" or b.remove_marked or b.data.get("clearing", false):
+		return 0
+	var params: Dictionary = b.def["params"]
+	var only := filter_of(b)
+	if not only.is_empty() and not only.has(item):
+		return 0
+	var cap := int(b.def.get("capacity", 0))
+	if params.get("each", false):
+		return maxi(0, cap - int(b.inv.get(item, 0)))
+	if params.has("kinds") and int(b.inv.get(item, 0)) <= 0 and b.inv.size() >= int(params["kinds"]):
+		return 0
+	return maxi(0, cap - b.count(b.inv))
+
+
+## The only items a storage takes: what the player chose, else what its definition allows. Empty = anything.
+func filter_of(b: Building) -> Array:
+	var chosen: Array = b.data.get("filter", [])
+	return chosen if not chosen.is_empty() else b.def["params"].get("accept", [])
+
+
+## How many items a storage's filter can name.
+func filter_size(b: Building) -> int:
+	return int(b.def["params"].get("kinds", FILTER_MOST))
+
+
+## Chooses what a storage takes; an empty list lets anything in again. What lies in it already stays.
+func set_filter(b: Building, items: Array) -> void:
+	var allowed: Array = b.def["params"].get("accept", [])
+	var list := items.filter(func(i: String) -> bool: return allowed.is_empty() or allowed.has(i)).slice(0, filter_size(b))
+	if list.is_empty():
+		b.data.erase("filter")
+	else:
+		b.data["filter"] = list
+	building_changed.emit(b)
+
+
+## Whether a finished belt leads into or out of a building.
+func on_belt(b: Building) -> bool:
+	var belts := Sim.sys("belts")
+	if belts == null or not belts.has_method("port_connected"):
+		return false
+	var list: Array = b.def["ports"]
+	for i in list.size():
+		if list[i]["kind"] == "belt" and belts.port_connected(b, i):
+			return true
 	return false
 
 
@@ -433,6 +514,8 @@ func take(b: Building, item: String, n: int = 1) -> int:
 		buf[item] = int(buf[item]) - got
 		if int(buf[item]) <= 0:
 			buf.erase(item)
+		if b.def_id == PILE and b.inv.is_empty():
+			remove(b, false)
 	return got
 
 
@@ -449,7 +532,7 @@ func _storages() -> Array:
 	return _stores
 
 
-## How many of an item the colony holds across the hub and all storage.
+## How many of an item the colony holds: in storage, left of the landing supplies in the hub, and on the ground.
 func stock(item: String) -> int:
 	var n := 0
 	for b in _storages():
@@ -477,30 +560,73 @@ func stock_take(cost: Dictionary) -> bool:
 	return true
 
 
-## Puts items into storage wherever there is room. Returns how many did not fit.
-func stock_add(item: String, n: int) -> int:
+## Puts items into storage, the nearest to `near` first when it is given. Storage that belts use comes last, so
+## nothing strange ends up on them. Returns how many did not fit.
+func stock_add(item: String, n: int, near: Vector2i = NOWHERE) -> int:
 	var left := n
-	for b in _storages():
+	var places: Array = _storages().filter(func(b: Building) -> bool: return room_in(b, item) > 0)
+	if places.size() > 1:
+		var rank := {}
+		for b in places:
+			rank[b] = (1e9 if on_belt(b) else 0.0) + (b.centre().distance_to(Vector2(near)) if near != NOWHERE else float(b.id) * 0.001)
+		places.sort_custom(func(x: Building, y: Building) -> bool: return rank[x] < rank[y])
+	for b in places:
 		left -= insert(b, item, left)
 		if left <= 0:
 			break
 	return left
 
 
-## Gives solid items back to the colony. What finds no room is piled up at the hub, over its capacity, so
-## nothing is ever lost (unless there is no storage at all). Fluids are gone.
-func refund(item: String, n: int) -> void:
+## Gives solid items back to the colony. What finds no room in storage lies on the ground at `at` (beside the
+## hub when not given) until the crew can put it away. Fluids are gone.
+func refund(item: String, n: int, at: Vector2i = NOWHERE) -> void:
 	if n <= 0 or is_fluid(item):
 		return
-	var left := stock_add(item, n)
-	if left <= 0:
+	if at == NOWHERE:
+		at = start_cell
+	drop_loose(item, stock_add(item, n, at), at)
+
+
+## Lays goods on the ground: on a pile close by, else on a new one on the nearest free cell.
+func drop_loose(item: String, n: int, at: Vector2i) -> void:
+	if n <= 0 or is_fluid(item):
 		return
 	var pile: Building = null
+	var far := 1 << 30
 	for b in _storages():
-		if pile == null or b.cls() == "hub":
-			pile = b
-	if pile != null:
-		pile.inv[item] = int(pile.inv.get(item, 0)) + left
+		if b.def_id == PILE:
+			var d := maxi(absi(b.cell.x - at.x), absi(b.cell.y - at.y))
+			if d < far:
+				far = d; pile = b
+	if pile == null or far > PILE_REACH:
+		var fresh := _new_pile(at)
+		if fresh != null:
+			pile = fresh
+	if pile == null:
+		# Not one free cell anywhere near: rather too much in some store than lost.
+		if _storages().is_empty():
+			return
+		pile = _storages()[0]
+	pile.inv[item] = int(pile.inv.get(item, 0)) + n
+	if tick - _pile_said >= PILE_SAID_EVERY or tick < _pile_said:
+		_pile_said = tick
+		say("stock", "No room in storage. Goods are lying on the ground.", pile.cell)
+
+
+func _new_pile(at: Vector2i) -> Building:
+	if not Defs.buildings.has(PILE):
+		return null
+	for r in 16:
+		var best := NOWHERE
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var c := at + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == r and (best == NOWHERE or (c - at).length_squared() < (best - at).length_squared()) \
+						and object_at(c) == null and can_place(PILE, c)["ok"] and not at_door(c):
+					best = c
+		if best != NOWHERE:
+			return place(PILE, best, 0, 0, true)
+	return null
 
 
 ## Nearest built storage holding at least one of `item`, or null.
