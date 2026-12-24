@@ -203,10 +203,7 @@ func _frame_wanted() -> void:
 	if hud.sheet != null and hud.sheet_name == "build":
 		var id: String = _step.get("def_id", "")
 		if id != "" and Defs.buildings.has(id) and Defs.buildings[id]["category"] == hud.sheet.category:
-			var grid: Variant = hud.sheet.get("_grid")
-			var at: int = hud.sheet.choices(hud.sheet.category).find(id)
-			if grid is Control and at >= 0 and at < grid.get_child_count():
-				target = grid.get_child(at)
+			target = hud.sheet.card_of(id)
 	if _frame != null and is_instance_valid(_frame) and _frame.get_parent() != target:
 		_frame.queue_free()
 		_frame = null

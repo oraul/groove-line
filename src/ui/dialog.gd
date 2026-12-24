@@ -5,7 +5,7 @@ extends Control
 const Kit := preload("res://src/ui/kit.gd")
 
 const WELCOME := [
-	["home", "You have one astronaut, a hub and a few supplies."],
+	["home", "You have two astronauts, a hub and a few supplies."],
 	["build", "Dig ore, smelt it and build machines. The crew does the work."],
 	["tower", "Raise the space elevator and ship music up it."],
 ]

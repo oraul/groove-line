@@ -181,9 +181,9 @@ func refresh() -> void:
 				ok = not preview.is_empty()
 				reason = "" if ok else "No route there."
 			else:
-				var r := World.can_place(def_id, cell if from == NONE else from, 0, level)
-				ok = r["ok"]
-				reason = r["reason"]
+				# A line may start at a building, so anything the player can see will do.
+				ok = World.is_seen(cell if from == NONE else from)
+				reason = "" if ok else "This is still in the shadow."
 		"area":
 			_fill_area()
 		"remove_area":

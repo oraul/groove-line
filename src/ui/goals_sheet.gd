@@ -199,9 +199,12 @@ func _show_elevator(s: Dictionary) -> void:
 		if stage != "done":
 			col.add_child(Kit.label("Section %d of %d" % [int(s.get("section", 0)) + 1, maxi(Defs.elevator.size(), 1)], 26, Kit.DIM))
 		col.add_child(Kit.label(steps.get(stage, ""), 26, Kit.DIM, true))
-		var cost := Kit.flow()
-		col.add_child(cost)
-		_open_cards.append([cost, s.get("wants", {}), null, null, ""])
+		if not s.get("wants", {}).is_empty():
+			var names: Array = s["wants"].keys().map(func(k: String) -> String: return Defs.item_name(k).to_lower())
+			col.add_child(Kit.label("Needed: %s." % ", ".join(names), 26, Kit.TEXT, true))
+			var cost := Kit.flow()
+			col.add_child(cost)
+			_open_cards.append([cost, s.get("wants", {}), null, null, ""])
 		_list.add_child(p))
 	if not _open_cards.is_empty():
 		_open_cards[0][1] = s.get("wants", {})

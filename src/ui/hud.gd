@@ -286,7 +286,8 @@ func _refresh_status() -> void:
 				trouble = trouble or a.state != "fine"
 		parts.append(["crew", "%d/%d" % [alive, crew.beds() if crew.has_method("beds") else alive], Kit.BAD if trouble or alive == 0 else Kit.TEXT])
 	var power := Sim.sys("power")
-	if World.flags.has("power_grid") and power != null and power.has_method("summary"):
+	if World.flags.has("power_grid") and power != null and power.has_method("summary") \
+			and (not power.has_method("grid_active") or power.grid_active()):
 		var s: Dictionary = power.summary()
 		var use := float(s.get("use", 0.0))
 		var gen := float(s.get("gen", 0.0))
@@ -414,6 +415,12 @@ func toggle_pause() -> void:
 		Sim.set_speed(_last_speed)
 	else:
 		Sim.set_speed(0)
+		_save_now()
+
+
+func _save_now() -> void:
+	if main != null and main.has_method("autosave"):
+		main.autosave()
 
 
 func cycle_speed() -> void:
@@ -801,8 +808,8 @@ func _watch_pings() -> void:
 
 ## Arrows at the edge of the screen towards fresh finds that are out of view.
 func _draw_arrows() -> void:
-	var top := EDGE + Kit.TAP + 64.0 + (alerts.size.y if alerts.get_child_count() > 0 else 0.0)
-	var free := Rect2(_col.position.x + 60, top, _col.size.x - 120, size.y - top - BAR_H - 60)
+	var top := alerts.offset_top + 56.0 + (alerts.size.y if alerts.get_child_count() > 0 else 0.0)
+	var free := Rect2(_col.position.x + 60, top, _col.size.x - 120, maxf(size.y - top - BAR_H - 60, 40.0))
 	var mid := free.get_center()
 	var shown: Array[Vector2] = []
 	for key in _ping_seen:
@@ -838,6 +845,7 @@ func show_welcome() -> void:
 
 func show_menu() -> void:
 	close_sheet()
+	_save_now()
 	dialog.menu()
 
 

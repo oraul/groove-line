@@ -36,8 +36,10 @@ func refresh() -> void:
 			alive += 1
 	var beds: int = crew.beds() if crew != null and crew.has_method("beds") else 0
 	var supplies: Array = []
+	var fed := int(have.get("ration", 0)) + int(have.get("meal", 0)) > 0
 	for i in ["ration", "meal", "drinking_water"]:
-		if Defs.items.has(i):
+		# One kind of food is enough; the other is only listed while there is some.
+		if Defs.items.has(i) and (int(have.get(i, 0)) > 0 or i == "drinking_water" or not fed):
 			supplies.append([i, int(have.get(i, 0))])
 	Kit.sync(_summary, [alive, beds, supplies, crew != null], func() -> void:
 		if crew != null:

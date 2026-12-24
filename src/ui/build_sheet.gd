@@ -5,6 +5,7 @@ var category: String = ""
 var _tabs: HBoxContainer
 var _tab_scroll: ScrollContainer
 var _grid: GridContainer
+var _by_id: Dictionary = {}
 var _scroll: ScrollContainer
 ## [cost box, cost, card content]
 var _cards: Array = []
@@ -63,6 +64,12 @@ func refresh() -> void:
 		c[2].modulate.a = 1.0 if hud.affordable(c[1], have) else 0.5
 
 
+## The card of a building definition in the open category, or null.
+func card_of(id: String) -> Control:
+	var b: Variant = _by_id.get(id)
+	return b if is_instance_valid(b) else null
+
+
 func _show_tab(b: Control) -> void:
 	if not is_inside_tree():
 		return
@@ -73,6 +80,7 @@ func _show_tab(b: Control) -> void:
 
 func _fill(ids: Array) -> void:
 	_cards.clear()
+	_by_id.clear()
 	if ids.is_empty():
 		empty_note(_grid, "Nothing to build yet. Look at Goals.")
 	for id in ids:
@@ -94,3 +102,4 @@ func _fill(ids: Array) -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_grid.add_child(b)
 		_cards.append([cost, def["cost"], pic])
+		_by_id[id] = b

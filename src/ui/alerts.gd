@@ -73,8 +73,10 @@ func _process(delta: float) -> void:
 	for c in get_children():
 		var left: float = c.get_meta("left") - delta
 		c.set_meta("left", left)
-		if left < 1.0:
-			c.modulate.a = maxf(left, 0.0)
+		c.modulate.a = clampf(left, 0.0, 1.0)
+		# One that reaches under an open sheet would shine through its heading.
+		if hud.sheet != null and c.global_position.y + c.size.y > hud.sheet.global_position.y + 4.0:
+			c.modulate.a = 0.0
 		if left <= 0.0:
 			remove_child(c)
 			c.queue_free()

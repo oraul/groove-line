@@ -177,6 +177,9 @@ func _refresh_building() -> void:
 	for s in Sim.systems:
 		if s["obj"].has_method("actions"):
 			for a in s["obj"].actions(b):
+				# The list above already offers the recipes.
+				if String(a["id"]).begins_with("recipe:"):
+					continue
 				list.append([a["id"], a["label"], "", _do_action.bind(s["obj"], b, a["id"])])
 	if not Tool.KEEP_CLASSES.has(b.cls()):
 		if b.remove_marked:
