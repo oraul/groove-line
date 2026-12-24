@@ -23,7 +23,7 @@ const ALL := {
 		"effects": {"build": 1.3}, "conflicts": ["two_left_hands"]},
 	"light_eater": {"name": "Light eater", "good": true, "desc": "Gets hungry 25% slower.",
 		"effects": {"food": 0.75}, "conflicts": ["big_appetite"]},
-	"night_owl": {"name": "Night owl", "good": true, "desc": "Needs only half the sleep.",
+	"night_owl": {"name": "Light sleeper", "good": true, "desc": "Needs only half the sleep.",
 		"effects": {"sleep": 0.5}, "conflicts": ["heavy_sleeper"]},
 	"pathfinder": {"name": "Pathfinder", "good": true, "desc": "Sees 3 tiles further into the dark and is not slowed by rough ground.",
 		"effects": {"sight": 3, "rough": 2.0}, "conflicts": ["short_sighted"]},

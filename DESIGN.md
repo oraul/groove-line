@@ -216,7 +216,7 @@ They are data in src/data/traits.gd.
 | Strong back | Carries 6 items, not 4 | Weak arms | Carries 3 items |
 | Quick hands | Builds 30% faster | Two left hands | Builds 20% slower |
 | Light eater | Hungry 25% slower | Big appetite | Hungry 25% faster |
-| Night owl | Half the sleep | Heavy sleeper | Sleeps twice as long |
+| Light sleeper | Half the sleep | Heavy sleeper | Sleeps twice as long |
 | Pathfinder | Sees 3 tiles further, rough ground is no slower | Short-sighted | Sees 2 tiles less far |
 | Long legs | Walks 15% faster | Slow walker | Walks 20% slower |
 | Sure-footed | Half the accidents | Clumsy | Twice the accidents |
