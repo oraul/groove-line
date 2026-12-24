@@ -63,7 +63,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | Class | Owner | What the def needs |
 | --- | --- | --- |
 | hub | progress | one per colony; holds the landing supplies in `inv`; nothing goes in (`World.accepts` is false), no ports |
-| storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose, `data.clearing` = being emptied |
+| storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose, `data.clearing` = being emptied. The gear locker (id `locker`) has params.gear = true and accepts only gear: astronauts equip themselves there |
 | pile | core | loose goods on the ground, id `loose_pile`; made by `World.drop_loose`, gone when empty, pushed aside by `World.place` |
 | elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
 | miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); params.per_cell = true counts the rate for every deposit cell of that item under it; out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
@@ -99,7 +99,8 @@ quartz, crude_oil (fluid), water (fluid), wood, crops, ration, meal, drinking_wa
 Buildings: hub, elevator, landing_pad. Flags set by milestones (`World.flags`): scanner (0.2),
 power_grid (2.2), map_canyons (2.7), map_tar (3.3), rescue (3.6), better_meals (4.6), map_frost (5.7),
 map_highlands (6.5). Biome indices: 0 red plains, 1 canyons, 2 tar basin,
-3 frost flats, 4 crystal highlands.
+3 frost flats, 4 crystal highlands. Gear (src/data/gear.gd, each an item with a recipe of the same id): tool_belt,
+medic_kit, carry_frame, trail_boots, warm_suit.
 
 Power rule: until the flag `power_grid` is set every machine counts as powered. After it, a building
 that draws power and is not supplied runs at 30% speed (`b.powered = false`); it never stops dead.
@@ -155,6 +156,13 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `residents(b) -> Array`, `outlook(a) -> String` what they do about their needs. An order or a job elsewhere brings
   them out. `chain.water()` and `chain.food()` give the supply chain link by link with the first thing that is wrong
   (crew/chain.gd). Stand-ins for astronauts in tests lack these: read them with `a.get("inside")`.
+  Roles (crew/roles.gd, `crew.roles`): `a.role` is "any", "builder", "hauler", "scout" or "medic", a preference that
+  weights the distance to work and never forbids any; `roles.choose(a, role)`, `suggest(a)`, `count_text()`,
+  `title(a)`, `full_name(a)` with the nickname `a.nick` (`a.name` stays the key).
+  Gear (crew/gear.gd, `crew.gear`): `a.gear` is {slot: item id} for "tool", "pack" and "suit", `a.gear_lock` the
+  player's choice for a slot ("" = nothing); `gear.lock(a, slot, item)`, `gear.unlock(a, slot)`. Effects are in
+  `a.mod()`; call `a.changed()` after setting `a.gear` yourself. `a.hair` is an index into Looks.HAIR (crew/looks.gd).
+  Pass the astronaut as `who` to `Suit.draw` or `Suit.bust` to get hair, hat and gear.
   An astronaut also has `life` and `story`. Carrying (crew/work.gd): what a site or the elevator is short of goes first.
   Jobs from other systems: `work.claim(a, kind, steps) -> bool` gives a job to someone who is free, `work.drop(a)` ends
   it. A step `{do: "band", what, b or node}` calls `band.work(a, step, dt) -> bool` (true = done) once they are there.
@@ -220,3 +228,7 @@ for that reason and `work.homeless()` what no store has room for; `work.store_fo
 
 Tests that hand out goods with `World.stock_add` need a store first: `tests/play/depot.gd` (`Depot.put()`), or
 `Depot.give(item, n)` to put them into the hub.
+
+How far they carry (crew/reach.gd): once a belt is unlocked, machines, miners and generators are fed from and emptied
+into stores within 12 cells only, and machines unlocked from tier 3 on get one trip at a time each way. Sites, the
+elevator, food, water and what those are made of have no limit. `crew.describe(b)` says so on the card.

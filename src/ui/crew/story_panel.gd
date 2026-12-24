@@ -3,8 +3,10 @@ extends VBoxContainer
 
 const Kit := preload("res://src/ui/kit.gd")
 const Life := preload("res://src/systems/crew/life.gd")
+const Roles := preload("res://src/systems/crew/roles.gd")
 const DAY_WIDE := 92.0
 
+var _nick: VBoxContainer
 var _line: Label
 var _dates: Label
 var _bonds: VBoxContainer
@@ -15,6 +17,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 10)
+	_nick = Kit.column(0)
+	add_child(_nick)
 	_line = Kit.label("", 26, Kit.TEXT, true)
 	add_child(_line)
 	_dates = Kit.label("", 25, Kit.DIM, true)
@@ -26,6 +30,7 @@ func _init() -> void:
 
 
 func show_person(a: Object) -> void:
+	_show_nick(a)
 	var band := Sim.sys("band")
 	var plays: String = band.playing_text(a) if band != null and a.get("sessions") != null else ""
 	_line.text = a.life.get("line", "") + ("\n" + plays if plays != "" else "")
@@ -44,6 +49,27 @@ func show_person(a: Object) -> void:
 			var e: Array = a.story[i]
 			_log.add_child(entry("" if e[0] == shown else "Day %d" % e[0], e[1]))
 			shown = e[0])
+
+
+## The nickname the crew has given them; a tap tries the next one.
+func _show_nick(a: Object) -> void:
+	_nick.visible = a.nicked
+	Kit.sync(_nick, [a.get_instance_id(), a.nick, a.nicked], func() -> void:
+		if not a.nicked:
+			return
+		var row := Kit.row(12)
+		var words := Kit.column(-2)
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.add_child(Kit.label("The crew calls them", 24, Kit.DIM))
+		words.add_child(Kit.label(a.nick if a.nick != "" else "by their name", 28))
+		row.add_child(words)
+		row.add_child(Kit.label("Another", 26, Kit.ACCENT))
+		_nick.add_child(Kit.card_button(row, next_nick.bind(a), Vector2(0, Kit.TAP))))
+
+
+func next_nick(a: Object) -> void:
+	Sim.sys("crew").roles.next_nick(a)
+	show_person(a)
 
 
 static func entry(day: String, text: String) -> Control:

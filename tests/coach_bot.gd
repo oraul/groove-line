@@ -136,7 +136,7 @@ func _do() -> void:
 		Sim.sys("explore").scan(crew.astronauts[0], step["item"])
 	elif step["building"] != 0 and step["item"] != "":
 		_choose()
-	elif id.begins_with("walk:"):
+	elif step["text"].contains("then Go here"):
 		crew.send_to(crew.astronauts[0], step["target_cell"])
 	elif step["text"].contains("Use Remove on") and World.object_at(step["target_cell"]) != null:
 		World.mark_remove(World.object_at(step["target_cell"]))

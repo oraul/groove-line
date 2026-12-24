@@ -37,6 +37,7 @@ func give(a: Astronaut, others: Array = []) -> void:
 	var rng: RandomNumberGenerator = crew.fun
 	a.look = face(a.name)
 	a.trim = _free_color(a, others)
+	a.hair = _free_hair(a, others)
 	a.born = rng.randi_range(3, YEAR)
 	var job := _job(a, rng)
 	var home: String = _one(rng, Chatter.HOMES.filter(func(h: Array) -> bool:
@@ -107,6 +108,23 @@ func _free_color(a: Astronaut, others: Array) -> int:
 	for i in worn.size():
 		if worn[i] < worn[best]:
 			best = i
+	return best
+
+
+## The hair the fewest of the living with the same face have, so that people differ from afar. Those with a name that
+## comes round again keep theirs.
+func _free_hair(a: Astronaut, others: Array) -> int:
+	var worn := PackedInt32Array()
+	worn.resize(Suit.Looks.HAIR.size())
+	for o in crew.astronauts + others:
+		if o != a and o.alive and o.life.has("line"):
+			worn[posmod(o.hair, worn.size())] += 3 if o.look == a.look else 1
+	var from := absi(hash(a.name)) % worn.size()
+	var best := from
+	for i in worn.size():
+		var h := (from + i) % worn.size()
+		if worn[h] < worn[best]:
+			best = h
 	return best
 
 

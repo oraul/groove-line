@@ -6,6 +6,7 @@ extends RefCounted
 ## of a cell. A door never shares a side of a cell with a port. Pieces whose picture is drawn by the owning
 ## system have sprite "".
 
+const Gear := preload("res://src/data/gear.gd")
 const ORES := ["iron_ore", "copper_ore", "limestone", "coal", "sulfur", "bauxite", "tin_ore", "quartz"]
 
 
@@ -373,8 +374,8 @@ static func _crew(all: Dictionary) -> void:
 		"size": Vector2i(2, 2), "sprite": "hangar_roundB", "sprite_scale": 1.68, "tint": Color("ffb0b8"), "power": 4.0, "build_time": 14.0,
 		"cost": {"steel_plate": 25, "concrete": 30, "copper_plate": 20}, "params": {"beds": 2},
 		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3, "wall": 0.12}})
-	_add(all, "locker", "Personal locker", "crew", "storage", "A small cupboard for the crew. Four kinds of goods.", {
-		"sprite": "monorail_trainBox", "sprite_scale": 0.7, "tint": Color("a8b8ff"), "capacity": 40, "cost": {"iron_plate": 4}, "build_time": 2.0, "params": {"kinds": 4}})
+	_add(all, "locker", "Gear locker", "crew", "storage", "Keeps what astronauts wear: carry frames, tool belts, boots. They come and put it on by themselves.", {
+		"sprite": "monorail_trainBox", "sprite_scale": 0.7, "tint": Color("a8b8ff"), "capacity": 30, "cost": {"iron_plate": 4}, "build_time": 2.0, "params": {"accept": Gear.ids(), "gear": true}})
 	_add(all, "landing_pad", "Landing pad", "crew", "landing_pad", "New astronauts land here.", {
 		"size": Vector2i(2, 2), "height": "low", "sprite": "platform_large", "sprite_scale": 1.05, "rotatable": false, "build_time": 8.0,
 		"cost": {"iron_ingot": 20}})

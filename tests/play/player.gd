@@ -26,6 +26,8 @@ var _stage_from: float = 0.0
 var _down: Dictionary = {}
 var _searched: Dictionary = {}
 var pump: Building = null
+## The store in the middle of the place where the crew works by hand, once there is one.
+var yard: Building = null
 
 
 func _init(m: Node) -> void:
@@ -225,9 +227,177 @@ func build(def_id: String, near: Vector2, recipe: String = "", gap: int = 1) -> 
 	return place(def_id, list[0][1], list[0][2], recipe)
 
 
+## A container on open ground not far from the hub, with room around it for many machines within reach of it.
+func lay_out_yard() -> void:
+	var best := Vector2.ZERO
+	var most := -1e9
+	# Not far from what will be mined for it.
+	var ores: Array = ["iron_ore", "coal", "copper_ore"].map(func(item: String) -> Array: return deposit_cells(item))
+	for ring: float in [14.0, 18.0, 22.0, 26.0]:
+		for i in 24:
+			var at := hub.centre() + Vector2.from_angle(i * TAU / 24.0) * ring
+			var room := 0
+			for y in range(-8, 9):
+				for x in range(-8, 9):
+					var c := Vector2i(at) + Vector2i(x, y)
+					room += int(World.is_seen(c) and World.object_at(c) == null and World.terrain_at(c) == World.T.GROUND and not World.deposits.has(c))
+			var score := room - ring * 3.0
+			for cells: Array in ores:
+				var way := 40.0
+				for c: Vector2i in cells:
+					way = minf(way, at.distance_to(c))
+				score -= way * 3.0
+			if score > most:
+				most = score
+				best = at
+	yard = build("container", best)
+
+
+## Lines for what may have to come by belt when no spot is near enough to everything.
+const LINES := {
+	"coal": ["coal", []], "iron_ingot": ["iron_ore", [["smelter", "iron_ingot"]]], "copper_ingot": ["copper_ore", [["smelter", "copper_ingot"]]],
+	"iron_plate": ["iron_ore", [["smelter", "iron_ingot"], ["constructor", "iron_plate"]]],
+	"iron_rod": ["iron_ore", [["smelter", "iron_ingot"], ["constructor", "iron_rod"]]],
+	"copper_plate": ["copper_ore", [["smelter", "copper_ingot"], ["constructor", "copper_plate"]]],
+	"concrete": ["limestone", [["constructor", "concrete"]]]}
+
+
+## Places a machine that the crew feeds by hand on the roomy spot nearest to `near` from which they can carry: a
+## store or a maker of every input within reach. What is out of reach comes by belt to a crate
+## beside it, from a store that is full of it or else from the ground, or is made
+## next to it, and without a store in reach for what it makes, a crate goes there too.
+func build_fed(def_id: String, near: Vector2, recipe: String, gap: int = 1) -> Building:
+	if failed:
+		return null
+	var needs := {}
+	for item in Defs.recipes[recipe]["in"] if recipe != "" else Defs.buildings[def_id]["params"]["fuel"]:
+		if crew.work.solid(item):
+			needs[item] = _givers(item)
+	var best := _fed_spot(def_id, near, needs, gap)
+	# Next to where there is some of what no line of raw materials can bring, however tight it is there.
+	for tight in [gap, 0]:
+		for item in needs:
+			if LINES.has(item) or _simple(item):
+				continue
+			for g in needs[item]:
+				if best.is_empty() or best[3] >= 1000.0:
+					var other := _fed_spot(def_id, g.centre(), needs, tight)
+					if not other.is_empty() and (best.is_empty() or other[3] < best[3]):
+						best = other
+	if best.is_empty():
+		return fail("no room for %s near %s" % [def_id, near])
+	var b := place(def_id, best[0], best[1], recipe)
+	if b == null:
+		return null
+	for item in best[2]:
+		if _bring(item, yard.centre() if yard != null else b.centre()) or _shape(item, b):
+			continue
+		if not LINES.has(item):
+			return fail("nobody can carry %s to %s at %s" % [item, def_id, b.cell])
+		line_of(LINES[item][0], LINES[item][1], build("crate", yard.centre() if yard != null else b.centre() + (hub.centre() - b.centre()).limit_length(3.0)))
+	if recipe != "":
+		for item in Defs.recipes[recipe]["out"]:
+			if crew.work.solid(item) and crew.work._drop_off(item, b.centre(), null, 1, 9.0) == null:
+				build("crate", b.centre() + (hub.centre() - b.centre()).limit_length(4.0))
+				break
+	return b
+
+
+## A belt from the nearest store that holds little else than `item` to a new crate at a place.
+func _bring(item: String, at: Vector2) -> bool:
+	var from: Array = World.of_class("storage").filter(func(s: Building) -> bool:
+		return s.def_id != "pallet" and int(s.inv.get(item, 0)) >= 20 and int(s.inv[item]) >= s.count(s.inv) * 0.9)
+	from.sort_custom(func(x: Building, y: Building) -> bool: return x.centre().distance_to(at) < y.centre().distance_to(at))
+	return from.slice(0, 3).any(func(s: Building) -> bool: return belt_crate(s, at) != null)
+
+
+## Makes sure that a raw part comes to the yard by belt.
+func supply_yard(item: String) -> void:
+	if not _givers(item).any(func(b: Building) -> bool: return b.centre().distance_to(yard.centre()) < 6.0) and not _bring(item, yard.centre()) \
+			and not _shape(item, yard):
+		line_of(LINES[item][0], LINES[item][1], build("crate", yard.centre()))
+
+
+## A belt from a building to a new crate near a place. Null when no belt gets there.
+func belt_crate(from: Building, near: Vector2) -> Building:
+	for spot in spots("crate", near, 7).slice(0, 12):
+		var crate := place("crate", spot[1], spot[2])
+		if not connect_up("belt", from, crate, true).is_empty():
+			return crate
+		World.remove(crate, true)
+		if failed:
+			return null
+	return null
+
+
+## Made from one thing alone in a small machine.
+static func _simple(item: String) -> bool:
+	var r: Dictionary = Defs.recipes.get(item, {})
+	return r.get("machine", "") in ["constructor", "bell_foundry"] and r["in"].size() == 1
+
+
+## A machine of its own for `item`, where the crew can feed it from a store and carry on to `b`.
+func _shape(item: String, b: Building) -> bool:
+	var r: Dictionary = Defs.recipes.get(item, {})
+	var def_id: String = r.get("machine", "")
+	if not _simple(item):
+		return false
+	var from: String = r["in"].keys()[0]
+	var spot := _fed_spot(def_id, b.centre(), {from: _givers(from)}, 1)
+	if spot.is_empty() or not spot[2].is_empty() or Vector2(spot[0]).distance_to(b.centre()) > crew.work.Reach.CELLS - 1.5:
+		return false
+	return place(def_id, spot[0], spot[1], item) != null
+
+
+## No belt passes where the goods would come out.
+func _open_exit(def_id: String, cell: Vector2i, facing: int) -> bool:
+	var ghost := Building.new()
+	ghost.def = Defs.buildings[def_id]
+	ghost.cell = cell
+	ghost.facing = facing
+	return ghost.ports().all(func(p: Dictionary) -> bool: return p["io"] != "out" or World.object_at(p["to"]) == null)
+
+
+## [cell, facing, items out of reach] of the nearest spot with the fewest things out of reach.
+func _fed_spot(def_id: String, near: Vector2, needs: Dictionary, gap: int) -> Array:
+	var best: Array = []
+	var best_score := 1e9
+	for s in spots(def_id, near, 18, gap):
+		if gap == 0 and not _open_exit(def_id, s[1], s[2]):
+			continue
+		var at := Iso.centre(s[1], Defs.buildings[def_id]["size"], s[2])
+		var missing: Array = needs.keys().filter(func(item: String) -> bool:
+			return not needs[item].any(func(b: Building) -> bool: return b.centre().distance_to(at) <= crew.work.Reach.CELLS - 0.5))
+		# What no line can bring counts far more.
+		var score: float = s[0]
+		for item in missing:
+			score += 100.0 if LINES.has(item) or _simple(item) else 1000.0
+		if score < best_score:
+			best_score = score
+			best = [s[1], s[2], missing, score]
+	return best
+
+
+## Stores with some of an item, and machines that make it and are emptied by hand. Before there is a yard only
+## those with plenty, if there are any.
+func _givers(item: String) -> Array:
+	var stores: Array = World.of_class("storage")
+	var full := stores.filter(func(b: Building) -> bool: return int(b.inv.get(item, 0)) >= 20)
+	if yard == null and not full.is_empty():
+		return full
+	# A few pieces of something that a line can bring are only left over from something else.
+	var least := (20 if LINES.has(item) else 5) if yard != null else 1
+	return stores.filter(func(b: Building) -> bool: return int(b.inv.get(item, 0)) >= least) \
+			+ World.buildings.values().filter(func(b: Building) -> bool:
+				return Defs.recipes.get(b.recipe, {}).get("out", {}).has(item) and crew.work.hand_emptied(b))
+
+
 ## Lays belts or pipes between two buildings. Returns the pieces, empty when there is no way.
-func connect_up(def_id: String, from: Building, to: Building) -> Array:
+## With clean = true also when it would run past the exit of another machine, which would put its goods on it.
+func connect_up(def_id: String, from: Building, to: Building, clean: bool = false) -> Array:
 	var plan: Array = belts.plan_route(def_id, from.cell, to.cell, 0)
+	if clean and not _clean(plan, from):
+		return []
 	var out: Array = []
 	for p in plan:
 		var b := World.place(p["def_id"], p["cell"], int(p["facing"]), int(p["level"]))
@@ -236,6 +406,19 @@ func connect_up(def_id: String, from: Building, to: Building) -> Array:
 			return []
 		out.append(b)
 	return out
+
+
+func _clean(plan: Array, from: Building) -> bool:
+	var at := {}
+	for p in plan:
+		at[p["cell"]] = true
+	for id in World.buildings:
+		var b: Building = World.buildings[id]
+		if b != from and b.cls() in ["machine", "miner"]:
+			for p in b.ports():
+				if p["io"] == "out" and p["kind"] == "belt" and at.has(p["to"]):
+					return false
+	return true
 
 
 ## Places a building near `near` in a spot and turn from which it can be joined to `from` (and to `to` when
@@ -252,11 +435,11 @@ func join(def_id: String, recipe: String, from: Building, near: Vector2, to: Bui
 	return b
 
 
-func _joint(def_id: String, from: Building, near: Vector2, to: Building, line: String) -> Array:
+func _joint(def_id: String, from: Building, near: Vector2, to: Building, line: String, gap: int = 1) -> Array:
 	var best: Array = []
 	var best_len := 1 << 30
 	var tried := 0
-	for s in spots(def_id, near, 10):
+	for s in spots(def_id, near, 10, gap):
 		var b := World.place(def_id, s[1], s[2])
 		var n := _length(line, from, b)
 		if n > 0 and to != null:
@@ -282,9 +465,11 @@ func sink(near: Vector2) -> Building:
 func line_of(item: String, stops: Array, to: Building = null, miner: String = "miner") -> Array:
 	if failed:
 		return []
+	var tried := {}
 	for round in 4:
 		for open_first in [true, false]:
-			for spot in _miner_spots(item, miner, open_first):
+			for spot in _miner_spots(item, miner, open_first).filter(func(s: Array) -> bool: return not tried.has(s)).slice(0, 5):
+				tried[spot] = true
 				var made := _try_line(spot, stops, to, miner)
 				if not made.is_empty():
 					return made
@@ -308,10 +493,10 @@ func _try_line(spot: Array, stops: Array, to: Building, miner: String) -> Array:
 		ok = not s.is_empty()
 		if ok:
 			var b := place(stops[i][0], s[1], s[2], stops[i][1])
-			ok = b != null and not connect_up("belt", prev, b).is_empty()
+			ok = b != null and not connect_up("belt", prev, b, true).is_empty()
 			prev = b
 			made.append(b)
-	if ok and not connect_up("belt", prev, end).is_empty():
+	if ok and not connect_up("belt", prev, end, true).is_empty():
 		return made
 	for id in World.buildings.keys():
 		if not before.has(id):
@@ -418,6 +603,9 @@ func prospect(item: String, seconds: float = 400.0, more: bool = false) -> bool:
 		if ring > 24:
 			fail("no %s found anywhere near" % item)
 			return false
+		if who.water < 0.5 and _idle_one().water > who.water:
+			crew.send_to(who, World.start_cell)
+			who = _idle_one()
 		var to := Vector2i((Vector2(World.start_cell) + Vector2.from_angle(ring * TAU / 6.0) * (18.0 + 14.0 * int((ring - 1) / 6))).round())
 		crew.send_to(who, to)
 		if not until("walking out to look for " + item, 120.0, func() -> bool: return who.job.is_empty() or who.job["steps"].size() < 2):
@@ -439,9 +627,12 @@ func _found_dark(item: String) -> Array:
 
 
 func _idle_one() -> Object:
+	var best: Object = null
 	for a in crew.astronauts:
-		if a.able() and a.job.is_empty():
-			return a
+		if a.able() and a.job.is_empty() and (best == null or a.water > best.water):
+			best = a
+	if best != null:
+		return best
 	for a in crew.astronauts:
 		if a.able():
 			return a

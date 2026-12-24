@@ -6,6 +6,7 @@ var packer: Building
 ## When music went up: [seconds, what].
 var music: Array = []
 var section_one: float = -1.0
+var coal_store: Building
 
 const STEPS := ["landing", "first_machines", "moving_goods", "water", "shelter", "workbench", "shaping", "farming",
 	"foundation", "instruments", "concrete", "power", "first_shipment", "steel", "assembly", "oil", "drums", "second_shipment"]
@@ -129,13 +130,15 @@ func pipe_to(def_id: String, recipe: String) -> Building:
 	var pipes: Array = World.of_class("pipe", false)
 	pipes.push_front(pump)
 	var away := (pump.centre() - hub.centre()).normalized()
-	for shift in [Vector2.ZERO, away * 6.0, away.orthogonal() * 7.0, away.orthogonal() * -7.0]:
-		for from in pipes:
-			var s := _joint(def_id, from, from.centre() + shift, null, "pipe")
-			if not s.is_empty():
-				var b := place(def_id, s[1], s[2], recipe)
-				connect_up("pipe", from, b)
-				return b
+	# Without a free cell all round it when the way is built up.
+	for gap in [1, 0]:
+		for shift in [Vector2.ZERO, away * 6.0, away.orthogonal() * 7.0, away.orthogonal() * -7.0]:
+			for from in pipes:
+				var s := _joint(def_id, from, from.centre() + shift, null, "pipe", gap)
+				if not s.is_empty():
+					var b := place(def_id, s[1], s[2], recipe)
+					connect_up("pipe", from, b)
+					return b
 	return fail("no room for a %s that a pipe reaches" % def_id)
 
 
@@ -158,8 +161,8 @@ func _foundation() -> void:
 
 
 func _instruments() -> void:
-	build("bell_foundry", near_hub(6, -6), "bell")
-	build("constructor", near_hub(6, -2), "tone_bar")
+	build_fed("constructor", near_hub(6, -2), "tone_bar")
+	build_fed("bell_foundry", near_hub(6, -6), "bell")
 	build("habitat", near_hub(-5, 12))
 	if main.args.has("music"):
 		build("music_circle", near_hub(-9, 6))
@@ -174,12 +177,12 @@ func _concrete() -> void:
 	# Bells and cymbals take more copper plates than one line makes.
 	line_of("copper_ore", [["smelter", "copper_ingot"], ["constructor", "copper_plate"]])
 	finish_building("concrete lines", 600.0)
-	build("bell_foundry", near_hub(6, -10), "chime_set")
+	build_fed("bell_foundry", near_hub(6, -10), "chime_set")
 	until("the first two bells", 600.0, func() -> bool: return have("bell", 2))
 	buy("1.6", 900.0)
 	build("container", near_hub(-4, -5))
 	buy("2.6", 900.0)
-	build("bell_foundry", near_hub(10, -8), "cymbal")
+	build_fed("bell_foundry", near_hub(10, -8), "cymbal")
 	buy("2.2", 900.0)
 
 
@@ -196,8 +199,9 @@ func _power() -> void:
 	prospect("coal")
 	var g := coal_power()
 	coal_power()
-	# This one is for the milestones and the foundries to come: the crew carries it.
-	mine("coal")
+	# What the milestones and foundries need comes to a store the crew can carry it from.
+	coal_store = build("crate", near_hub(-2, -7))
+	line_of("coal", [], coal_store)
 	finish_building("generators and coal miners", 900.0)
 	cover_with_poles(g)
 	finish_building("power poles", 900.0)
@@ -219,26 +223,46 @@ func _first_shipment() -> void:
 
 func _steel() -> void:
 	hold_elevator(true)
+	build("locker", near_hub(3, 1))
+	build_fed("constructor", near_hub(0, 6), "carry_frame")
 	buy("2.3", 600.0)
 	buy("2.5", 600.0)
 	pipe_to("purifier", "drinking_water")
 	buy("2.4", 600.0)
 	buy("2.7", 600.0)
-	build("container", near_hub(-4, -14))
-	line_of("copper_ore", [["smelter", "copper_ingot"], ["constructor", "copper_plate"]])
+	lay_out_yard()
+	# While there is room: the drums will need copper plates here.
+	line_of("copper_ore", [["smelter", "copper_ingot"], ["constructor", "copper_plate"]], build("crate", yard.centre()))
 	build("habitat", near_hub(8, 8))
 	build("habitat", near_hub(12, 8))
 	build("canteen", near_hub(-8, 2))
 	buy("3.1", 900.0)
-	mine("coal")
+	# More hands by now: everyone does first what suits them.
+	for a in crew.astronauts:
+		crew.roles.choose(a, crew.roles.suggest(a))
 	for i in 2:
-		line_of("iron_ore", [["smelter", "iron_ingot"], ["foundry", "steel_ingot"]])
+		_steel_line()
+	supply_yard("iron_ingot")
 	coal_power()
 	finish_building("foundries", 900.0)
 	power_up()
 	until("the first steel", 600.0, func() -> bool: return have("steel_ingot", 10))
 	stage("the first steel")
 	buy("3.2", 1200.0)
+
+
+## A foundry with a belt for the iron and one for the coal, and a crate in the yard for the steel. Without room for
+## either belt the crew carries that part.
+func _steel_line() -> void:
+	var made := line_of("iron_ore", [["smelter", "iron_ingot"], ["foundry", "steel_ingot"]], build("crate", yard.centre()))
+	if failed:
+		return
+	var foundry: Building = made[-1]
+	for spot in _miner_spots("coal", "miner", false).slice(0, 12):
+		if not _try_line(spot, [], foundry, "miner").is_empty():
+			return
+	if not _givers("coal").any(func(b: Building) -> bool: return b.centre().distance_to(foundry.centre()) < crew.work.Reach.CELLS - 0.5):
+		line_of("coal", [], build("crate", foundry.centre()))
 
 
 ## The crew brings the elevator parts only while nothing else needs them.
@@ -257,16 +281,17 @@ func power_up() -> void:
 
 
 func _assembly() -> void:
-	build("constructor", near_hub(-12, -5), "steel_plate")
-	build("constructor", near_hub(-12, 2), "steel_plate")
+	supply_yard("iron_plate")
+	build_fed("constructor", yard.centre(), "steel_plate")
+	build_fed("constructor", yard.centre(), "steel_plate")
 	finish_building("steel plate machine", 900.0)
-	build("assembler", near_hub(-8, 6), "steel_beam")
-	build("assembler", near_hub(-8, 10), "steel_beam")
+	build_fed("assembler", yard.centre(), "steel_beam")
+	build_fed("assembler", yard.centre(), "steel_beam")
 	finish_building("assemblers", 1200.0)
 	power_up()
 	stage("assemblers for beams")
 	buy("3.3", 900.0)
-	build("assembler", near_hub(2, 8), "frame")
+	build_fed("assembler", yard.centre(), "frame")
 	coal_power()
 	finish_building("the frame assembler", 900.0)
 	power_up()
@@ -286,10 +311,23 @@ func _oil() -> void:
 	finish_building("the well", 1500.0)
 	stage("the well stands")
 	var way := (well.centre() - hub.centre()).normalized()
-	refinery = build("refinery", hub.centre() + way * 16.0, "plastic")
-	if failed or connect_up("pipe", well, refinery).is_empty():
+	refinery = null
+	# Best in the yard, where the drums will be made. Belts may be in the way close to the base.
+	var places: Array = [yard.centre()] + [16.0, 20.0, 25.0, 30.0].map(func(far: float) -> Vector2: return hub.centre() + way * far)
+	for at in places:
+		for s in spots("refinery", at, 9).slice(0, 25):
+			var b := place("refinery", s[1], s[2], "plastic")
+			if not connect_up("pipe", well, b).is_empty():
+				refinery = b
+				break
+			World.remove(b, true)
+		if refinery != null or failed:
+			break
+	if refinery == null:
 		fail("no pipe from the well to the refinery")
 		return
+	if crew.work._drop_off("plastic", refinery.centre(), null, 1, 9.0) == null:
+		build("crate", refinery.centre() + (hub.centre() - refinery.centre()).limit_length(4.0))
 	finish_building("the well, its pipe and the refinery", 1500.0)
 	power_up()
 	until("the first plastic", 600.0, func() -> bool: return have("plastic", 4))
@@ -298,15 +336,19 @@ func _oil() -> void:
 
 
 func _drums() -> void:
-	var way := (refinery.centre() - hub.centre()).normalized()
-	var second := build("refinery", refinery.centre() + way.orthogonal() * 5.0, "membrane")
-	build("constructor", near_hub(8, 12), "plastic_hoop")
-	build("constructor", near_hub(10, 12), "copper_disc")
-	build("assembler", near_hub(-12, 12), "shell")
-	build("drum_workshop", near_hub(4, 14), "drum")
-	build("drum_workshop", near_hub(8, 15), "tambourine")
-	build("drum_workshop", near_hub(12, 15), "drum")
-	packer = build("packing_station", near_hub(0, 15), "drum_kit")
+	var mid := yard.centre()
+	supply_yard("copper_plate")
+	finish_building("copper for the yard", 600.0)
+	until("copper plates in the yard", 600.0, func() -> bool:
+		return _givers("copper_plate").any(func(b: Building) -> bool: return b.centre().distance_to(mid) < 9.0))
+	build_fed("refinery", mid, "membrane")
+	build_fed("assembler", mid, "shell")
+	build_fed("drum_workshop", mid, "drum")
+	build_fed("constructor", mid, "plastic_hoop")
+	build_fed("constructor", mid, "copper_disc")
+	build_fed("drum_workshop", mid, "tambourine")
+	build_fed("drum_workshop", mid, "drum")
+	packer = build_fed("packing_station", mid, "drum_kit")
 	finish_building("drum workshops", 1200.0)
 	power_up()
 	stage("drum workshops stand")
@@ -319,6 +361,8 @@ func _second_shipment() -> void:
 		_enough_kits()
 		return progress.section >= 2)
 	stage("the second shipment is up")
+	if not quiet:
+		print("  %s; %d carry frames worn" % [crew.roles.count_text(), crew.astronauts.filter(func(a: Object) -> bool: return a.gear.has("pack")).size()])
 
 
 ## Drums go into the shipment themselves once there are kits for all of its cabins.

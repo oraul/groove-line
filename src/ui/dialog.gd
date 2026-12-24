@@ -29,6 +29,8 @@ const HELP := [
 	["bottle", "Water goes from a pump through pipes to a still, which fills bottles. The crew brings them to the canteen."],
 	["cup", "Astronauts walk into the canteen to eat and drink. Until there is one they help themselves from the hub and from storage."],
 	["bed", "They sleep in a habitat. Little heads above a roof show who is inside."],
+	["hat", "Roles: tap an astronaut and choose what they do first, such as building or carrying. They still help with everything else."],
+	["pack", "Gear: make carry frames, tool belts and boots in machines. The crew puts them on at the gear locker. Tap an astronaut to choose who wears what."],
 	["scan", "Scan finds deposits near an astronaut. Miners must stand on one."],
 	["goals", "Goals lists what to deliver next and what it unlocks."],
 	["pause", "You can place blueprints while the game is paused."],

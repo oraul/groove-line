@@ -85,6 +85,12 @@ static func recipes() -> Dictionary:
 		"strings_section": _r("Strings section", "packing_station", {"violin": 3, "guitar": 1, "piano": 1, "orchestra_crate": 1}, {"strings_section": 1}, 24.0),
 		"brass_section": _r("Brass section", "packing_station", {"trumpet": 2, "horn": 2, "orchestra_crate": 1}, {"brass_section": 1}, 24.0),
 		"electric_section": _r("Electric section", "packing_station", {"electric_guitar": 1, "electric_piano": 1, "synthesizer": 1, "orchestra_crate": 1}, {"electric_section": 1}, 24.0),
+		# Gear for the crew
+		"tool_belt": _r("Tool belt", "constructor", {"iron_plate": 4}, {"tool_belt": 1}, 12.0),
+		"carry_frame": _r("Carry frame", "constructor", {"iron_rod": 6}, {"carry_frame": 1}, 12.0),
+		"trail_boots": _r("Trail boots", "assembler", {"steel_plate": 2, "iron_rod": 4}, {"trail_boots": 1}, 12.0),
+		"medic_kit": _r("Medic kit", "assembler", {"copper_plate": 2, "drinking_water": 4}, {"medic_kit": 1}, 12.0),
+		"warm_suit": _r("Warm suit", "assembler", {"membrane": 3, "plastic": 2}, {"warm_suit": 1}, 12.0),
 	}
 
 

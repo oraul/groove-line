@@ -11,6 +11,7 @@ extends RefCounted
 ##   injury    chance of an accident              stomach  chance of a stomach bug
 ##   harm      health lost to anything            cold     how fast the cold gets to them
 ##   mood      mood at all times                  ship     mood from a shipment
+##   chill     how much hungrier and thirstier the frost makes them
 ##   far       mood when far from the hub         crowd    mood when every bed is taken
 
 const ADDED := ["carry", "sight", "mood", "far", "crowd"]
