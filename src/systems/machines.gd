@@ -534,6 +534,9 @@ func _paint_work(ci: CanvasItem, view: WorldView, b: Building) -> void:
 		return
 	var p := view.cell_pos(b.centre(), float(b.level)) + Vector2(0, Marks.top_of(b, view.rot) - 10.0)
 	p.y += sin(view.clock * 3.0 + b.id * 1.7) * 4.0
+	# Beside the smoke of a picture that gives some off, not in it.
+	if Art.frames(b.def.get("sprite", "")) > 0:
+		p += Vector2(30.0, 8.0)
 	Art.draw_item(ci, item, p, 24.0)
 
 

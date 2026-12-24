@@ -30,6 +30,7 @@ const FAMILY_OF := {"bell_foundry": 0, "drum_workshop": 1, "luthier_bench": 2, "
 const FIRE := Color(1.0, 0.52, 0.16)
 const SMOKE := Color(0.32, 0.28, 0.3, 0.5)
 const STEAM := Color(0.95, 0.96, 1.0, 0.42)
+const WISP := Color(0.9, 0.89, 0.86, 0.5)
 const SPARK := Color(1.0, 0.85, 0.45)
 
 var fx: Node
@@ -60,11 +61,12 @@ func clear() -> void:
 
 
 func look_of(b: Building) -> String:
-	# A picture with working frames shows its own fire and smoke.
-	if Art.frames(b.def.get("sprite", "")) > 0:
-		return ""
 	var c := b.cls()
-	return LOOK.get(b.def.get("machine", c), LOOK.get(c, "")) if c == "machine" else LOOK.get(c, "")
+	var look: String = LOOK.get(b.def.get("machine", c), LOOK.get(c, "")) if c == "machine" else LOOK.get(c, "")
+	# A picture with working frames shows its own fire; only a light smoke rises from its top.
+	if Art.frames(b.def.get("sprite", "")) > 0:
+		return "wisp" if look.contains("smoke") else ""
+	return look
 
 
 static func is_working(b: Building) -> bool:
@@ -192,6 +194,10 @@ func _give_off(view: WorldView, b: Building, look: String, top: float) -> void:
 					var dark := SMOKE if b.cls() != "generator" else Color(0.2, 0.18, 0.2, 0.55)
 					pool.add(Pictures.CLOUD, foot + Vector2(randf_range(-8, 8), top + 14.0), Vector2(randf_range(8, 22), randf_range(-52, -34)),
 						randf_range(1.6, 2.4), Vector2(20, 68), dark, Vector2(0, 0.35))
+			"wisp":
+				if randf() < 0.3:
+					pool.add(Pictures.CLOUD, foot + Vector2(randf_range(-3, 3), top + 6.0), Vector2(randf_range(4, 14), randf_range(-46, -32)),
+						randf_range(1.6, 2.3), Vector2(11, 46), WISP, Vector2(0, 0.35))
 			"steam":
 				if randf() < 0.22:
 					pool.add(Pictures.CLOUD, foot + Vector2(randf_range(-wide, wide) * 0.6, top + 16.0), Vector2(randf_range(4, 14), randf_range(-42, -28)),
