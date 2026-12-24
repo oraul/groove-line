@@ -15,3 +15,9 @@ static func put(near: Vector2i = World.NOWHERE) -> Building:
 				if maxi(absi(x), absi(y)) == r and not World.deposits.has(c) and World.can_place("t_depot", c)["ok"]:
 					return World.place("t_depot", c, 0, 0, true)
 	return null
+
+
+## Puts goods straight into the hub, as if they had come with the landing.
+static func give(item: String, n: int) -> void:
+	var hub: Building = World.of_class("hub")[0]
+	hub.inv[item] = int(hub.inv.get(item, 0)) + n

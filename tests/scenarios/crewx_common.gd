@@ -24,7 +24,7 @@ static func colony(main: Node, crew_size: int = 4) -> Node:
 	World.place("canteen", o + Vector2i(-2, 5), 0, 0, true)
 	World.place("landing_pad", o + Vector2i(4, 4), 0, 0, true)
 	for item in ["ration", "drinking_water"]:
-		World.stock_add(item, 60)
+		preload("res://tests/play/depot.gd").give(item, 60)
 	while crew.astronauts.size() < crew_size:
 		var a: Object = crew.spawn(o + Vector2i(crew.astronauts.size() - 3, 4))
 		crew.recruits.shape(a)

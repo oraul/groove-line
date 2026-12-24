@@ -2,7 +2,7 @@ extends RefCounted
 ## Progression: the first colony, milestone order, gates and costs, and the elevator from an empty site to
 ## the last shipment. Uses its own small milestone and elevator tables, so content can change freely.
 
-const Depot := preload("res://tests/depot.gd")
+const Depot := preload("res://tests/play/depot.gd")
 var fails: int = 0
 var p: Object
 var log: Array = []

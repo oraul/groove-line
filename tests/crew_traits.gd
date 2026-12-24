@@ -21,6 +21,7 @@ func content() -> void:
 		if not Defs.items.has(id):
 			Defs.add_item(id, {"shape": "food"})
 	Defs.add_item("t_plate", {"name": "Test plate", "shape": "plate"})
+	Defs.add_building("t_store", {"class": "storage", "height": "low", "capacity": 1000})
 	Defs.add_building("t_hub", {"class": "hub", "size": Vector2i(2, 2), "capacity": 1000})
 	Defs.add_building("t_wall", {"class": "deco", "build_time": 20.0})
 	Defs.add_building("t_site", {"class": "deco", "cost": {"t_plate": 12}, "build_time": 1.0})
@@ -135,12 +136,13 @@ func t_carrying() -> void:
 	check(biggest_load([]) == 4, "four items at a time")
 	check(biggest_load(["strong_back"]) == 6, "six with a strong back")
 	check(biggest_load(["weak_arms"]) == 3, "three with weak arms")
-	var hub := fresh(1)
+	fresh(1)
 	give(crew.astronauts[0], ["strong_back"])
 	var miner := World.place("t_miner", O + Vector2i(6, 0), 0, 0, true)
+	var store := World.place("t_store", O + Vector2i(3, 0), 0, 0, true)
 	miner.outbuf = {"t_plate": 6}
 	check(until(func() -> bool: return crew.astronauts[0].carried_count() == 6, 20.0) > 0.0, "hauls six too")
-	check(until(func() -> bool: return int(hub.inv.get("t_plate", 0)) == 6, 20.0) > 0.0, "and delivers them")
+	check(until(func() -> bool: return int(store.inv.get("t_plate", 0)) == 6, 20.0) > 0.0, "and delivers them")
 
 
 func build_time(traits: Array, skill: float = 0.0) -> float:

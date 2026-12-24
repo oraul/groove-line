@@ -173,7 +173,7 @@ func _refresh_building() -> void:
 	_bars.visible = false
 	_set_picture(["b", b.def_id], func() -> Control: return Kit.Icon.Piece.new(b.def, Vector2(100, 88)))
 	_title.text = b.def["name"]
-	var state := ["Ready", Kit.GOOD]
+	var state := ["Ready", Kit.GOOD] if b.cls() != "pile" else ["Waiting for room", Kit.ACCENT]
 	if b.remove_marked:
 		state = ["Being taken down", Kit.BAD]
 	elif not b.built:

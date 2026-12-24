@@ -174,20 +174,16 @@ func _describe_storage(b: Building) -> String:
 		out.append(_moving(b) if not b.inv.is_empty() else "Empty and closed. Remove it, or let goods in again.")
 	elif World.on_belt(b) and b.data.get("filter", []).is_empty():
 		out.append("Belts use this one, so the crew brings nothing. Choose items below to let them.")
-	if work != null and not b.data.get("clearing", false):
+	if fill(b) >= 1.0 and not b.data.get("clearing", false):
+		var top: String = Painter.top_items(b.inv, 1)[0]
+		out.append("Full of %s. Build more storage or use %s." % [Words.many(top), Words.them(top)])
+	elif work != null and not b.data.get("clearing", false):
 		var names: Array = work.plenty().filter(func(k: String) -> bool: return b.inv.has(k)).map(Words.many)
 		if not names.is_empty():
-			out.append("Full of %s. Build more storage or use %s." % [Words.shorten(names), Words.them(_only(names, b)) if names.size() == 1 else "them"])
+			out.append("The crew brings no more %s for now, to keep room for other goods." % Words.shorten(names))
 	var n := trips(b.id)
 	out.append("%s in the last minute." % ("No trips" if n == 0 else "1 trip" if n == 1 else "%d trips" % n))
 	return "\n".join(out)
-
-
-static func _only(names: Array, b: Building) -> String:
-	for k in b.inv:
-		if Words.many(k) == names[0]:
-			return k
-	return ""
 
 
 func _moving(b: Building) -> String:

@@ -282,7 +282,6 @@ func room_for(b: Building, item: String) -> int:
 ## room there is, and always enough for what the goals and sites ask.
 func share(item: String) -> int:
 	if _ranked < 0:
-		_ranked = World.tick
 		_rank()
 	var asked := int(_asked.get(item, 0))
 	var most := ENOUGH
@@ -946,6 +945,7 @@ func _survey() -> void:
 ## Sorts active buildings: first what keeps the colony alive and what leads to a part some site is waiting for,
 ## then whatever makes something storage has little of, then the rest.
 func _rank() -> void:
+	_ranked = World.tick
 	_survey()
 	var stock := {}
 	for id in stores:

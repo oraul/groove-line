@@ -225,6 +225,9 @@ class Piece extends Control:
 		elif kind == "pipe" or kind == "valve":
 			draw_line(c - Vector2(w, w * 0.5) * 0.8, c + Vector2(w, w * 0.5) * 0.8, body.darkened(0.35), w * 0.4, true)
 			draw_line(c - Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), c + Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), body.lightened(0.2), w * 0.16, true)
+		elif kind == "pile":
+			for i in StorePainter.HEAP.size():
+				Art.draw_item(self, ["iron_ore", "iron_ingot", "iron_plate"][i % 3], c + (StorePainter.HEAP[i] + Vector2(0, 8)) * w / 42.0, w * 0.75)
 		elif kind == "storage":
 			var k := w / 65.0
 			var at := func(p: Vector2, h: float) -> Vector2:

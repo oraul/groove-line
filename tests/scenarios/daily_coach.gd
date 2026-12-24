@@ -10,7 +10,7 @@ func setup(main: Node) -> void:
 	var at: String = main.args.get("at", "")
 	reach("0.5" if at == "house" else "0.4")
 	for item in ["iron_ingot", "copper_ingot"]:
-		World.stock_add(item, 80)
+		preload("res://tests/play/depot.gd").give(item, 80)
 	read_all(coach)
 	coach._guide.did["scan"] = true
 	await frames(main)

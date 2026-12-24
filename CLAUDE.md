@@ -29,7 +29,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
   astronauts say and what goes into their stories.
 - `src/data/content.gd`: all items, recipes, buildings, milestones, tiers, elevator sections, biomes.
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
-  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, progress,
+  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, progress,
   trains, audio, events, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
   its `view` and `main` properties before it enters the tree.
 - Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
@@ -58,8 +58,9 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 
 | Class | Owner | What the def needs |
 | --- | --- | --- |
-| hub | progress | capacity; one per colony; storage |
-| storage | core | capacity; optional params.accept = [item ids]; optional belt ports |
+| hub | progress | one per colony; holds the landing supplies in `inv`; nothing goes in (`World.accepts` is false), no ports |
+| storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose, `data.clearing` = being emptied |
+| pile | core | loose goods on the ground, id `loose_pile`; made by `World.drop_loose`, gone when empty, pushed aside by `World.place` |
 | elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
 | miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
 | machine | machines | machine = recipe group key; power; ports (one "in" per input, "out" per output; kind pipe for fluids); params.speed (default 1) |
@@ -107,6 +108,9 @@ that draws power and is not supplied runs at 30% speed (`b.powered = false`); it
   middle of the front without it). `Building.door() -> {cell, dir, to, shift}` gives it on the map, `World.at_door(c)`
   tells whether a cell is in front of one, and `World.can_place` refuses tall pieces there. Keep `door.to` free.
 - `HUD.show_piece(def_id)` opens Build at the card of a piece.
+- `World.room_in(b, item)`, `filter_of(b)`, `set_filter(b, items)`, `on_belt(b)`. `World.stock()` counts storage, what is
+  left in the hub and loose goods. `World.refund(item, n, at)` puts goods in storage and lays the rest down near `at`:
+  always pass the cell. `retired: true` in a building def: only stands in old saves.
 - `view.add_sign(painter)` in `collect_draw` draws above the whole map in full light. Use it for marks the player
   must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
 - `view.things_changed(cells)` after changing deposits or land: redraws the ground there.
@@ -148,6 +152,8 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `port_connected(b: Building, port_index: int) -> bool`. pipes also has `sources_of(b) -> Array`: what the pipes
   leading to `b` are fed by.
 - machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run).
+- storage: `totals()`, `grouped(totals)`, `trend(item)` (-1, 0, 1 over the last minute), `fullest(item)`, `fill(b)` (0..1),
+  `trip(b)` (the crew reports every visit), `trips(id)` (visits in the last minute).
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
 - progress: `available() -> Array` of milestone ids that can be shown now, `can_buy(id) -> Dictionary`
   `{ok, reason}`, `buy(id) -> bool`, `tier_open(tier: int) -> bool`,
@@ -174,4 +180,9 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 
 Crew hauling: until belts are connected, astronauts carry. They take outputs out of any miner or
 machine whose out port has no belt (`belts.port_connected` is false) to storage, and bring inputs from
-storage to any machine whose in port has no belt.
+storage to any machine whose in port has no belt. They use the nearest store with room and leave stores on a belt alone
+unless their filter names the item. `work.share(item)` is how much they pile up; `work.plenty()` lists what they leave
+for that reason and `work.homeless()` what no store has room for.
+
+Tests that hand out goods with `World.stock_add` need a store first: `tests/play/depot.gd` (`Depot.put()`), or
+`Depot.give(item, n)` to put them into the hub.

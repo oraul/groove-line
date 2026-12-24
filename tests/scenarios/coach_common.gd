@@ -14,7 +14,7 @@ static func reach(last: String) -> void:
 		if not World.milestones_done.has(id):
 			var cost: Dictionary = Defs.milestones[id]["cost"]
 			for k in cost:
-				World.stock_add(k, int(cost[k]))
+				preload("res://tests/play/depot.gd").give(k, int(cost[k]))
 			progress.buy(id)
 		if id == last:
 			return

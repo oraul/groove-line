@@ -3,6 +3,7 @@ extends RefCounted
 ## survives saving. A stand-in player also does exactly what the coach says and must get through tier 0.
 
 const Common := preload("res://tests/scenarios/coach_common.gd")
+const Depot := preload("res://tests/play/depot.gd")
 
 var fails: int = 0
 var coach: Node
@@ -45,6 +46,7 @@ func run(main: Node) -> bool:
 ## An empty colony that has reached `last`, with nothing left to explain.
 func _fresh_game(last: String) -> void:
 	Sim.main.new_game(1)
+	Depot.put()
 	Common.reach(last)
 	Common.read_all(coach)
 	for item in ["ration", "drinking_water"]:
@@ -75,12 +77,19 @@ func _first_steps() -> void:
 	for key in ["id", "title", "text", "hint", "target_cell", "sheet"]:
 		check(s.has(key), "a step has " + key)
 	Common.reach("0.1")
-	s = at("place:dig_site", "after the hub")
+	s = at("place:pallet", "after the hub, before anything is dug")
+	check(s["sheet"] == "build" and World.can_place("pallet", s["target_cell"])["ok"], "the pallet can go where the arrow points")
+	var ore: Vector2i = coach._facts.deposit_spot("dig_site", "iron_ore")
+	check(Vector2(s["target_cell"] - ore).length() < 4.0, "and that is beside the ore: %s, %s" % [s["target_cell"], ore])
+	_well_said(s)
+	var pallet := World.place("pallet", s["target_cell"])
+	s = at("place:dig_site", "the pallet is laid out")
 	check(s["sheet"] == "build" and World.can_place("dig_site", s["target_cell"])["ok"], "the dig site can go where the arrow points")
 	var dig := World.place("dig_site", s["target_cell"])
 	s = at("build:dig_site", "a blueprint stands")
 	check(not s["act"], "waiting for the crew is not something to do")
 	World.finish(dig)
+	World.finish(pallet)
 	s = at("wait:iron_ore", "the dig site is built")
 	World.stock_add("iron_ore", 6)
 	s = at("wait:iron_ore", "some ore is there")
@@ -155,9 +164,9 @@ func _play() -> void:
 			Sim.step(10)
 			# Food and water cannot be made this early, so a long game needs some from outside.
 			if World.stock("drinking_water") < 8:
-				World.stock_add("drinking_water", 8)
+				Common.hub().inv["drinking_water"] = 8
 			if World.stock("ration") < 6:
-				World.stock_add("ration", 6)
+				Common.hub().inv["ration"] = 6
 
 
 # ---------------------------------------------------------------- problems
@@ -199,7 +208,7 @@ func _urgent() -> void:
 	a.stuck = true
 	at("walled_in", "somebody is walled in")
 
-	for b in World.of_class("canteen") + World.of_class("hub"):
+	for b in World.of_class("canteen") + World._storages():
 		b.inv.erase("drinking_water")
 	at("low_water", "no water left beats being walled in")
 	a.state = "thirsty"
@@ -215,7 +224,7 @@ func _urgent() -> void:
 	World.stock_add("drinking_water", 60)
 	check(not coach.current()["urgent"], "all is well again, got " + coach.current()["id"])
 
-	for b in World.of_class("canteen") + World.of_class("hub"):
+	for b in World.of_class("canteen") + World._storages():
 		b.inv.erase("ration")
 	at("low_food", "no food left")
 	a.state = "hungry"
@@ -279,8 +288,6 @@ func _due() -> Array:
 func _later() -> void:
 	_build("habitat")
 	_build("habitat")
-	for i in 4:
-		_build("delivery_port")
 	Common.reach("1.6")
 	coach._guide.shown = {"try:splitter": 999.0}
 	World.stock_add("iron_plate", 100)

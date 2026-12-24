@@ -55,23 +55,23 @@ hop it but wait for a passing train. Trains never crash; they wait.
 
 A milestone that opens a new land also lights up its nearest deposit there and points to it.
 
-Milestones are bought at the hub with parts from colony storage. Inside a tier any order, except tier 0
+Milestones are bought with parts from colony storage. Inside a tier any order, except tier 0
 which runs in order as the tutorial. Tiers 1 and 2 open when tier 0 is complete. Tiers 3 and 4 need
 elevator section 1 built and shipped; tier 5 needs section 2; tier 6 section 3; tier 7 section 4;
 tier 8 section 5.
 
 | Tier | Milestone | Unlocks |
 | --- | --- | --- |
-| 0 Landing | 0.1 Hub | Hub, hand mining (dig site), storage |
+| 0 Landing | 0.1 Hub | Hub, hand mining (dig site), storage pallet |
 | | 0.2 First machines | Hand scanner, miner, smelter |
-| | 0.3 Moving goods | Belts, hub delivery port |
+| | 0.3 Moving goods | Belts, crate |
 | | 0.4 Survival | Water pump, pipes, water still, canteen; the packed water runs out |
 | | 0.5 Shelter | First habitat, a new astronaut |
-| | 0.6 Workbench | Hand crafting, small crate |
+| | 0.6 Workbench | Hand crafting |
 | 1 Workshop | 1.1 Shaping | Constructor: plates, rods |
 | | 1.2 Sorting | Splitter, merger |
 | | 1.3 Foundation | Elevator site, first section order |
-| | 1.4 Farming | Crop dome, kitchen |
+| | 1.4 Farming | Crop dome, kitchen, food store |
 | | 1.5 Bell foundry | Bell and chime recipes |
 | | 1.6 Stockroom | Storage container, personal locker |
 | 2 Groundwork | 2.1 Stone | Limestone mining, concrete |
@@ -91,8 +91,8 @@ tier 8 section 5.
 | | 4.2 Refining | Refinery: plastic |
 | | 4.3 Drums | Membrane, drum workshop: drum, tambourine, drum kit |
 | | 4.4 Fuel | Fuel generator, fluid tank |
-| | 4.5 Filters | Smart splitter |
-| | 4.6 Bigger crew | Bunk module, food store, better meals |
+| | 4.5 Filters | Smart splitter, large warehouse |
+| | 4.6 Bigger crew | Bunk module, better meals |
 | | 4.7 Monorail | Track, stations, cargo train, tank cars |
 | 5 Strings | 5.1 Wire | Wire drawer, wire, steel cable |
 | | 5.2 Greenhouse | Wood from greenhouse domes, sawmill |
@@ -111,7 +111,7 @@ tier 8 section 5.
 | | 7.2 Grid | Solar panels, battery bank |
 | | 7.3 Magnets | Magnets and pickups |
 | | 7.4 Overdrive | A speed setting on every production machine, at higher power cost |
-| | 7.5 Express | Belt Mk3, large warehouse |
+| | 7.5 Express | Belt Mk3 |
 | | 7.6 Studio | Electric guitar, electric piano, synthesizer |
 | 8 Orchestra | 8.1 The score | The full orchestra order is revealed |
 | | 8.2 Rehearsal | A test shipment of one instrument from each family |
@@ -140,8 +140,33 @@ Machine classes (no recipe has more than four inputs; one recipe per machine at 
 
 Bigger class, bigger footprint, more power, longer to build. Every input has its own belt port.
 
-Storage: the hub and each delivery port hold 120 of every item, so one full item never blocks another.
-Delivery ports only take goods from belts.
+### Storage
+
+The hub is a home, not a warehouse. It holds what came with the landing (rations, bottled water, some iron plates);
+these can be used up, and nothing new ever goes in. Everything else lies in storage the player builds, so where to
+put a store is a decision: beside the ore, at the end of a belt, or next to the canteen.
+
+| Store | Size | Holds | Costs | From |
+| --- | --- | --- | --- | --- |
+| Storage pallet | 1x1 | 24 things of two kinds, no belts | 1 iron plate | 0.1 |
+| Crate | 1x1 | 80, a belt in and a belt out | 6 iron ingots | 0.3 |
+| Food store | 1x1 | 160, only food, water and crops | 12 iron plates, 6 copper plates | 1.4 |
+| Personal locker | 1x1 | 40 of up to four kinds | 4 iron plates | 1.6 |
+| Storage container | 1x1 | 300 | 20 iron plates, 10 iron rods | 1.6 |
+| Large warehouse | 3x2 | 2000 | 60 steel beams, 20 frames, 150 concrete | 4.5 |
+
+- What is in a store shows on the map: goods stack up on a pallet, the others carry a small sign with the two most
+  common items and how full they are. The card lists everything and says how busy the store is.
+- A store takes anything, or up to four kinds the player picks on its card. Crew and belts both respect that. "Take
+  everything out" empties a store before it is moved.
+- The crew uses the nearest store with room. A store on a belt is left to the belt, unless its card names the item.
+  Goods leave a store by belt only on a belt that starts at its orange mark; one that runs past takes nothing.
+- One item never fills everything: the crew piles up a fair part of the room there is (a quarter, less with more kinds
+  of goods), and always enough for what a goal, a site or the elevator asks. Of instruments it keeps 8 and of packed
+  sets 4, or two more than are ordered.
+- What fits nowhere lies on the ground as loose goods. They never spoil, count as stock, make way for new buildings,
+  and are put away once there is room.
+- The Stock screen lists all the colony holds, whether it grows or shrinks, and leads to the fullest store.
 
 Power: when 2.2 Power is reached the supply from the landing lasts another seven minutes (less if a grid
 that reaches every machine is already running); after that a machine without power runs at 30% speed.
@@ -191,6 +216,8 @@ The player gives orders; astronauts do the work. The player places a blueprint, 
 the parts from storage and assembles it. Astronauts take jobs from a queue on their own: build, carry,
 eat, drink, sleep. Until belts take over they also carry goods, but only pile up so much of each item in
 storage, and they leave the last parts alone when what a machine makes of them is already plentiful.
+What the elevator has ordered comes first, and is not worked into something else meanwhile. Nobody takes a carrying
+job with full hands: what no store takes is laid on the ground.
 The player can hold deliveries to the elevator back on its card. They hop over low pieces and go around tall ones. They do not walk through each
 other. More astronauts build faster and need more food, water and beds.
 
@@ -199,14 +226,14 @@ kitchen, canteen), beds (habitats set the crew limit). Astronauts take breaks to
 
 A day in the life: when someone is thirsty or hungry they walk to the door of the canteen, step inside for a few
 seconds and take one bottle or one portion from its shelves; if they want both before long, they take both. The crew
-fills the canteen from storage, or a belt does. Until there is a canteen they do the same in the hub. When they are
+fills the canteen from storage, or a belt does. Until there is a canteen they do the same in the hub, or from storage once the landing supplies are gone. When they are
 tired they walk home, to the one bed that is theirs in a habitat, a bunk module or the hub, and sleep inside. Those
 without a bed lie down on the ground beside the hub, rest badly and grumble. The hurt and the sick walk into the
 medical bay, or to their own bed when there is none, and stay until they are well.
 
 All of this shows on the map. Buildings people use have a door with a mat in front of it; nothing tall may be built
 on that cell, and if a belt lies there they squeeze in from another side. Little heads above the roof show who is
-inside and what they do there: a cup, a bowl, a z or a plus. The canteen (the hub while there is none) carries a sign
+inside and what they do there: a cup, a bowl, a z or a plus. The canteen (the hub while there is none and its supplies last) carries a sign
 with its bottles and portions, amber when the colony has less than a day left and red at zero. A crossed-out cup over
 someone's head means there is nothing to drink anywhere. The Crew panel shows the way of the water and of the food as
 a row of pictures, marks the first broken link and leads to it.
