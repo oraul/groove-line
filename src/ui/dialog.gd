@@ -3,11 +3,19 @@ extends Control
 ## while one is open.
 
 const Kit := preload("res://src/ui/kit.gd")
+const Marks := preload("res://src/systems/production/marks.gd")
 
 const WELCOME := [
 	["home", "You have two astronauts, a hub to live in and a few supplies."],
 	["build", "Lay out storage, dig ore, smelt it and build machines. The crew does the work."],
 	["tower", "Raise the space elevator and ship music up it."],
+]
+## The signs above buildings: [painter in Marks, what it means].
+const SIGNS := [
+	["blocked", "Red, stacked bars: stopped, because its output is full. Take the goods away or use them up."],
+	["starved", "Amber, with an item: it waits for that item."],
+	["question", "Blue question mark: tap it and choose what to make."],
+	["bolt", "A bolt: no power, so it runs slowly."],
 ]
 const HELP := [
 	["finger", "Drag to move the map. Pinch to zoom. Tap to look at something."],
@@ -25,6 +33,24 @@ const HELP := [
 	["goals", "Goals lists what to deliver next and what it unlocks."],
 	["pause", "You can place blueprints while the game is paused."],
 ]
+
+## One of the signs that stand above buildings on the map.
+class Sign extends Control:
+	var kind: String
+
+	func _init(k: String) -> void:
+		kind = k
+		custom_minimum_size = Vector2(46, 56)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var p := size * 0.5 - Vector2(0, 4)
+		match kind:
+			"blocked": Marks.blocked(self, p, 1.2, 1.0)
+			"starved": Marks.starved(self, p, 1.2, "iron_ingot", 1.0)
+			"question": Marks.question(self, p, 1.2, 1.0)
+			"bolt": Marks.bolt(self, p, 1.6, 1.0)
+
 
 var hud: Control
 var current: String = ""
@@ -89,8 +115,7 @@ func _gap(col: Control, px: float) -> void:
 func _points(col: Control, list: Array) -> void:
 	for p in list:
 		var line := Kit.row(18)
-		var i := Kit.Icon.new(p[0], 46, Kit.ACCENT)
-		line.add_child(i)
+		line.add_child(p[0] if p[0] is Control else Kit.Icon.new(p[0], 46, Kit.ACCENT))
 		var l := Kit.label(p[1], Kit.BODY, Kit.TEXT, true)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line.add_child(l)
@@ -176,6 +201,8 @@ func help() -> void:
 	# Too much for one screen: the list scrolls, the button stays.
 	var list := Kit.column(14)
 	_points(list, HELP)
+	_heading(list, "Signs above buildings", 30)
+	_points(list, SIGNS.map(func(s: Array) -> Array: return [Sign.new(s[0]), s[1]]))
 	var scroll := Kit.scroller(list)
 	scroll.custom_minimum_size.y = minf(960.0, hud.size.y * 0.75) if hud != null else 960.0
 	col.add_child(scroll)

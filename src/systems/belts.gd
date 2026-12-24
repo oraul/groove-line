@@ -726,6 +726,62 @@ func takes_from(b: Building, level: int, dir: int) -> bool:
 	return p != null and _entry(p, level, dir) >= 0
 
 
+## The directions in which goods come into a belt piece.
+func fed_from(b: Building) -> Array:
+	_sync()
+	var p: Piece = _pieces.get(b.id)
+	if p == null or p.cls == "belt_lift":
+		return []
+	return [0, 1, 2, 3].filter(func(d: int) -> bool: return _entry(p, b.level, d) >= 0 and not _feeder(b.cell, b.level, d).is_empty())
+
+
+## Where the belt at an output leads: the first building at its end, or null when it ends in the open. At a splitter it
+## follows the way straight on.
+func leads_to(b: Building, port_index: int) -> Building:
+	_sync()
+	var c: Vector2i = b.ports()[port_index]["to"]
+	var passed := {}
+	while true:
+		var there := World.object_at(c, b.level)
+		if there == null or not there.built:
+			return null
+		if not _pieces.has(there.id):
+			return there
+		if passed.has(there.id) or there.cls() in ["belt_bridge", "underground", "belt_lift"]:
+			return null
+		passed[there.id] = true
+		c = there.cell + Iso.DIRS[there.facing]
+	return null
+
+
+## The plain belts that carry goods from `a` to `z`, in order, or [] when no single line joins them. Both may be
+## belts or buildings with belt ports.
+func line_between(a: Building, z: Building) -> Array:
+	_sync()
+	var starts: Array = []
+	if a.cls() == "belt":
+		starts.append(_pieces.get(a.id))
+	else:
+		for port in a.ports():
+			if port["kind"] == "belt" and port["io"] == "out":
+				var p := _piece_at(port["to"], a.level)
+				if p != null and _entry(p, a.level, port["dir"]) >= 0:
+					starts.append(p)
+	for p: Piece in starts:
+		var out: Array = []
+		var passed := {}
+		while p != null and p.cls == "belt" and not passed.has(p.b.id):
+			passed[p.b.id] = true
+			out.append(p.b)
+			if p.b == z:
+				return out
+			var to := p.b.cell + Iso.DIRS[p.b.facing]
+			if z.cls() != "belt" and World.object_at(to, p.b.level) == z:
+				return out
+			p = _piece_at(to, p.b.level)
+	return []
+
+
 ## `from_dir` is the direction goods enter the first cell in and `to_dir` the one they must leave the last
 ## cell in, for a line that starts or ends at one particular port; -1 leaves it open.
 func plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir: int = -1, to_dir: int = -1) -> Array:

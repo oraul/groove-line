@@ -62,6 +62,8 @@ const RESERVE := 0.12
 ## With this much water there is no point in drinking first.
 const QUENCHED := 0.9
 const ORDER_STAY := 30.0
+## Ticks between looks at whether water or food is short.
+const NEEDS_EVERY := 10
 ## Cells further someone walks to a bed to keep away from a rival.
 const RIVAL_WALK := 10.0
 const SLEEP_TIME := 20.0
@@ -104,6 +106,9 @@ var _taken_apart: Dictionary = {}
 ## Active buildings by how pressing their carrying is, see _rank(), and where each round goes on.
 var _ranks: Array = [[], [], [], []]
 var _haul_at: Array = [0, 0, 0, 0]
+## Which of "water" and "food" is short, and the tick when that was looked up.
+var _scarce: Array = []
+var _needs_seen: int = -NEEDS_EVERY
 var _ranked: int = -RANK_EVERY
 ## Items a site or the elevator is waiting for and storage does not have enough of.
 var _missed: Dictionary = {}
@@ -143,6 +148,7 @@ func clear() -> void:
 	_ranks = [[], [], [], []]
 	_haul_at = [0, 0, 0, 0]
 	_ranked = -RANK_EVERY
+	_needs_seen = -NEEDS_EVERY
 	_missed.clear()
 
 
@@ -258,6 +264,13 @@ func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1) -> 
 	return best
 
 
+## The store the crew would bring an item to from a place, or null.
+func store_for(item: String, from: Vector2) -> Building:
+	if _ranked < 0:
+		_rank()
+	return _drop_off(item, from)
+
+
 ## Room for an item in a storage, less what is already on its way there.
 func room_for(b: Building, item: String) -> int:
 	var n: int = World.room_in(b, item)
@@ -361,6 +374,7 @@ func assign() -> void:
 	if free.is_empty():
 		return
 	if (World.tick & 1) == 0:
+		_assign_needs(free)
 		_assign_sites(free)
 	if not free.is_empty() and not marked.is_empty():
 		_assign_dismantling(free)
@@ -845,6 +859,25 @@ static func _low(b: Building, item: String) -> int:
 	return CARRY - 1
 
 
+## Water and food come before all building while less than a day of them is left: the machines that make them are
+## emptied and get what they need.
+func _assign_needs(free: Array) -> void:
+	if absi(World.tick - _needs_seen) >= NEEDS_EVERY:
+		_needs_seen = World.tick
+		_scarce = ["water", "food"].filter(func(need: String) -> bool: return crew.needs.scarce(need) > 0)
+	for need in _scarce:
+		for id in active:
+			if free.is_empty():
+				return
+			var b: Building = active[id]
+			if b.cls() != "machine" or b.remove_marked:
+				continue
+			var out: Dictionary = Defs.recipes.get(b.recipe, {}).get("out", {})
+			if ([WATER] if need == "water" else FOODS).any(func(item: String) -> bool: return out.has(item)):
+				if not _haul_from(b, free, true):
+					_haul_to(b, free)
+
+
 ## What is short comes first: with a few hands and many machines, storage would otherwise fill up with what
 ## nobody asked for while a site waits for one kind of part.
 func _assign_hauls(free: Array) -> void:
@@ -1004,14 +1037,15 @@ func _rank_of(b: Building, wanted: Dictionary, stock: Dictionary) -> int:
 	return rank
 
 
-func _haul_from(b: Building, free: Array) -> bool:
+## With `now` a few pieces are worth the way as well.
+func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
 	for item in b.outbuf:
 		if not solid(item):
 			continue
 		var n := int(b.outbuf[item]) - _promised(_out, b, item)
 		if n <= 0:
 			continue
-		if n < CARRY:
+		if n < CARRY and not now:
 			if not _output_since.has(b.id):
 				_output_since[b.id] = World.tick
 			if (World.tick - int(_output_since[b.id])) * Sim.TICK < PATIENCE:

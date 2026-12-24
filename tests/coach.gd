@@ -17,6 +17,11 @@ func check(cond: bool, what: String) -> void:
 		printerr("  FAIL: ", what)
 
 
+## Longer than a problem holds the card.
+func later() -> void:
+	Sim.time += coach.HOLD + 1.0
+
+
 func at(id: String, what: String) -> Dictionary:
 	var s: Dictionary = coach.current()
 	check(s["id"] == id, "%s: %s expected, got %s (%s)" % [what, id, s["id"], s["title"]])
@@ -174,14 +179,18 @@ func _play() -> void:
 func _urgent() -> void:
 	var crew := Sim.sys("crew")
 	check(coach.current()["id"] != "no_bed", "beds are not asked for before their parts are there")
+	check(crew.arrival_block() != "" and not crew.feeds_itself(), "nobody is invited before the first meal")
+	World.flags["cooked"] = true
 	for item in Defs.buildings["habitat"]["cost"]:
 		World.stock_add(item, int(Defs.buildings["habitat"]["cost"][item]))
 	var bed := at("no_bed", "nobody new can come")
-	check(bed["def_id"] == "habitat", "the step is about the habitat")
+	check(bed["def_id"] == "habitat" and not bed["urgent"], "the step is about the habitat, and only a suggestion")
+	later()
 	_build("habitat")
 	_build("canteen")
 	var s: Dictionary = coach.current()
 	check(not s["urgent"], "nothing is wrong yet, got " + s["id"])
+	_hold()
 
 	var bench := _build("workbench")
 	bench.recipe = ""
@@ -203,6 +212,7 @@ func _urgent() -> void:
 		Sim.time += 400.0
 		at("site_stuck", "and comes back later")
 		World.remove(site)
+	later()
 
 	var a: Object = crew.astronauts[0]
 	a.stuck = true
@@ -210,6 +220,7 @@ func _urgent() -> void:
 
 	for b in World.of_class("canteen") + World._storages():
 		b.inv.erase("drinking_water")
+	later()
 	at("low_water", "no water left beats being walled in")
 	a.state = "thirsty"
 	at("no_water", "somebody is thirsty and there is nothing to drink")
@@ -222,6 +233,7 @@ func _urgent() -> void:
 	a.state = "fine"
 	a.stuck = false
 	World.stock_add("drinking_water", 60)
+	later()
 	check(not coach.current()["urgent"], "all is well again, got " + coach.current()["id"])
 
 	for b in World.of_class("canteen") + World._storages():
@@ -231,6 +243,7 @@ func _urgent() -> void:
 	at("no_food", "somebody is hungry and there is nothing to eat")
 	a.state = "fine"
 	World.stock_add("ration", 60)
+	later()
 
 	# Health and mood.
 	crew.health.afflict(a, "bruised_ribs", "", 0.9)
@@ -246,6 +259,7 @@ func _urgent() -> void:
 	check(_due().has("hurt"), "being hurt is explained once")
 	a.conditions.clear()
 	a.changed()
+	later()
 	a.health = 1.0
 	check(not _due().has("candidates"), "no choice to explain yet")
 	crew.candidates = crew.recruits.pair()
@@ -259,6 +273,7 @@ func _urgent() -> void:
 	_well_said(s)
 	for who in crew.astronauts:
 		who.mood = 0.5
+	later()
 
 	# Power.
 	var bench2 := _build("workbench", "hand_iron_rod")
@@ -270,11 +285,38 @@ func _urgent() -> void:
 	at("unpowered", "a machine without power")
 	World.flags.erase("power_grid")
 	World.remove(bench2)
+	later()
 
 	for who in crew.astronauts:
 		who.alive = false
 		who.state = "dead"
 	at("all_dead", "nobody is left")
+
+
+## A problem keeps its title for a while, though it comes and goes or another one joins it.
+func _hold() -> void:
+	var stores: Array = World.of_class("canteen") + World._storages()
+	var had: Array = stores.map(func(b: Building) -> int: return int(b.inv.get("drinking_water", 0)))
+	for b in stores:
+		b.inv.erase("drinking_water")
+	at("low_water", "the water is gone")
+	for i in stores.size():
+		stores[i].inv["drinking_water"] = had[i]
+	Sim.time += 10.0
+	at("low_water", "ten seconds later it still says so")
+	Sim.time += 11.0
+	check(coach.current()["id"] != "low_water", "and later it does not")
+	# Food for a few days is a warning with numbers.
+	had = stores.map(func(b: Building) -> int: return int(b.inv.get("ration", 0)))
+	for b in stores:
+		b.inv.erase("ration")
+	World.stock_add("ration", 4)
+	var s := at("low_food", "little food")
+	check(s["hint"].begins_with("4 packed rations") and s["hint"].contains("for 2 astronauts, about 2 days"), "it says how much is left: " + s["hint"])
+	for i in stores.size():
+		stores[i].inv["ration"] = had[i]
+	later()
+	coach.current()
 
 
 func _due() -> Array:
@@ -290,6 +332,9 @@ func _later() -> void:
 	_build("habitat")
 	Common.reach("1.6")
 	coach._guide.shown = {"try:splitter": 999.0}
+	check(coach.current()["id"] != "place:elevator" and not coach._guide._food(progress.available()).is_empty(), "food comes before the tower")
+	check(coach.current()["tower"].begins_with("Tower next"), "and the tower keeps its line: " + coach.current()["tower"])
+	_build("kitchen", "meal")
 	World.stock_add("iron_plate", 100)
 	World.stock_add("iron_rod", 100)
 	World.stock_add("copper_plate", 100)
@@ -302,6 +347,7 @@ func _later() -> void:
 	World.place("elevator", s["target_cell"], 0, 0, true)
 	var lift: Dictionary = progress.elevator_status()
 	check(lift["stage"] == "build", "the first section is being built")
+	check(coach._guide.tower_line({"def_id": ""}).begins_with("Tower next: "), "the line names a part: " + coach._guide.tower_line({"def_id": ""}))
 	check(coach.current()["id"] != "place:elevator", "the site is done")
 	# Whatever the state, there is always something to say.
 	for id in Defs.milestone_order:

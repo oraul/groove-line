@@ -9,11 +9,14 @@ const Facts := preload("res://src/systems/coach/facts.gd")
 const NONE := Vector2i(-1, -1)
 ## Seconds a goal waits for one item before the advice is to make more of it.
 const SHORT_FOR := 75.0
+## The part of its time a machine must work for another one like it to be of use.
+const BUSY := 0.6
 ## More machines for one item than this are left to the player.
 const MOST := 6
 
 var f: Facts
-## Items that a goal looked at in this round still needs. A machine making one of them is not switched over.
+## Items that a goal looked at in this round still needs -> how many are missing. A machine making one of them is
+## not switched over, and no large part of them goes into more machines.
 var claims: Dictionary = {}
 ## What has been holding up a goal: item -> [seconds, Sim.time last seen, how many make it].
 var short: Dictionary = {}
@@ -21,6 +24,8 @@ var short: Dictionary = {}
 ## Building id -> [whether a belt can reach storage, Sim.time of the check].
 var _ways: Dictionary = {}
 var _in_more: bool = false
+## Lines looked for lately: "piece from to" -> [route, Sim.time, how many buildings stood].
+var _routes: Dictionary = {}
 
 
 func _init(facts: Facts) -> void:
@@ -33,7 +38,7 @@ func _init(facts: Facts) -> void:
 ##   sheet                      the panel "Show me" opens: "build", "goals", "scan", "crew" or ""
 ##   def_id                     the piece to pick in the Build panel
 ##   building                   id of a building whose card "Show me" opens, 0 for none
-##   item                       what the machine should be set to make, "" when any choice will do
+##   item                       what the machine should be set to make, or what to scan for
 ##   ends                       belts and pipes: [cell of the first building, cell of the last]
 ##   tier, elevator             which page of Goals
 ##   act                        the player can do this now; false when it only takes time
@@ -60,7 +65,7 @@ func gather(cost: Dictionary, why: String, seen: Dictionary = {}) -> Dictionary:
 	var queued := {}
 	for item in cost:
 		if f.have(item) < int(cost[item]):
-			claims[item] = true
+			claims[item] = maxi(int(claims.get(item, 0)), int(cost[item]) - f.have(item))
 	for item in cost:
 		var need := int(cost[item])
 		var got := f.have(item)
@@ -113,7 +118,7 @@ func _more_of(item: String, hint: String) -> Dictionary:
 	if clogged != null:
 		# It is the carrying that is slow, and another machine would not change that.
 		var away := _carry_off(clogged, item)
-		if away.is_empty() or away["id"].begins_with("wait:"):
+		if away.is_empty() or not away["act"]:
 			return {}
 		away["hint"] = hint
 		return away
@@ -138,6 +143,10 @@ func _more_of(item: String, hint: String) -> Dictionary:
 			spot = f.deposit_spot(def_id, item)
 	if def_id == "" or spot == NONE or not f.can_pay(Defs.buildings[def_id]["cost"]):
 		return {}
+	# It must not set the goal back, or the advice goes round in circles.
+	for part in Defs.buildings[def_id]["cost"]:
+		if claims.has(part) and int(Defs.buildings[def_id]["cost"][part]) * 4 > int(claims[part]):
+			return {}
 	var step := place(def_id, "There %s not enough %s to go round." % [Words.is_are(item), Words.many(item)], spot, {}, "Build another " + Words.thing(def_id))
 	step["hint"] = hint
 	return step
@@ -187,7 +196,8 @@ func _narrowest(item: String, depth: int) -> String:
 	if depth > 8:
 		return item
 	for b in f.makers(item):
-		if b.data.get("working", false):
+		# One that waits most of the time has too little to work with.
+		if b.data.get("working", false) and float(b.data.get("share", 1.0)) > BUSY:
 			return item
 	for b in f.makers(item):
 		var need: Dictionary = Defs.recipes[b.recipe]["in"]
@@ -206,7 +216,76 @@ func wanted_from(group: String) -> String:
 			continue
 		if rid != "" and Defs.recipes[rid]["machine"] == group and (best == "" or short[item][0] > short[best][0]):
 			best = item
+	if best != "":
+		return best
+	# What the tower and the open milestones are made of.
+	var progress := Sim.sys("progress")
+	var goals: Array = []
+	if progress != null:
+		goals.append(progress.elevator_status()["wants"])
+		for id in progress.available():
+			goals.append(Defs.milestones[id].get("cost", {}))
+	for cost in goals:
+		for item in cost:
+			best = _part_from(group, item, int(cost[item]), 0)
+			if best != "":
+				return best
+	# Whatever storage has least of.
+	for rid in World.unlocked_recipes:
+		if Defs.recipes.get(rid, {}).get("machine", "") == group:
+			var item: String = Defs.recipes[rid]["out"].keys()[0]
+			if best == "" or f.have(item) < f.have(best):
+				best = item
 	return best
+
+
+## `item`, or something it is made of, that is short and comes from this kind of machine. "" when nothing is.
+func _part_from(group: String, item: String, need: int, depth: int) -> String:
+	if depth > 6 or f.have(item) >= need:
+		return ""
+	var rid := f.recipe_for(item)
+	if rid == "":
+		return ""
+	if Defs.recipes[rid]["machine"] == group:
+		return item
+	for i in Defs.recipes[rid]["in"]:
+		var part := _part_from(group, i, maxi(int(Defs.recipes[rid]["in"][i]), 10), depth + 1)
+		if part != "":
+			return part
+	return ""
+
+
+## The milestone to go for first on the way to `item`: one that needs nothing unknown itself, or "".
+func first_milestone(item: String) -> String:
+	var id := milestone_for(item)
+	for i in 8:
+		var before := ""
+		for part in Defs.milestones.get(id, {}).get("cost", {}):
+			if before == "" and f.have(part) < int(Defs.milestones[id]["cost"][part]):
+				before = milestone_for(part)
+		if before == "" or before == id:
+			break
+		id = before
+	return id
+
+
+## The milestone that must come before `item` can be made at all, or "".
+func milestone_for(item: String, depth: int = 0) -> String:
+	if depth > 8 or not f.makers(item).is_empty():
+		return ""
+	var gives := func(m: Dictionary) -> bool:
+		return m.get("recipes", []).any(func(r: String) -> bool: return Defs.recipes.get(r, {}).get("out", {}).has(item))
+	var rid := f.recipe_for(item)
+	if rid == "":
+		return "" if Facts.is_raw(item) else milestone_where(gives)
+	if Facts.machines_for(Defs.recipes[rid]["machine"]).is_empty():
+		return milestone_where(func(m: Dictionary) -> bool:
+			return m.get("buildings", []).any(func(b: String) -> bool: return Defs.buildings.get(b, {}).get("machine", "") == Defs.recipes[rid]["machine"]))
+	for i in Defs.recipes[rid]["in"]:
+		var id := milestone_for(i, depth + 1)
+		if id != "":
+			return id
+	return ""
 
 
 func _wait_for(item: String, hint: String) -> Dictionary:
@@ -277,10 +356,15 @@ static func milestone_where(test: Callable) -> String:
 # ---------------------------------------------------------------- items
 
 ## The next step to get a supply of `item` going. {} when it is being made already.
+## `seen` holds what was found for each item in this round, so the second machine that lacks an ore hears the same.
 func source(item: String, need: int = 1, seen: Dictionary = {}) -> Dictionary:
-	if seen.has(item):
-		return {}
-	seen[item] = true
+	if not seen.has(item):
+		seen[item] = {}
+		seen[item] = _source(item, need, seen)
+	return seen[item]
+
+
+func _source(item: String, need: int, seen: Dictionary) -> Dictionary:
 	var first := {}
 	for b in f.makers(item):
 		var s := _feed(b, seen)
@@ -369,9 +453,11 @@ func cheapest(defs: Array) -> String:
 
 
 func choose(b: Building, item: String = "") -> Dictionary:
+	if item == "":
+		item = wanted_from(b.def.get("machine", ""))
 	var what := Words.many(item) if item != "" else "what to make"
 	return make("recipe:" + (item if item != "" else b.def_id), "Set the %s to %s" % [Words.thing(b.def_id), what] if item != "" else "Choose what the %s makes" % Words.thing(b.def_id),
-		"Tap the %s on the map and choose %s. It starts as soon as it has what it needs." % [Words.thing(b.def_id), what],
+		"Tap the %s on the map%s and choose %s. It starts as soon as it has what it needs." % [Words.thing(b.def_id), "" if b.recipe == "" else ", then Change,", what],
 		{"target_cell": Vector2i(b.centre()), "building": b.id, "item": item})
 
 
@@ -420,7 +506,7 @@ func find(item: String, seen: Dictionary) -> Dictionary:
 	var can: Array = explore.scannable() if explore != null else []
 	if can.has(item):
 		return make("scan:" + item, "Find %s" % many,
-			"Open Scan and choose %s. If nothing turns up, send an astronaut further out and scan again there." % many, {"sheet": "scan"})
+			"Open Scan and choose %s. If nothing turns up, send an astronaut further out and scan again there." % many, {"sheet": "scan", "item": item})
 	var next := ""
 	if explore != null and not can.is_empty():
 		for i in Defs.biomes.size():
@@ -515,8 +601,43 @@ func link(def_id: String, from: Building, to: Building, title: String, because: 
 			if parts["id"].begins_with("wait:"):
 				parts["title"] = "Save up for a line of %ss" % Words.thing(def_id)
 			return parts
-	# Tapping the buildings themselves lets the route meet their ports the right way round.
-	var ends := [Vector2i(from.centre()), Vector2i(to.centre())]
+	var route := _route(def_id, from, to)
+	if route.is_empty():
+		return make("noway:%d:%d" % [from.id, to.id], "No way for a %s" % Words.thing(def_id),
+			"There is no room for a %s from the %s to the %s. Tap the %s, use Remove, and build it again where the ground is free." % [
+				Words.thing(def_id), Words.thing(from.def_id), Words.thing(to.def_id), Words.thing(to.def_id)],
+			{"target_cell": Vector2i(to.centre()), "building": to.id, "act": false, "blocked": kind == "belt"})
+	# Tapping the buildings themselves lets the route meet their ports the right way round. One whose side is
+	# taken by a pipe already is joined at that pipe.
+	var ends := [_end(from, "out", kind, route[0]["cell"]), _end(to, "in", kind, route[-1]["cell"])]
+	var names := []
+	for i in 2:
+		var b: Building = [from, to][i]
+		var side := " (its %s side)" % ["orange", "blue"][i]
+		names.append("the %s%s" % [Words.thing(b.def_id), side] if World.object_at(ends[i]) == b else "the marked pipe that comes from the %s" % Words.thing(b.def_id))
 	return make("link:" + def_id, title,
-		"%s Open Build, choose the %s, tap the %s (its orange side) and then the %s (its blue side)." % [because, Words.thing(def_id), Words.thing(from.def_id), Words.thing(to.def_id)],
+		"%s Open Build, choose the %s, tap %s and then %s." % [because, Words.thing(def_id), names[0], names[1]],
 		{"sheet": "build", "def_id": def_id, "ends": ends, "target_cell": ends[0]})
+
+
+## The line between two buildings. Looking for a way costs time, so the answer is kept for a while.
+func _route(def_id: String, from: Building, to: Building) -> Array:
+	var router := Sim.sys("belts")
+	if router == null:
+		return []
+	var key := "%s %d %d" % [def_id, from.id, to.id]
+	var old: Array = _routes.get(key, [])
+	if old.is_empty() or absf(Sim.time - float(old[1])) > 5.0 or old[2] != World.buildings.size():
+		old = [router.plan_route(def_id, Vector2i(from.centre()), Vector2i(to.centre()), from.level), Sim.time, World.buildings.size()]
+		_routes[key] = old
+	return old[0]
+
+
+## Where to tap for one end of a line whose last piece lies on `at`.
+static func _end(b: Building, io: String, kind: String, at: Vector2i) -> Vector2i:
+	var pipes := Sim.sys("pipes")
+	if kind == "pipe" and pipes != null and not b.ports().any(func(p: Dictionary) -> bool: return p["kind"] == "pipe" and p["to"] == at):
+		for pipe: Building in pipes.network_at(b, io):
+			if (pipe.cell - at).length_squared() == 1:
+				return pipe.cell
+	return Vector2i(b.centre())

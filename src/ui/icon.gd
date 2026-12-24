@@ -192,6 +192,9 @@ static func paint(ci: CanvasItem, what: String, centre: Vector2, px: float, col:
 
 ## Draws the picture of a building definition: its sprite, or a plain stand-in when it has none.
 class Piece extends Control:
+	const Shapes := preload("res://src/systems/logistics/shapes.gd")
+	const Palette := preload("res://src/view/palette.gd")
+	static var _shapes: Shapes = Shapes.new()
 	var def: Dictionary = {}
 
 	func _init(d: Dictionary, px: Vector2) -> void:
@@ -210,14 +213,50 @@ class Piece extends Control:
 				var k := minf(minf(size.x / ts.x, size.y / ts.y), 1.6)
 				draw_texture_rect_region(t.atlas, Rect2((size - ts * k) * 0.5, ts * k), t.region, tint)
 				return
-		_stand_in(tint)
+		if not _belt_piece(def.get("class", "")):
+			_stand_in(tint)
+
+	## Belt pieces as they look on the map, with their arrows.
+	func _belt_piece(kind: String) -> bool:
+		var list: Array = []
+		var rail: Color = def.get("tint", Shapes.RAIL)
+		var belt := func(at: Vector2, dir: int, side: int = 0) -> void: list.append([at, _shapes.belt(dir, 1 << side, 0, rail, Shapes.Look.BUILT)])
+		match kind:
+			"belt": belt.call(Vector2.ZERO, 0)
+			"splitter", "smart_splitter":
+				list.append([Vector2.ZERO, _shapes.junction(0, [Shapes.CHEVRON, Shapes.CHEVRON, Shapes.CHEVRON], def.get("tint", Palette.of(kind)), Shapes.Look.BUILT)])
+			"merger":
+				list.append([Vector2.ZERO, _shapes.junction(0, [], def.get("tint", Palette.of(kind)), Shapes.Look.BUILT)])
+			"belt_bridge": list.append([Vector2.ZERO, _shapes.bridge(0, 1, 0, rail, Shapes.Look.BUILT)])
+			"underground": list.append([Vector2.ZERO, _shapes.underground(0, false, 0, rail, Shapes.Look.BUILT)])
+			"belt_lift": list.append([Vector2.ZERO, _shapes.lift(0, true, 0, rail, Shapes.Look.BUILT)])
+			_: return false
+		# All of it, scaled to fit.
+		_shapes.begin()
+		for e in list:
+			_shapes.put(e[0], 0, 0, e[1])
+		var batches: Array = _shapes.finish()
+		batches.sort_custom(func(a: Object, b: Object) -> bool:
+			return Iso.depth(a.cell, 0) + a.level * 1.5 + a.bias < Iso.depth(b.cell, 0) + b.level * 1.5 + b.bias)
+		var lo := Vector2(1e9, 1e9)
+		var hi := -lo
+		for b in batches:
+			for v: Vector2 in b.verts:
+				lo = lo.min(v)
+				hi = hi.max(v)
+		var k := minf(minf(size.x / (hi.x - lo.x), size.y / (hi.y - lo.y)) * 0.96, 1.8)
+		draw_set_transform(size * 0.5 - (lo + hi) * 0.5 * k, 0.0, Vector2(k, k))
+		for b in batches:
+			b.paint(self)
+		draw_set_transform(Vector2.ZERO)
+		return true
 
 	func _stand_in(tint: Color) -> void:
 		var c := size * 0.5
 		var w := minf(size.x, size.y * 1.6) * 0.46
 		var kind: String = def.get("class", "")
 		var body := Color("8d99a6") * tint
-		if ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "track"].has(kind):
+		if kind == "track":
 			_slab(c, w, 8.0, Color("5d6670") * tint)
 			for i in 2:
 				var m := c + Vector2(-0.22 + 0.44 * i, -0.11 + 0.22 * i) * w - Vector2(0, 2)

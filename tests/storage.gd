@@ -30,6 +30,7 @@ func run(main: Node) -> bool:
 	_full_hands()
 	_orders()
 	_limits()
+	_reasons()
 	_screen(main)
 	_old_save(main)
 	World.alert.disconnect(_hear)
@@ -280,6 +281,31 @@ func _limits() -> void:
 	check(crew.work.share("t_kit") == 4, "four sets, got %d" % crew.work.share("t_kit"))
 	check(crew.work.share("t_gong") == 8, "eight instruments, got %d" % crew.work.share("t_gong"))
 	check(crew.work.share("t_a") == 100, "a quarter of the room for a part, got %d" % crew.work.share("t_a"))
+
+
+## A full machine says why nobody empties it, and its button leads to the store that is in the way or to Stock.
+func _reasons() -> void:
+	fresh(0)
+	var packer := put("t_packer", 7, 0)
+	packer.recipe = "t_pack"
+	packer.outbuf = {"t_kit": 10}
+	packer.inbuf = {"t_gong": 4}
+	var machines := Sim.sys("machines")
+	Sim.step(2)
+	var s: Dictionary = machines.status(packer)
+	check(s["sheet"] == "stock" and s["cause"] == null and s["why"].begins_with("No store has room"), "without a store it leads to Stock: %s" % s)
+	var box := put("t_box", 5, 3)
+	crew.work._rank()
+	s = machines.status(packer)
+	check(s["cause"] == null and s["why"].begins_with("The crew will carry"), "with one the crew comes: %s" % s)
+	World.set_filter(box, ["t_a"])
+	crew.work._rank()
+	check(machines.status(packer)["sheet"] == "stock", "a store meant for other goods is none: %s" % machines.status(packer))
+	World.set_filter(box, [])
+	World.stock_add("t_kit", 4)
+	crew.work._rank()
+	s = machines.status(packer)
+	check(s["cause"] == box and s["label"] == "Show the box" and s["why"].contains("holds 4"), "enough is stored, and it shows where: %s" % s)
 
 
 func _screen(main: Node) -> void:

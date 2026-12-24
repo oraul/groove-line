@@ -454,6 +454,40 @@ func _share(batteries: Array, flow: float) -> float:
 	return flow - left
 
 
+## Where to put the next pole so that power gets to a building: the free cell within reach of a fed network that
+## comes closest to it. (-1, -1) when no generator stands or nothing is free.
+func pole_spot(b: Building, pole: String) -> Vector2i:
+	_catch_up()
+	var params: Dictionary = Defs.buildings[pole]["params"]
+	var link := int(params.get("link", 6))
+	var from: Building = null
+	var near := 1 << 30
+	for net in _nets:
+		if net["gens"].is_empty():
+			continue
+		for n in net["gens"] + net["poles"]:
+			var d := gap(n, b)
+			if d < near:
+				near = d
+				from = n
+	var best := Vector2i(-1, -1)
+	if from == null:
+		return best
+	# A pole reaches a generator with its own range, another pole with the shorter link.
+	var reach := mini(link, _param(from, "link", 6)) if _is_pole(from) else maxi(int(params.get("range", 3)), SOURCE_RANGE)
+	var size := Iso.footprint(from.size(), from.facing)
+	var score := 1e9
+	for y in range(-reach, size.y + reach):
+		for x in range(-reach, size.x + reach):
+			var c := from.cell + Vector2i(x, y)
+			var away := Vector2(c).distance_to(b.centre())
+			if away >= score or World.deposits.get(c, {}).get("found", false) or not World.can_place(pole, c)["ok"]:
+				continue
+			score = away
+			best = c
+	return best
+
+
 ## Totals over all networks: power available, power used, energy stored; `need` is what is asked for.
 func summary() -> Dictionary:
 	var s := {"gen": 0.0, "use": 0.0, "stored": 0.0, "need": 0.0}
@@ -505,6 +539,18 @@ func describe(b: Building) -> String:
 	if net.get("gens", []).is_empty() and net.get("batteries", []).is_empty():
 		return "No generator connected. " + joined
 	return used + " " + joined
+
+
+## The state for the card, as machines.status().
+func status(b: Building) -> Dictionary:
+	if b.cls() != "generator" or not b.built or not grid_active():
+		return {}
+	var out := {"text": "Making power", "kind": "good", "why": "", "cause": null, "label": ""}
+	if not _has_fuel(b):
+		out.merge({"text": "Stopped: out of fuel", "kind": "bad"}, true)
+	elif not _fuels(b).is_empty() and not b.data.get("running", false):
+		out["text"] = "Standing by"
+	return out
 
 
 func _burning(g: Building) -> String:

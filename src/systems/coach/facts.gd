@@ -2,10 +2,12 @@ extends RefCounted
 ## What the coach knows about the colony. Buildings are indexed as they come and go, so a refresh only
 ## touches storage, blueprints and machines, never the whole map.
 
+const Words := preload("res://src/systems/coach/words.gd")
 const NONE := Vector2i(-1, -1)
 ## Long lines of these are only counted once built, never walked through.
 const PLAIN := ["belt", "pipe", "track", "foundation", "platform", "walkway", "deco"]
 const SEARCH := 40
+const CLEAR := 2
 
 ## class -> {id: Building}, built ones of every class outside PLAIN.
 var by_class: Dictionary = {}
@@ -273,10 +275,30 @@ static func _ring(r: int) -> Array:
 	return out
 
 
-## Nearest uncovered deposit cell near the hub where an extractor fits, or NONE.
+## Nearest uncovered deposit cell near the hub where an extractor fits, or NONE. A little further is fine when
+## that keeps it clear of other miners and tall buildings, as their pictures would cover each other.
 func deposit_spot(def_id: String, item: String) -> Vector2i:
-	return _find(def_id + "|" + item, home(), func(c: Vector2i) -> bool:
-		return World.deposits.get(c, {}).get("item", "") == item and World.can_place(def_id, c)["ok"], 0, SEARCH)
+	var fits := func(c: Vector2i) -> bool:
+		return World.deposits.get(c, {}).get("item", "") == item and World.can_place(def_id, c)["ok"]
+	var near := _find(def_id + "|" + item, home(), fits, 0, SEARCH)
+	if near == NONE:
+		return near
+	var size: Vector2i = Defs.buildings[def_id]["size"]
+	var far := maxi(absi(near.x - home().x), absi(near.y - home().y))
+	var clear := _find(def_id + "|clear|" + item, home(), func(c: Vector2i) -> bool:
+		if not fits.call(c):
+			return false
+		for y in range(-CLEAR, size.y + CLEAR):
+			for x in range(-CLEAR, size.x + CLEAR):
+				# Next to it or right behind it on the screen, whichever way the view is turned.
+				var gap := Vector2i(maxi(-x, x - size.x + 1), maxi(-y, y - size.y + 1)).max(Vector2i.ZERO)
+				if gap.x + gap.y > 1 and gap.x != gap.y:
+					continue
+				var b := World.object_at(c + Vector2i(x, y))
+				if b != null and (b.def["height"] == "tall" or b.cls() == "miner"):
+					return false
+		return true, 0, mini(SEARCH, far + 6))
+	return clear if clear != NONE else near
 
 
 ## A deposit that a scan has found but that still lies in the shadow, or NONE.
@@ -336,6 +358,18 @@ static func living() -> int:
 		if a.alive:
 			n += 1
 	return n
+
+
+## "12 rations", "3 meals and 5 rations", "no food"
+func food_text() -> String:
+	var parts: Array = []
+	for item in ["meal", "ration"]:
+		var n := have(item)
+		for b in built("canteen"):
+			n += int(b.inv.get(item, 0))
+		if n > 0:
+			parts.append(Words.amount(item, n))
+	return "No food" if parts.is_empty() else Words.Words.list(parts)
 
 
 ## Food or water in storage and canteens, counted in astronaut-days.

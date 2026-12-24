@@ -163,7 +163,7 @@ func _process(delta: float) -> void:
 	_night.visible = day < 0.98
 	if _night.visible:
 		_cover(_night)
-		_night.modulate = Color(NIGHT_BLUE, 0.33 * (1.0 - 0.6 * _weather.calm) * (1.0 - day) * (1.0 - flash_now))
+		_night.modulate = Color(NIGHT_BLUE, 0.33 * (1.0 - 0.6 * _weather.calm) * (1.0 - day) * (1.0 - flash_now) * (1.0 - _view.lifted()))
 		_night.queue_redraw()
 
 	_show_frost(delta, day)

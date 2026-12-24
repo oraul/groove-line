@@ -251,6 +251,7 @@ func _process(delta: float) -> void:
 		view.set_focus(view.focus.lerp(_glide, 1.0 - exp(-delta * 9.0)))
 		if view.focus.distance_to(_glide) < 0.02:
 			_glide = Vector2(-1, -1)
+	view.work_light = tool != null or (card.visible and card.building != null)
 	if card.visible:
 		card.fit()
 	var dock: Control = card if card.visible else (_tool_panel if _tool_panel.visible else null)
@@ -581,7 +582,13 @@ func tool_tap(cell: Vector2i, pos: Vector2 = Vector2(-1, -1)) -> void:
 	elif tool.mode == "route" and pos.x >= 0 and World.object_at(cell, tool.level) == null:
 		# A tap on the picture of a machine means the machine, though the ground there lies behind it.
 		var b := building_under(pos)
-		tool.tap(b.cell if b != null and b.level == tool.level and not b.def["ports"].is_empty() else cell)
+		var at := b.cell if b != null and b.level == tool.level and not b.def["ports"].is_empty() else cell
+		if tool.confirms(at):
+			tool_confirm()
+		else:
+			tool.tap(at)
+	elif tool.confirms(cell):
+		tool_confirm()
 	else:
 		tool.tap(cell)
 	if tool != null:
@@ -638,7 +645,7 @@ func _refresh_tool() -> void:
 	_tool_cost.visible = tool.def_id != ""
 	if tool.def_id != "":
 		_tool_name.text = tool.def["name"] + (" (raised)" if tool.level == 1 and tool.def["height"] != "floor" else "")
-		fill_cost(_tool_cost, tool.def["cost"], stock_totals(), false, tool.count())
+		fill_cost(_tool_cost, tool.price(), stock_totals())
 	else:
 		_tool_name.text = "Go here" if tool.mode == "go" else "Remove"
 	var mode := tool.mode

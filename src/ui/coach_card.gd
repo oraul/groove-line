@@ -16,6 +16,7 @@ var _title: Label
 var _fold: Chevron
 var _text: Label
 var _hint: Label
+var _tower: Label
 var _button: Button
 var _body: HBoxContainer
 var _step: Dictionary = {}
@@ -101,6 +102,8 @@ func _init(owner_coach: Node, h: Control) -> void:
 	words.add_child(_text)
 	_hint = Kit.label("", TEXT_PX, Kit.ACCENT, true)
 	words.add_child(_hint)
+	_tower = Kit.label("", TEXT_PX, Kit.BLUE, true)
+	words.add_child(_tower)
 	_button = Kit.button("Show me", _pressed, "Primary")
 	_button.custom_minimum_size = Vector2(140, Kit.TAP)
 	_button.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -118,6 +121,8 @@ func show_step(step: Dictionary, explain: Dictionary) -> void:
 	_put(_text, from["text"])
 	_put(_hint, "" if e else step["hint"])
 	_hint.visible = _hint.text != ""
+	_put(_tower, "" if e or step.get("in_hand", false) else step.get("tower", ""))
+	_tower.visible = _tower.text != ""
 	_button.text = "Got it" if e else "Show me"
 	_button.visible = e or coach.can_show()
 	var bad: bool = step.get("urgent", false) and not e

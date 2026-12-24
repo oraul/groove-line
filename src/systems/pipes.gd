@@ -267,6 +267,29 @@ func port_connected(b: Building, port_index: int) -> bool:
 	return pipe != null and pipe.built
 
 
+## The pipes a building is joined to: every pipe and valve, planned ones too, that hangs together with the pipe
+## at one of its ports. `io` "in" or "out" looks at those ports first. Empty when no port has a pipe.
+func network_at(b: Building, io: String = "") -> Array:
+	var ports := b.ports().filter(func(p: Dictionary) -> bool: return p["kind"] == "pipe")
+	var mine := ports.filter(func(p: Dictionary) -> bool: return p["io"] == io)
+	for p in (mine if not mine.is_empty() else ports):
+		var first := _pipe_towards(p["cell"], b.level, p["dir"])
+		if first == null:
+			continue
+		var found: Array = [first]
+		var known := {first.id: true}
+		var i := 0
+		while i < found.size():
+			for d in 4:
+				var n := _pipe_towards(found[i].cell, found[i].level, d)
+				if n != null and not known.has(n.id):
+					known[n.id] = true
+					found.append(n)
+			i += 1
+		return found
+	return []
+
+
 ## Everything that puts something into the pipes leading to `b`: pumps, machines and tanks that hold something.
 func sources_of(b: Building) -> Array:
 	_sync()

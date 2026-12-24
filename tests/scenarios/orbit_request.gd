@@ -17,6 +17,7 @@ func setup(main: Node) -> void:
 	var b := World.place("elevator", o, 0, 0, true)
 	p.stage = "ship"
 	p.cabin = 1
+	preload("res://tests/play/depot.gd").put()
 	World.stock_add("bell", 40)
 	Sim.step(20)
 	if main.hud != null:

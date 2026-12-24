@@ -95,7 +95,7 @@ func run(_main: Node) -> bool:
 	crew.auto_choose = true
 	check(crew.astronauts.size() == 2 and crew.astronauts[0].name != crew.astronauts[1].name, "a new game has two astronauts")
 	for t in ["paths", "walking", "stairs", "meeting", "stand_aside", "walled_in", "building", "belts_in_one_trip",
-			"dismantling", "hauling", "needs", "canteen", "rescue", "medbay", "death", "arrivals", "relief", "sleep", "orders", "saving"]:
+			"dismantling", "hauling", "water_first", "needs", "canteen", "rescue", "medbay", "death", "arrivals", "relief", "sleep", "orders", "saving"]:
 		var before := fails
 		call("t_" + t)
 		if fails > before:
@@ -334,6 +334,22 @@ func t_hauling() -> void:
 class FakeBelts extends Node:
 	func port_connected(_b: Building, _i: int) -> bool:
 		return true
+
+
+## With nothing left to drink, bottles are fetched before anything is built.
+func t_water_first() -> void:
+	fresh(1)
+	Defs.add_recipe("t_fill", {"machine": "t_smelter", "in": {"t_ore": 1}, "out": {"drinking_water": 1}, "time": 2.0})
+	var store := put("t_store", O)
+	store.inv = {"t_plate": 200}
+	var still := put("t_machine", O + Vector2i(6, 0))
+	still.recipe = "t_fill"
+	still.outbuf = {"drinking_water": 2}
+	for i in 6:
+		World.place("t_house", O + Vector2i(-8 + i * 3, 6))
+	var other := put("t_store", O + Vector2i(6, 3))
+	check(until(func() -> bool: return World.stock("drinking_water") == 2, 20.0) > 0.0, "water comes before building: %s" % crew.astronauts[0].job_text)
+	check(int(other.inv.get("drinking_water", 0)) == 2, "in the nearest store")
 
 
 func t_needs() -> void:

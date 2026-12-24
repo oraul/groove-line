@@ -192,6 +192,9 @@ func _starts(c: Vector2i) -> Array:
 				outs.append([p["to"], p["dir"]])
 		if not outs.is_empty():
 			return outs
+		if out.is_empty() and not _joins(b):
+			for n in _around_network(b, "out"):
+				out.append([n, -1])
 	return out
 
 
@@ -218,6 +221,9 @@ func _goals(c: Vector2i) -> Dictionary:
 				out[p["to"]].append((int(p["dir"]) + 2) & 3)
 		if _class != "pipe" or not out.is_empty():
 			break
+	if _class == "pipe" and out.is_empty() and not _joins(b):
+		for n in _around_network(b, "in"):
+			out[n] = []
 	return out
 
 
@@ -230,6 +236,24 @@ func _joins(b: Building) -> bool:
 	if _class == "pipe":
 		return ["pipe", "valve"].has(b.cls()) or (b.cls() == "tank" and b.def["ports"].is_empty())
 	return ["track", "station"].has(b.cls())
+
+
+## Free cells beside the pipes of a building whose own ports are taken: a new line may branch off anywhere.
+func _around_network(b: Building, io: String) -> Array:
+	var pipes := Sim.sys("pipes")
+	var out: Array = []
+	if pipes == null:
+		return out
+	var known := {}
+	for pipe: Building in pipes.network_at(b, io):
+		if pipe.level != _level:
+			continue
+		for d in Iso.DIRS:
+			var n := pipe.cell + d
+			if not known.has(n) and _can(n):
+				known[n] = true
+				out.append(n)
+	return out
 
 
 func _around(b: Building) -> Array:

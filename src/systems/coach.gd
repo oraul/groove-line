@@ -24,6 +24,11 @@ const POINT_TIME := 8.0
 ## An explanation nobody taps away leaves after this long, and the next one waits a little.
 const EXPLAIN_TIME := 40.0
 const EXPLAIN_GAP := 12.0
+## A problem stays on the card at least this long, unless one of the GRAVE ones comes up, the worst first.
+const HOLD := 20.0
+const GRAVE := ["all_dead", "collapsed", "no_water", "no_food"]
+## Problems that come and go within moments. They are held even when they have just passed.
+const FLICKERS := ["unpowered", "low_water", "low_food", "low_mood", "no_water", "no_food"]
 
 var collapsed: bool = false
 ## Explanations shown so far: id -> true.
@@ -41,6 +46,8 @@ var _explain_left: float = 0.0
 var _explain_wait: float = 3.0
 ## Urgent id -> [Sim.time first shown, Sim.time from which it may show again].
 var _patience: Dictionary = {}
+## The problem on the card, kept for HOLD seconds so the title does not flip: {step, since}.
+var _held: Dictionary = {}
 var _since: float = 0.0
 var _last_time: float = 0.0
 var _nobody: bool = false
@@ -83,7 +90,9 @@ func new_game() -> void:
 func _forget() -> void:
 	_planner.short.clear()
 	_planner._ways.clear()
+	_planner._routes.clear()
 	_patience.clear()
+	_held = {}
 	_step = {}
 	_explain = {}
 	_explain_wait = 3.0
@@ -109,10 +118,8 @@ func current() -> Dictionary:
 	_planner.claims.clear()
 	if step.is_empty():
 		step = Planner.make("none", "Look around", "Drag to move the map and tap anything to learn what it does.", {"act": false})
-	for u in _urgent.list(step):
-		if _may_show(u["id"]):
-			step = u
-			break
+	step = _hold(_urgent.list(step), step)
+	step["tower"] = _guide.tower_line(step)
 	_count_time(step)
 	_step = _with_tool(step)
 	return _step
@@ -121,6 +128,45 @@ func current() -> Dictionary:
 ## The open explanation {id, title, text}, or {}.
 func explainer() -> Dictionary:
 	return _explain
+
+
+## The worst problem of the list or the ordinary step. A problem that is on show keeps its place for a while.
+func _hold(list: Array, step: Dictionary) -> Dictionary:
+	var top := {}
+	var same := {}
+	var held: String = _held["step"]["id"] if not _held.is_empty() else ""
+	for u in list:
+		if u["id"] == held:
+			same = u
+	var fresh: bool = held != "" and Sim.time >= float(_held["since"]) and Sim.time - float(_held["since"]) < HOLD
+	for u in list:
+		if fresh and u["id"] == held or _may_show(u["id"]):
+			top = u
+			break
+	if fresh and top.get("id", "") != held and not _graver(top.get("id", ""), held):
+		if not same.is_empty():
+			top = same
+		elif FLICKERS.has(held) and not _outdated(_held["step"]):
+			top = _held["step"]
+	if top.is_empty():
+		_held = {}
+		return step
+	if top["id"] == held:
+		if fresh:
+			top["title"] = _held["step"]["title"]
+		_held["step"] = top.duplicate()
+	else:
+		_held = {"step": top.duplicate(), "since": Sim.time}
+	return top
+
+
+## It asked for a piece on a spot that is taken by now, most likely by that piece.
+static func _outdated(step: Dictionary) -> bool:
+	return step["def_id"] != "" and step["target_cell"] != NONE and not World.can_place(step["def_id"], step["target_cell"])["ok"]
+
+
+static func _graver(id: String, than: String) -> bool:
+	return GRAVE.has(id) and (not GRAVE.has(than) or GRAVE.find(id) < GRAVE.find(than))
 
 
 ## Mild problems step aside after a while.
@@ -176,6 +222,8 @@ func _with_tool(step: Dictionary) -> Dictionary:
 		else:
 			step["text"] = "Tap Confirm to place the line, or tap another end."
 			step["target_cell"] = NONE
+	elif not tool.swaps.is_empty() and step["target_cell"] == tool.cell:
+		step["text"] = "The outline takes the place of the marked piece. Tap Confirm."
 	elif step["target_cell"] != NONE:
 		step["text"] = "Drag the outline to the marked spot. When it is green, tap Confirm."
 	else:
@@ -272,7 +320,7 @@ func _new_tool(hud: Control) -> void:
 	if not _step.get("in_hand", false) or _step["target_cell"] == NONE:
 		return
 	var at := Vector2(_step["target_cell"])
-	if hud.tool.mode == "piece" and World.can_place(hud.tool.def_id, _step["target_cell"], 0, hud.tool.level)["ok"]:
+	if hud.tool.mode == "piece":
 		at = Iso.centre(_step["target_cell"], Defs.buildings[hud.tool.def_id]["size"], 0)
 		hud.tool_move(at)
 	hud.go_to(at)
@@ -313,6 +361,9 @@ func show_me() -> void:
 	if _step["sheet"] != "" and hud.tool == null:
 		hud.open_sheet(_step["sheet"])
 		match _step["sheet"]:
+			"crew":
+				if _step["id"].ends_with("_water") or _step["id"].ends_with("_food"):
+					hud.sheet.show_supplies(_step["id"].ends_with("_water"))
 			"goals":
 				if _step["elevator"]:
 					hud.sheet.show_elevator(true)
@@ -329,6 +380,8 @@ func show_me() -> void:
 		up = Marks.top_of(b, hud.view.rot) if b.def["height"] == "tall" else 0.0
 	if World.buildings.has(_step["building"]) and hud.tool == null:
 		hud.select_building(World.buildings[_step["building"]])
+		if _step["id"].begins_with("recipe:") or _step["id"] == "no_recipe":
+			hud.card.show_recipes()
 	hud.go_to(at)
 	_pointer.point(hud.view, at, up, POINT_TIME)
 

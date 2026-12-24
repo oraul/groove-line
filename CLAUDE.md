@@ -117,6 +117,11 @@ that draws power and is not supplied runs at 30% speed (`b.powered = false`); it
   always pass the cell. `retired: true` in a building def: only stands in old saves.
 - `view.add_sign(painter)` in `collect_draw` draws above the whole map in full light. Use it for marks the player
   must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
+- `view.work_light = true` lifts the night while the player builds or looks at a building; the HUD sets it every frame, nobody
+  else does. Port pads are drawn as signs in the dark.
+- Swapping in place (`logistics/swap.gd`): a splitter or merger over a belt, a better belt over a belt and a better miner of
+  the same size over a miner take its place at once, with direction, recipe and contents. Storage pays the difference in
+  cost at once. `World.can_place` still says no there: ask `Swap.check(def_id, old)`, and use `Swap.apply(list)`.
 - `view.things_changed(cells)` after changing deposits or land: redraws the ground there.
 - The view turns, so never write "north" into a saved or logged text; say "far from the base" and give the alert its
   cell. `finds.direction(from, to)` is for text that is on screen now.
@@ -136,6 +141,7 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `astronaut_near(cell: Vector2, radius: float) -> Object`; `beds() -> int`;
   `find_path(from: Vector2i, to: Vector2i) -> Array` (cells, empty if none);
   `candidates: Array` (two astronauts who offer to come, or empty), `choose_candidate(index) -> bool`,
+  `feeds_itself() -> bool` (the colony has cooked a meal at some time; until then newcomers wait for a pile of rations),
   `arrival_block() -> String` (why nobody can land, or ""), `auto_choose: bool` (take whoever comes; tests that
   expect arrivals set it).
   Signals: `astronaut_died(a)`, `astronaut_arrived(a)`, `candidates_ready(list)`.
@@ -155,7 +161,10 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   works for def classes belt, pipe and track (pipes and trains may forward to it);
   `port_connected(b: Building, port_index: int) -> bool`. pipes also has `sources_of(b) -> Array`: what the pipes
   leading to `b` are fed by.
-- machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run).
+- machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run), `status(b)` the state for the
+  card: `{text, kind: "good" | "bad" | "wait" | "choose", why, cause: Building or null, sheet, label}` ({} for what it does not
+  run; a system may offer a `status` of its own for its buildings), `work_text(b)` what it really made in the last minute
+  and what it could, `per_minute(b)`. Signal: `made(b, item, n)` when a cycle is finished.
 - storage: `totals()`, `grouped(totals)`, `trend(item)` (-1, 0, 1 over the last minute), `fullest(item)`, `fill(b)` (0..1),
   `trip(b)` (the crew reports every visit), `trips(id)` (visits in the last minute).
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
@@ -184,7 +193,6 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - finds: `sites`, `site_at(cell)`, `investigate(site_id, astronaut) -> bool`, `options(site)`, `decide(site_id, option)`,
   `journal()`, `add_mood(reason, amount, days, who = "")`; `mood_boosts` is what the crew's mood reads.
   Signals: `site_spotted(site)`, `site_done(site)`.
-- machines: signal `made(b, item, n)` when a cycle is finished.
 - firsts: the first instrument and set of each kind. `items() -> Array` (every id that counts), `is_instrument(id)`,
   `day_of(id) -> int` (day it was first made, 0 = never, -1 = before the colony kept count), `made(id)`, `shipped(id)`.
   Signal: `first_made(id, b)`. An item counts by its shape or because a building of the category "instruments" makes it. Its
@@ -197,7 +205,7 @@ Crew hauling: until belts are connected, astronauts carry. They take outputs out
 machine whose out port has no belt (`belts.port_connected` is false) to storage, and bring inputs from
 storage to any machine whose in port has no belt. They use the nearest store with room and leave stores on a belt alone
 unless their filter names the item. `work.share(item)` is how much they pile up; `work.plenty()` lists what they leave
-for that reason and `work.homeless()` what no store has room for.
+for that reason and `work.homeless()` what no store has room for; `work.store_for(item, from)` is where they would bring it.
 
 Tests that hand out goods with `World.stock_add` need a store first: `tests/play/depot.gd` (`Depot.put()`), or
 `Depot.give(item, n)` to put them into the hub.

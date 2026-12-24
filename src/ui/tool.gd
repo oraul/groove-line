@@ -8,6 +8,7 @@ extends RefCounted
 const Kit := preload("res://src/ui/kit.gd")
 const Sides := preload("res://src/ui/sides.gd")
 const Words := preload("res://src/systems/production/words.gd")
+const Swap := preload("res://src/systems/logistics/swap.gd")
 const NONE := Vector2i(-1, -1)
 const ROUTE_CLASSES := ["belt", "pipe", "track"]
 ## The colony cannot go on without these.
@@ -15,6 +16,8 @@ const KEEP_CLASSES := ["hub", "elevator", "pile"]
 const AREA_CAP := 200
 ## A line end this close to the cell of a free port, in cells, snaps to it.
 const SNAP := 1.5
+## How far from the middle of the screen a new outline looks for a place where it fits, in cells.
+const LOOK := 12
 const OK := Color(0.45, 0.95, 0.5)
 const NO := Color(1.0, 0.4, 0.34)
 const MARK := Color("f2a63c")
@@ -39,6 +42,10 @@ var preview: Array = []
 ## start is chosen, start_port belongs to the cell under the finger.
 var start_port: Dictionary = {}
 var end_port: Dictionary = {}
+## Pieces that stay in place but become something better or a splitter: [[definition id, Building], ...].
+var swaps: Array = []
+## The player has put the outline somewhere: from then on a tap on it confirms.
+var touched: bool = false
 ## Area cells that do not fit.
 var blocked: Array = []
 var astronaut: Object = null
@@ -64,8 +71,25 @@ func start_place(id: String, at: Vector2) -> void:
 	else:
 		mode = "piece"
 	placed.clear()
+	touched = false
 	_clear_points()
 	move_to(at)
+	if mode == "piece" and not ok:
+		_settle()
+
+
+## Moves the first outline to the nearest place where it fits, so it does not start with an error.
+func _settle() -> void:
+	var best := NONE
+	var near := 1 << 30
+	for y in range(-LOOK, LOOK + 1):
+		for x in range(-LOOK, LOOK + 1):
+			var far := x * x + y * y
+			if far < near and World.can_place(def_id, cell + Vector2i(x, y), facing, level)["ok"]:
+				near = far
+				best = cell + Vector2i(x, y)
+	if best != NONE:
+		move_to(Iso.centre(best, def["size"], facing))
 
 
 func start_remove(area: bool) -> void:
@@ -90,6 +114,7 @@ func _clear_points() -> void:
 	from = NONE
 	to = NONE
 	preview = []
+	swaps = []
 	blocked = []
 	start_port = {}
 	end_port = {}
@@ -120,7 +145,21 @@ func move_to(at: Vector2) -> void:
 	refresh()
 
 
+## Whether a tap on this cell means "yes, there": the outline or the end of the line is already on it.
+func confirms(c: Vector2i) -> bool:
+	if not touched or def_id == "" or not can_confirm():
+		return false
+	match mode:
+		"piece": return Iso.cells(cell, def["size"], facing).has(c)
+		"route":
+			var b := World.object_at(to, level)
+			return c == to or (b != null and World.object_at(c, level) == b)
+		"area": return c == to
+	return false
+
+
 func drag(at: Vector2, finished: bool) -> void:
+	touched = true
 	_dragging_end = from != NONE
 	move_to(at)
 	_dragging_end = false
@@ -130,6 +169,7 @@ func drag(at: Vector2, finished: bool) -> void:
 
 
 func tap(c: Vector2i) -> void:
+	touched = true
 	match mode:
 		"piece":
 			move_to(Vector2(c))
@@ -184,13 +224,27 @@ func refresh() -> void:
 			var r := World.can_place(def_id, cell, facing, level)
 			ok = r["ok"]
 			reason = r["reason"]
+			swaps = []
+			var old := World.object_at(cell, level)
+			if not ok and old != null and old.cell == cell:
+				_try_swap([[def_id, old]])
 		"route":
 			preview = []
+			swaps = []
 			_snap_ends()
 			if from != NONE and to != NONE:
-				_plan_route()
+				if _plan_swap():
+					return
+				# From one taken side to another: say so, rather than offer the line the wrong way round.
+				var a := World.object_at(from, level)
+				var z := World.object_at(to, level)
+				if is_reversed() and a != null and z != null and _side_taken(a, "out") and _side_taken(z, "in"):
+					start_port = {}
+					end_port = {}
+				elif not _joined():
+					_plan_route()
 				ok = not preview.is_empty()
-				reason = "" if ok else "No route there."
+				reason = "" if ok else _why_no_route()
 			else:
 				# A line may start at a building, so anything the player can see will do.
 				ok = World.is_seen(cell if from == NONE else from)
@@ -199,6 +253,59 @@ func refresh() -> void:
 			_fill_area()
 		"remove_area":
 			_collect_area()
+
+
+# ---------------------------------------------------------------- better pieces in the place of others
+
+## Takes over the swaps of a list that are possible; `ok` and `reason` say how it stands.
+func _try_swap(list: Array) -> bool:
+	var why := ""
+	for s in list:
+		var r := Swap.check(s[0], s[1])
+		if r["ok"]:
+			swaps.append(s)
+		elif r["reason"] != "":
+			why = r["reason"]
+	if swaps.is_empty():
+		if why != "":
+			reason = why
+		return false
+	reason = Swap.short_of(swaps)
+	ok = reason == ""
+	return true
+
+
+## Both ends on one line of belts: the better belt in hand takes the place of every piece between them.
+func _plan_swap() -> bool:
+	var belts := Sim.sys("belts")
+	var a := World.object_at(from, level)
+	var z := World.object_at(to, level)
+	if def["class"] != "belt" or a == null or z == null or belts == null or not belts.has_method("line_between"):
+		return false
+	if not start_port.is_empty() and not end_port.is_empty():
+		return false
+	var line: Array = belts.line_between(a, z)
+	if line.is_empty():
+		line = belts.line_between(z, a)
+	if not _try_swap(line.map(func(b: Building) -> Array: return [def_id, b])):
+		return false
+	for s in swaps:
+		preview.append({"def_id": def_id, "cell": s[1].cell, "facing": s[1].facing, "level": s[1].level})
+	return true
+
+
+## What the pieces in the outline cost: {item: n}.
+func price() -> Dictionary:
+	var out := {}
+	if not swaps.is_empty():
+		var diff := Swap.price(swaps)
+		for k in diff:
+			if int(diff[k]) > 0:
+				out[k] = diff[k]
+		return out
+	for k in def["cost"]:
+		out[k] = int(def["cost"][k]) * count()
+	return out
 
 
 # ---------------------------------------------------------------- lines between ports
@@ -258,6 +365,45 @@ func _snap(at: Vector2i, io: String, not_on: Building, far: Vector2i) -> Diction
 				best = p
 				best["b"] = b
 	return best
+
+
+## Whether every port of one side of a building already has its belt or pipe.
+func _side_taken(b: Building, io: String) -> bool:
+	if b == null:
+		return false
+	var mine := b.ports().filter(func(p: Dictionary) -> bool: return p["io"] == io and p["kind"] == def["class"])
+	return not mine.is_empty() and mine.all(func(p: Dictionary) -> bool:
+		var there := World.object_at(p["to"], b.level)
+		return there != null and there.def["height"] == "low")
+
+
+## Whether pipes join the two ends already.
+func _joined() -> bool:
+	var pipes := Sim.sys("pipes")
+	var a := World.object_at(from, level)
+	var z := World.object_at(to, level)
+	if def["class"] != "pipe" or pipes == null or a == null or z == null:
+		return false
+	var there: Array = pipes.network_at(z, "in" if not is_reversed() else "out")
+	return not there.is_empty() and pipes.network_at(a, "out" if not is_reversed() else "in").any(func(p: Building) -> bool: return there.has(p))
+
+
+## Why no line can be laid between the two ends.
+func _why_no_route() -> String:
+	var a := World.object_at(from, level)
+	var z := World.object_at(to, level)
+	if is_reversed():
+		var t := a
+		a = z
+		z = t
+	var line := Words.lower_first(def["name"].get_slice(" ", 0))
+	if _joined():
+		return "These two are already joined."
+	if def["class"] == "belt":
+		for e in [[a, "out", "Start from the end of its %s."], [z, "in", "End on its %s to join it."]]:
+			if _side_taken(e[0], e[1]):
+				return "That side of the %s is already connected. %s" % [Words.lower_first(e[0].def["name"]), e[2] % line]
+	return "No route there."
 
 
 ## Goods run from an output to an input, whichever end was chosen first.
@@ -417,9 +563,13 @@ func confirm() -> int:
 		return 0
 	var made: Array = []
 	match mode:
-		"piece":
+		"piece" when swaps.is_empty():
 			made.append(World.place(def_id, cell, facing, level))
+		"piece":
+			return _swap_all()
 		"route":
+			if not swaps.is_empty():
+				return _swap_all()
 			for p in preview:
 				made.append(World.place(p["def_id"], p["cell"], int(p["facing"]), int(p["level"])))
 		"area":
@@ -434,6 +584,14 @@ func confirm() -> int:
 	_just_placed = mode == "piece"
 	refresh()
 	return made.size()
+
+
+func _swap_all() -> int:
+	var n := Swap.apply(swaps).size()
+	_clear_points()
+	_just_placed = mode == "piece"
+	refresh()
+	return n
 
 
 func _remove_all() -> int:
@@ -526,6 +684,8 @@ func status() -> Array:
 		"piece":
 			if _just_placed:
 				return ["Placed. Drag to the next spot.", "ok"]
+			if ok and not swaps.is_empty():
+				return ["It takes the place of the %s, at once." % Words.lower_first(swaps[0][1].def["name"]), "ok"]
 			return ["It fits here.", "ok"] if ok else [reason, "bad"]
 		"route":
 			if from == NONE:
@@ -534,11 +694,16 @@ func status() -> Array:
 				if not ok:
 					return [reason, "bad"]
 				if start_port.is_empty():
+					var b := World.object_at(from, level)
+					if def["class"] == "pipe" and b != null and (_side_taken(b, "out") or _side_taken(b, "in")):
+						return ["From the pipes of the %s. Tap where it ends." % Words.lower_first(b.def["name"]), "info"]
 					return ["Tap where it ends.", "info"]
 				var at := Words.lower_first(start_port["b"].def["name"])
 				return ["From the %s. Tap where it ends." % at if start_port["io"] == "out" else "Into the %s. Tap where it comes from." % at, "info"]
 			if not ok:
 				return [reason, "bad"]
+			if not swaps.is_empty():
+				return ["It takes the place of %s. Confirm to swap." % Kit.count(swaps.size(), "piece"), "ok"]
 			return [(_route_text() + " " + Kit.count(preview.size(), "piece") + ". Confirm to build.").strip_edges(), "ok"]
 		"area":
 			if from == NONE:
@@ -640,32 +805,33 @@ func _paint_cell(ci: CanvasItem, c: Vector2i, col: Color, f: int) -> void:
 func _paint_piece(ci: CanvasItem) -> void:
 	var good := ok or _just_placed
 	var col := OK if good else NO
-	for p in Iso.cells(cell, def["size"], facing):
+	var way := facing if swaps.is_empty() else Swap.facing(def_id, swaps[0][1])
+	for p in Iso.cells(cell, def["size"], way):
 		_diamond(ci, Vector2(p), level, col, 0.36)
-	outline(ci, view, Vector2(cell), Vector2(Iso.footprint(def["size"], facing)), level, col, 3.0)
+	outline(ci, view, Vector2(cell), Vector2(Iso.footprint(def["size"], way)), level, col, 3.0)
 	if not _just_placed:
-		_paint_body(ci, Color(0.72, 1.0, 0.75, 0.85) if good else Color(1.0, 0.5, 0.45, 0.8))
+		_paint_body(ci, Color(0.72, 1.0, 0.75, 0.85) if good else Color(1.0, 0.5, 0.45, 0.8), way)
 	var ghost := Building.new()
 	ghost.def = def
 	ghost.cell = cell
-	ghost.facing = facing
+	ghost.facing = way
 	for p in ghost.ports():
 		Sides.mark(ci, view, p, level)
 	if ghost.ports().is_empty() and def.get("rotatable", true):
-		var dir := Vector2(Iso.DIRS[facing])
-		var reach := Vector2(Iso.footprint(def["size"], facing)) * 0.5
-		_arrow(ci, Iso.centre(cell, def["size"], facing) + dir * (absf(dir.dot(reach)) + 0.3), dir, Color(1, 1, 1, 0.8), 0.22)
+		var dir := Vector2(Iso.DIRS[way])
+		var reach := Vector2(Iso.footprint(def["size"], way)) * 0.5
+		_arrow(ci, Iso.centre(cell, def["size"], way) + dir * (absf(dir.dot(reach)) + 0.3), dir, Color(1, 1, 1, 0.8), 0.22)
 
 
-func _paint_body(ci: CanvasItem, tint: Color) -> void:
-	var c := Iso.centre(cell, def["size"], facing)
+func _paint_body(ci: CanvasItem, tint: Color, way: int) -> void:
+	var c := Iso.centre(cell, def["size"], way)
 	var base: String = def.get("sprite", "")
 	if base != "" and Art.has(base):
-		Art.draw_sprite(ci, base, facing + int(def.get("sprite_turn", 0)), view.rot, view.cell_pos(c, level), tint, float(def.get("sprite_scale", 1.0)))
+		Art.draw_sprite(ci, base, way + int(def.get("sprite_turn", 0)), view.rot, view.cell_pos(c, level), tint, float(def.get("sprite_scale", 1.0)))
 		return
 	# No picture of its own: a plain block of the right size.
 	var h := 46.0 if def["height"] == "tall" else 12.0
-	var half := Vector2(Iso.footprint(def["size"], facing)) * 0.5 - Vector2(0.12, 0.12)
+	var half := Vector2(Iso.footprint(def["size"], way)) * 0.5 - Vector2(0.12, 0.12)
 	var px: Array[Vector2] = []
 	for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		px.append(view.cell_pos(c + k * half, level))
