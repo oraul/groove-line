@@ -11,6 +11,10 @@ var _rows: Dictionary = {}
 
 func _init(h: Control) -> void:
 	super(h, "Stock")
+	var other := Kit.button("Production", h.open_sheet.bind("production"))
+	other.custom_minimum_size.x = 190
+	head.add_child(other)
+	head.move_child(other, 1)
 	_summary = Kit.column(4)
 	body.add_child(_summary)
 	_list = Kit.column(10)

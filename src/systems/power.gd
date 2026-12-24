@@ -337,9 +337,17 @@ func _light(g: Building) -> bool:
 	for k in _fuels(g):
 		if int(g.inv.get(k, 0)) > 0 and float(_fuels(g)[k]) > 0.0:
 			World.take(g, k, 1)
+			_count_fuel(k)
 			g.data["fuel"] = k
 			return true
 	return false
+
+
+## For the production page.
+func _count_fuel(item: String) -> void:
+	var stats := Sim.sys("stats")
+	if stats != null:
+		stats.note_used(item, 1)
 
 
 func _has_fuel(g: Building) -> bool:

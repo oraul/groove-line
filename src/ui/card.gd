@@ -11,6 +11,8 @@ const CrewSheet := preload("res://src/ui/crew_sheet.gd")
 const PersonPanel := preload("res://src/ui/crew/person_panel.gd")
 const Portrait := preload("res://src/ui/crew/portrait.gd")
 const StorePanel := preload("res://src/ui/store_panel.gd")
+const HelpBar := preload("res://src/ui/help_bar.gd")
+const Move := preload("res://src/systems/logistics/move.gd")
 const MAX_BODY := 520.0
 const TONES := {"good": Kit.GOOD, "bad": Kit.BAD, "wait": Kit.ACCENT, "choose": Kit.BLUE}
 const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
@@ -32,6 +34,9 @@ var _sides: VBoxContainer
 var _items: VBoxContainer
 var _recipes: VBoxContainer
 var _bars: VBoxContainer
+var _help: HelpBar
+## What a building offers, above the row of what can be done with any piece.
+var _offers: GridContainer
 var _buttons: GridContainer
 var _food: CrewSheet.Meter
 var _water: CrewSheet.Meter
@@ -78,10 +83,14 @@ func _init(h: Control) -> void:
 	_store.visible = false
 	for c in [_text, _people, _bars, _person, _store, _sides, _items, _recipes]:
 		_body.add_child(c)
+	_help = HelpBar.new()
+	all.add_child(_help)
+	_offers = GridContainer.new()
 	_buttons = GridContainer.new()
-	_buttons.columns = 2
-	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	all.add_child(_buttons)
+	for g: GridContainer in [_offers, _buttons]:
+		g.columns = 2
+		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		all.add_child(g)
 
 
 func show_building(b: Building) -> void:
@@ -122,13 +131,15 @@ func _reset() -> void:
 	_store.visible = false
 	_store.building = null
 	_people.visible = false
+	_help.show_for(null)
+	_offers.visible = false
 	_choosing = false
 	_scroll.scroll_vertical = 0
 
 
 ## Keeps the card as tall as its content allows. Called every frame while it is open.
 func fit() -> void:
-	var want := minf(_body.get_combined_minimum_size().y, MAX_BODY)
+	var want := minf(_body.get_combined_minimum_size().y, MAX_BODY - (HelpBar.HEIGHT if _help.visible else 0.0))
 	if absf(_scroll.custom_minimum_size.y - want) > 0.5:
 		_scroll.custom_minimum_size.y = want
 
@@ -157,16 +168,18 @@ func _set_picture(key: Variant, make: Callable) -> void:
 
 
 ## list: [[id, text, kind, callable]]
-func _set_buttons(list: Array) -> void:
-	Kit.sync(_buttons, list.map(func(e: Array) -> Array: return [building.id if building != null else 0, e[0], e[1], e[2]]), func() -> void:
+func _set_buttons(list: Array, holder: GridContainer = _buttons) -> void:
+	Kit.sync(holder, list.map(func(e: Array) -> Array: return [building.id if building != null else 0, e[0], e[1], e[2]]), func() -> void:
 		for e in list:
 			var b := Kit.button(e[1], e[3], e[2])
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			# Long labels take a second line.
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			_buttons.add_child(b)
-		_buttons.columns = 1 if list.size() == 1 else (3 if astronaut != null and list.size() == 3 else 2))
-	_buttons.visible = not list.is_empty()
+			holder.add_child(b)
+		holder.columns = 1 if list.size() == 1 else (3 if astronaut != null and list.size() == 3 else 2)
+		if building != null and holder == _buttons:
+			holder.columns = maxi(1, list.size()))
+	holder.visible = not list.is_empty()
 
 
 # ---------------------------------------------------------------- building
@@ -222,8 +235,15 @@ func _refresh_building() -> void:
 				if String(a["id"]).begins_with("recipe:"):
 					continue
 				list.append([a["id"], a["label"], "", _do_action.bind(s["obj"], b, a["id"])])
+	_set_buttons(list, _offers)
+	_help.show_for(b)
+	list = []
 	if b.def.get("rotatable", true) and not b.remove_marked:
 		list.append(["_rotate", "Rotate", "", _rotate])
+	if Move.offers(b):
+		list.append(["_move", "Move", "", hud.start_move.bind(b)])
+	if Move.offers_copy(b):
+		list.append(["_copy", "Copy", "", hud.start_copy.bind(b)])
 	if not Tool.KEEP_CLASSES.has(b.cls()):
 		if b.remove_marked:
 			list.append(["_keep", "Keep it", "", _remove])

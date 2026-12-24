@@ -430,6 +430,20 @@ previews a route with corners; confirm. Foundations fill the rectangle between t
 astronaut opens a card with food, water, job and a Go here button. The view turns in quarter steps.
 Outlines can be placed while paused.
 
+Help: the card of a miner or machine at work has a large Help button, and tapping the building again while its card
+is open does the same. Each tap adds two seconds, six at most, in which that one building works half as fast again.
+It never makes goods without inputs or room. It matters in the first half hour and is lost beside a real factory.
+
+Move and Copy: the card of anything the player built, except belts, pipes and track, offers both. Move lifts the
+outline off the building, which works on where it is until the new place is confirmed; it keeps its direction, recipe,
+filter, contents and the work it has begun, and costs nothing. Cancel leaves it alone. A dish that was moved does not
+clear new land. Copy places more of the same with the same direction, recipe and filter, at the normal price.
+
+Production: a page behind the Stock screen lists what was made and used each minute over the last two minutes, and
+the balance: red when clearly more is used than made, green the other way round, white when about even. What the crew
+eats, generators burn and the elevator receives counts as used; parts for new buildings and milestones do not. A tap on
+a row lists the buildings behind it and leads to them.
+
 Sides: blue marks show where goods go into a machine, orange marks where they come out. The shapes differ
 too: blue is an arrow head pointing into a notch, orange a whole arrow leaving; round marks are for pipes.
 They show on the outline while placing, as small pads on the ground until a belt or pipe is connected, and

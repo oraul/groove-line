@@ -33,7 +33,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
   instrument is what has a row in `src/data/instruments.gd` (ask `Art.is_instrument(id)`). Two
   items that share a shape need clearly different colours (`tests/tokens.gd`).
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
-  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, progress,
+  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, stats, progress,
   trains, audio, events, firsts, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
   its `view` and `main` properties before it enters the tree.
 - Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
@@ -115,6 +115,9 @@ that draws power and is not supplied runs at 30% speed (`b.powered = false`); it
 - `World.room_in(b, item)`, `filter_of(b)`, `set_filter(b, items)`, `on_belt(b)`. `World.stock()` counts storage, what is
   left in the hub and loose goods. `World.refund(item, n, at)` puts goods in storage and lays the rest down near `at`:
   always pass the cell. `retired: true` in a building def: only stands in old saves.
+- Moving (systems/logistics/move.gd): `check(b, cell, facing, level) -> {ok, reason}`, `apply(b, cell, facing, level) -> Building`.
+  The building is taken out and placed again with its contents and data, so it has a new id: `building_removed`,
+  `building_added`, `building_moved` and `building_changed` fire. `HUD.start_move(b)` and `HUD.start_copy(b)` start the tools.
 - `view.add_sign(painter)` in `collect_draw` draws above the whole map in full light. Use it for marks the player
   must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
 - `view.work_light = true` lifts the night while the player builds or looks at a building; the HUD sets it every frame, nobody
@@ -165,6 +168,12 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   card: `{text, kind: "good" | "bad" | "wait" | "choose", why, cause: Building or null, sheet, label}` ({} for what it does not
   run; a system may offer a `status` of its own for its buildings), `work_text(b)` what it really made in the last minute
   and what it could, `per_minute(b)`. Signal: `made(b, item, n)` when a cycle is finished.
+  Also `used(b, item, n)` when a cycle takes its inputs and `dug(b, item, n)` for miners. `can_help(b)` and `help(b) -> bool`,
+  one tap by the player: it runs faster for a while (production/help.gd, seconds left in `data.helped`). The tap with its
+  burst and sound is `push(b)` in src/ui/help_bar.gd.
+- stats: what was made and used over the last two minutes, not saved. `rates() -> {item: [made, used]}` per minute,
+  `verdict(made, used)` (-1, 0, 1), `makers(item)` and `users(item)` (they walk all buildings: only on demand),
+  `note_made(item, n)` and `note_used(item, n)` for whoever makes or uses goods outside a machine.
 - storage: `totals()`, `grouped(totals)`, `trend(item)` (-1, 0, 1 over the last minute), `fullest(item)`, `fill(b)` (0..1),
   `trip(b)` (the crew reports every visit), `trips(id)` (visits in the last minute).
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
