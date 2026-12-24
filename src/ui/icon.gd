@@ -1,0 +1,198 @@
+extends Control
+## A simple line picture for buttons, drawn in code on a 24 by 24 grid.
+
+var icon: String = "":
+	set(v):
+		if icon != v:
+			icon = v
+			queue_redraw()
+var color: Color = Color.WHITE:
+	set(v):
+		if color != v:
+			color = v
+			queue_redraw()
+
+
+func _init(icon_name: String = "", px: float = 40.0, tint: Color = Color.WHITE) -> void:
+	icon = icon_name
+	color = tint
+	custom_minimum_size = Vector2(px, px)
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _draw() -> void:
+	paint(self, icon, size * 0.5, minf(size.x, size.y), color)
+
+
+static func paint(ci: CanvasItem, what: String, centre: Vector2, px: float, col: Color) -> void:
+	var s := px / 24.0
+	var o := centre - Vector2(12, 12) * s
+	var w := 2.4 * s
+	var line := func(pts: Array, width: float = w) -> void:
+		var p := PackedVector2Array()
+		for i in range(0, pts.size(), 2):
+			p.append(o + Vector2(pts[i], pts[i + 1]) * s)
+		ci.draw_polyline(p, col, width, true)
+	var fill := func(pts: Array) -> void:
+		var p := PackedVector2Array()
+		for i in range(0, pts.size(), 2):
+			p.append(o + Vector2(pts[i], pts[i + 1]) * s)
+		ci.draw_colored_polygon(p, col)
+	var dot := func(x: float, y: float, r: float) -> void:
+		ci.draw_circle(o + Vector2(x, y) * s, r * s, col, true, -1.0, true)
+	var arc := func(x: float, y: float, r: float, from: float, to: float) -> void:
+		ci.draw_arc(o + Vector2(x, y) * s, r * s, deg_to_rad(from), deg_to_rad(to), 28, col, w, true)
+	match what:
+		"build":
+			line.call([5, 20, 13.5, 10.5], 3.6 * s)
+			fill.call([8, 6.5, 12.5, 3, 20.5, 9.5, 17.5, 13.5, 14, 10.5, 12, 11.5])
+		"remove":
+			line.call([4.5, 6.5, 19.5, 6.5])
+			line.call([9.5, 6, 9.5, 3.5, 14.5, 3.5, 14.5, 6])
+			line.call([6.5, 7, 7.5, 20.5, 16.5, 20.5, 17.5, 7])
+			line.call([10.3, 10.5, 10.6, 17])
+			line.call([13.7, 10.5, 13.4, 17])
+		"crew":
+			arc.call(12, 9.5, 6, 0, 360)
+			fill.call([8.5, 8, 15.5, 8, 15.5, 11, 14, 12.5, 10, 12.5, 8.5, 11])
+			line.call([4.5, 21, 6, 17.5, 9, 16.5, 15, 16.5, 18, 17.5, 19.5, 21])
+		"scan":
+			arc.call(12, 12, 9, 0, 360)
+			arc.call(12, 12, 4.5, 0, 360)
+			line.call([12, 12, 18, 5.5])
+			dot.call(7.8, 15.4, 1.8)
+		"goals":
+			line.call([6, 21.5, 6, 3])
+			fill.call([6, 3.5, 19, 5, 15.5, 8.8, 19, 12.8, 6, 13.5])
+		"turn_view":
+			arc.call(12, 12, 8, -40, 220)
+			fill.call([21.8, 9.5, 14.5, 8.6, 19.5, 2.8])
+			fill.call([12, 8.5, 17, 11, 12, 13.5, 7, 11])
+		"rotate":
+			arc.call(12, 12.5, 7.5, -30, 250)
+			fill.call([21.6, 10.8, 14, 9.6, 19.6, 4.2])
+		"home":
+			line.call([3.5, 12, 12, 4, 20.5, 12])
+			line.call([6, 11, 6, 20, 18, 20, 18, 11])
+			line.call([12, 20, 12, 14.5], 3.4 * s)
+		"pause":
+			line.call([8.5, 5, 8.5, 19], 3.6 * s)
+			line.call([15.5, 5, 15.5, 19], 3.6 * s)
+		"play":
+			fill.call([7, 4, 20, 12, 7, 20])
+		"menu":
+			for y in [6.0, 12.0, 18.0]:
+				line.call([4, y, 20, y])
+		"check":
+			line.call([4.5, 12.5, 10, 18, 19.5, 6.5], 3.2 * s)
+		"close":
+			line.call([6, 6, 18, 18], 2.8 * s)
+			line.call([18, 6, 6, 18], 2.8 * s)
+		"undo":
+			line.call([6, 9, 15, 9, 18.5, 11, 19.5, 14, 18.5, 17, 15, 19, 8, 19])
+			fill.call([9.5, 3.8, 9.5, 14.2, 3, 9])
+		"level":
+			line.call([12, 3, 21, 8, 12, 13, 3, 8, 12, 3])
+			line.call([3, 13, 12, 18, 21, 13])
+		"area":
+			for q in [[4, 9, 4, 4, 9, 4], [15, 4, 20, 4, 20, 9], [20, 15, 20, 20, 15, 20], [9, 20, 4, 20, 4, 15]]:
+				line.call(q)
+			dot.call(12, 12, 2.4)
+		"single":
+			line.call([12, 5, 20.5, 12, 12, 19, 3.5, 12, 12, 5])
+			dot.call(12, 12, 2.4)
+		"sun":
+			dot.call(12, 12, 4.6)
+			for i in 8:
+				var a := TAU * i / 8.0
+				line.call([12 + cos(a) * 7.4, 12 + sin(a) * 7.4, 12 + cos(a) * 10.4, 12 + sin(a) * 10.4])
+		"bolt":
+			fill.call([13.5, 2, 5, 13.5, 11, 13.5, 9.5, 22, 19, 9.5, 12.8, 9.5])
+		"stock":
+			line.call([12, 3.5, 20, 8, 20, 16.5, 12, 21, 4, 16.5, 4, 8, 12, 3.5])
+			line.call([4, 8, 12, 12.5, 20, 8])
+			line.call([12, 12.5, 12, 21])
+		"line":
+			for x in [3.0, 9.5, 16.0]:
+				line.call([x, 6.5, x + 5, 12, x, 17.5], 2.8 * s)
+		"info":
+			arc.call(12, 12, 9, 0, 360)
+			dot.call(12, 7.6, 1.6)
+			line.call([12, 11, 12, 17], 2.8 * s)
+		"good":
+			var star: Array = []
+			for i in 10:
+				var r := 10.0 if i % 2 == 0 else 4.4
+				star.append(12 + sin(TAU * i / 10.0) * r)
+				star.append(12.6 - cos(TAU * i / 10.0) * r)
+			fill.call(star)
+		"lock":
+			ci.draw_rect(Rect2(o + Vector2(5, 11) * s, Vector2(14, 9.5) * s), col)
+			line.call([8, 11, 8, 7.5, 9.5, 5, 12, 4, 14.5, 5, 16, 7.5, 16, 11])
+		"right":
+			line.call([4, 12, 17, 12], 2.8 * s)
+			fill.call([14, 5.5, 21.5, 12, 14, 18.5])
+		"food":
+			line.call([7.5, 3, 7.5, 21], 2.6 * s)
+			line.call([4.5, 3, 4.5, 8.5, 10.5, 8.5, 10.5, 3], 1.8 * s)
+			fill.call([15, 3, 18.5, 6, 18.5, 13.5, 15, 13.5])
+			line.call([16, 3.5, 16, 21], 2.6 * s)
+		"water":
+			dot.call(12, 15, 6)
+			fill.call([12, 2.5, 17.2, 12.2, 6.8, 12.2])
+		"tower":
+			line.call([12, 2, 12, 21])
+			line.call([6, 21.5, 12, 6, 18, 21.5])
+			line.call([4, 21.5, 20, 21.5])
+		"finger":
+			dot.call(12, 9, 4)
+			arc.call(12, 9, 8, 0, 360)
+
+
+## Draws the picture of a building definition: its sprite, or a plain stand-in when it has none.
+class Piece extends Control:
+	var def: Dictionary = {}
+
+	func _init(d: Dictionary, px: Vector2) -> void:
+		def = d
+		custom_minimum_size = px
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var tint: Color = def.get("tint", Color.WHITE)
+		var base: String = def.get("sprite", "")
+		if base != "":
+			var t := Art.icon(base, int(def.get("sprite_turn", 0)))
+			if t != null:
+				var ts := t.region.size
+				var k := minf(minf(size.x / ts.x, size.y / ts.y), 1.6)
+				draw_texture_rect_region(t.atlas, Rect2((size - ts * k) * 0.5, ts * k), t.region, tint)
+				return
+		_stand_in(tint)
+
+	func _stand_in(tint: Color) -> void:
+		var c := size * 0.5
+		var w := minf(size.x, size.y * 1.6) * 0.46
+		var kind: String = def.get("class", "")
+		var body := Color("8d99a6") * tint
+		if ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "track"].has(kind):
+			_slab(c, w, 8.0, Color("5d6670") * tint)
+			for i in 2:
+				var m := c + Vector2(-0.22 + 0.44 * i, -0.11 + 0.22 * i) * w - Vector2(0, 2)
+				draw_polyline(PackedVector2Array([m + Vector2(-0.02, -0.17) * w, m + Vector2(0.18, 0.09) * w, m + Vector2(-0.3, 0.05) * w]), Color("f2a63c"), 4.0, true)
+		elif kind == "pipe" or kind == "valve":
+			draw_line(c - Vector2(w, w * 0.5) * 0.8, c + Vector2(w, w * 0.5) * 0.8, body.darkened(0.35), w * 0.4, true)
+			draw_line(c - Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), c + Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), body.lightened(0.2), w * 0.16, true)
+		elif def.get("height", "tall") == "tall":
+			_slab(c + Vector2(0, w * 0.1), w * 0.8, w * 0.7, body)
+		else:
+			_slab(c, w, 10.0, body)
+
+	func _slab(c: Vector2, w: float, h: float, col: Color) -> void:
+		var top := c - Vector2(0, h * 0.5)
+		var l := Vector2(-w, 0); var r := Vector2(w, 0); var f := Vector2(0, w * 0.5); var d := Vector2(0, h)
+		draw_colored_polygon(PackedVector2Array([top + l, top + f, top + f + d, top + l + d]), col.darkened(0.3))
+		draw_colored_polygon(PackedVector2Array([top + f, top + r, top + r + d, top + f + d]), col.darkened(0.48))
+		draw_colored_polygon(PackedVector2Array([top + l, top - f, top + r, top + f]), col)

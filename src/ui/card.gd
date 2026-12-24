@@ -1,0 +1,322 @@
+extends PanelContainer
+## The card for whatever is selected: a building, an astronaut or a deposit. It sits above the bottom
+## bar, grows with its content up to MAX_BODY and scrolls beyond that. Each block is rebuilt only when
+## it changes.
+
+const Kit := preload("res://src/ui/kit.gd")
+const Tool := preload("res://src/ui/tool.gd")
+const CrewSheet := preload("res://src/ui/crew_sheet.gd")
+const MAX_BODY := 520.0
+const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
+
+var hud: Control
+var building: Building = null
+var astronaut: Object = null
+var deposit := Vector2i(-1, -1)
+var _choosing: bool = false
+
+var _picture: HBoxContainer
+var _title: Label
+var _tag: Label
+var _scroll: ScrollContainer
+var _body: VBoxContainer
+var _text: VBoxContainer
+var _items: VBoxContainer
+var _recipes: VBoxContainer
+var _bars: VBoxContainer
+var _buttons: GridContainer
+var _food: CrewSheet.Meter
+var _water: CrewSheet.Meter
+
+
+func _init(h: Control) -> void:
+	hud = h
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	var all := Kit.column(8)
+	add_child(all)
+	var head := Kit.row(12)
+	all.add_child(head)
+	_picture = Kit.row(0)
+	head.add_child(_picture)
+	var names := Kit.column(0)
+	names.alignment = BoxContainer.ALIGNMENT_CENTER
+	_title = Kit.label("", 30, Kit.TEXT, true)
+	_tag = Kit.label("", 26, Kit.DIM, true)
+	names.add_child(_title)
+	names.add_child(_tag)
+	head.add_child(names)
+	head.add_child(Kit.icon_button("close", h.clear_selection, "", "Bare"))
+	_body = Kit.column(12)
+	_scroll = Kit.scroller(_body)
+	_scroll.size_flags_vertical = Control.SIZE_FILL
+	all.add_child(_scroll)
+	_bars = Kit.column(10)
+	_food = CrewSheet.Meter.new("food", Kit.ACCENT, 300)
+	_water = CrewSheet.Meter.new("water", Kit.BLUE, 300)
+	_bars.add_child(_food)
+	_bars.add_child(_water)
+	_text = Kit.column(4)
+	_items = Kit.column(8)
+	_recipes = Kit.column(8)
+	for c in [_bars, _text, _items, _recipes]:
+		_body.add_child(c)
+	_buttons = GridContainer.new()
+	_buttons.columns = 2
+	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	all.add_child(_buttons)
+
+
+func show_building(b: Building) -> void:
+	_reset()
+	building = b
+	_choosing = b.recipe == ""
+	visible = true
+	refresh()
+
+
+func show_astronaut(a: Object) -> void:
+	_reset()
+	astronaut = a
+	visible = true
+	refresh()
+
+
+func show_deposit(c: Vector2i) -> void:
+	_reset()
+	deposit = c
+	visible = true
+	refresh()
+
+
+func close() -> void:
+	_reset()
+	visible = false
+
+
+func _reset() -> void:
+	building = null
+	astronaut = null
+	deposit = Vector2i(-1, -1)
+	_choosing = false
+	_scroll.scroll_vertical = 0
+
+
+## Keeps the card as tall as its content allows. Called every frame while it is open.
+func fit() -> void:
+	var want := minf(_body.get_combined_minimum_size().y, MAX_BODY)
+	if absf(_scroll.custom_minimum_size.y - want) > 0.5:
+		_scroll.custom_minimum_size.y = want
+
+
+func refresh() -> void:
+	if not visible:
+		return
+	if building != null:
+		_refresh_building()
+	elif astronaut != null:
+		_refresh_astronaut()
+	elif deposit.x >= 0:
+		_refresh_deposit()
+
+
+func _set_text(lines: Array) -> void:
+	lines = lines.filter(func(l: Array) -> bool: return l[0] != "")
+	Kit.sync(_text, lines.map(func(l: Array) -> Array: return [l[0], l[1]]), func() -> void:
+		for l in lines:
+			_text.add_child(Kit.label(l[0], 26, l[1], true)))
+	_text.visible = not lines.is_empty()
+
+
+func _set_picture(key: Variant, make: Callable) -> void:
+	Kit.sync(_picture, key, func() -> void: _picture.add_child(make.call()))
+
+
+## list: [[id, text, kind, callable]]
+func _set_buttons(list: Array) -> void:
+	Kit.sync(_buttons, list.map(func(e: Array) -> Array: return [building.id if building != null else 0, e[0], e[1], e[2]]), func() -> void:
+		for e in list:
+			var b := Kit.button(e[1], e[3], e[2])
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.clip_text = true
+			_buttons.add_child(b)
+		_buttons.columns = 1 if list.size() == 1 else 2)
+	_buttons.visible = not list.is_empty()
+
+
+# ---------------------------------------------------------------- building
+
+func _refresh_building() -> void:
+	var b := building
+	_bars.visible = false
+	_set_picture(["b", b.def_id], func() -> Control: return Kit.Icon.Piece.new(b.def, Vector2(100, 88)))
+	_title.text = b.def["name"]
+	var state := ["Ready", Kit.GOOD]
+	if b.remove_marked:
+		state = ["Being taken down", Kit.BAD]
+	elif not b.built:
+		state = ["Waiting for parts", Kit.BLUE] if not b.wants.is_empty() else ["Being built, %d%%" % int(b.progress * 100.0), Kit.BLUE]
+	elif not b.powered:
+		state = ["No power, running slowly", Kit.BAD]
+	elif b.cls() == "machine" and b.recipe == "":
+		state = ["Choose what to make", Kit.ACCENT]
+	_tag.text = state[0]
+	_tag.add_theme_color_override("font_color", state[1])
+	var lines: Array = [[str(b.def.get("desc", "")), Kit.DIM]]
+	if not b.built:
+		var crew := Sim.sys("crew")
+		if crew != null and crew.has_method("site_status"):
+			lines.append([str(crew.site_status(b)), Kit.TEXT])
+	for s in Sim.systems:
+		if s["obj"].has_method("describe"):
+			lines.append([str(s["obj"].describe(b)), Kit.TEXT])
+	_set_text(lines)
+	_refresh_items(b)
+	_refresh_recipes(b)
+	var list: Array = []
+	for s in Sim.systems:
+		if s["obj"].has_method("actions"):
+			for a in s["obj"].actions(b):
+				list.append([a["id"], a["label"], "", _do_action.bind(s["obj"], b, a["id"])])
+	if not Tool.KEEP_CLASSES.has(b.cls()):
+		if b.remove_marked:
+			list.append(["_keep", "Keep it", "", _remove])
+		else:
+			list.append(["_remove", "Remove" if b.built else "Cancel blueprint", "Danger", _remove])
+	_set_buttons(list)
+
+
+func _do_action(system: Object, b: Building, id: String) -> void:
+	system.do_action(b, id)
+	hud.forget_stock()
+	refresh()
+
+
+func _remove() -> void:
+	var b := building
+	hud.notify(Tool.remove_or_keep(b))
+	if building != null:
+		refresh()
+
+
+func _refresh_items(b: Building) -> void:
+	var groups: Array = []
+	if not b.wants.is_empty():
+		groups.append(["Still needs", b.wants])
+	if b.built:
+		groups.append_array([["Going in", b.inbuf], ["Coming out", b.outbuf], ["Inside", b.inv]])
+	groups = groups.filter(func(g: Array) -> bool: return not g[1].is_empty())
+	Kit.sync(_items, groups, func() -> void:
+		for g in groups:
+			var line := Kit.row(14)
+			var l := Kit.label(g[0], 26, Kit.DIM)
+			l.custom_minimum_size.x = 150
+			l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			line.add_child(l)
+			var f := Kit.flow()
+			f.add_theme_constant_override("h_separation", 18)
+			for k in g[1]:
+				f.add_child(Kit.chip(k, str(g[1][k])))
+			line.add_child(f)
+			_items.add_child(line))
+	_items.visible = not groups.is_empty()
+
+
+static func recipe_ids(b: Building) -> Array:
+	var machines := Sim.sys("machines")
+	if machines != null and machines.has_method("recipes_for"):
+		return machines.recipes_for(b)
+	return Defs.recipes_for(b.def.get("machine", "")).filter(func(r: String) -> bool: return World.unlocked_recipes.has(r))
+
+
+func _refresh_recipes(b: Building) -> void:
+	_recipes.visible = b.cls() == "machine"
+	if not _recipes.visible:
+		return
+	var ids := recipe_ids(b)
+	Kit.sync(_recipes, [b.id, ids, b.recipe, _choosing], func() -> void:
+		if ids.is_empty() and b.recipe == "":
+			_recipes.add_child(Kit.label("Nothing it can make is unlocked yet.", 26, Kit.DIM, true))
+			return
+		if b.recipe != "" and not _choosing:
+			_recipes.add_child(_recipe_row(b.recipe, false, _toggle_choosing, "Change"))
+			return
+		_recipes.add_child(Kit.label("Choose what to make", 26, Kit.DIM))
+		for id in ids:
+			_recipes.add_child(_recipe_row(id, id == b.recipe, choose_recipe.bind(id))))
+
+
+func _toggle_choosing() -> void:
+	_choosing = not _choosing
+	refresh()
+
+
+## Sets the selected machine's recipe.
+func choose_recipe(id: String) -> void:
+	if building == null:
+		return
+	var machines := Sim.sys("machines")
+	if machines != null and machines.has_method("set_recipe"):
+		machines.set_recipe(building, id)
+	else:
+		building.recipe = id
+		World.building_changed.emit(building)
+	_choosing = false
+	_scroll.scroll_vertical = 0
+	refresh()
+
+
+func _recipe_row(id: String, chosen: bool, action: Callable, note: String = "") -> Button:
+	var r: Dictionary = Defs.recipes[id]
+	var col := Kit.column(2)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	var top := Kit.row(10)
+	var name_label := Kit.label(r["name"], 26, Kit.ACCENT if chosen else Kit.TEXT)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	top.add_child(name_label)
+	top.add_child(Kit.label(note if note != "" else "%s s" % str(snappedf(float(r["time"]), 0.1)).trim_suffix(".0"), 26, Kit.ACCENT if note != "" else Kit.DIM))
+	col.add_child(top)
+	var line := Kit.row(16)
+	for k in r["in"]:
+		line.add_child(Kit.chip(k, str(r["in"][k]), Kit.TEXT, 36))
+	line.add_child(Kit.Icon.new("right", 30, Kit.DIM))
+	for k in r["out"]:
+		line.add_child(Kit.chip(k, str(r["out"][k]), Kit.TEXT, 36))
+	col.add_child(line)
+	return Kit.card_button(col, action, Vector2(0, 100), "Chosen" if chosen else "")
+
+
+# ---------------------------------------------------------------- astronaut and deposit
+
+func _refresh_astronaut() -> void:
+	var a := astronaut
+	var col := CrewSheet.state_color(a.state)
+	_set_picture(["a", a.state], func() -> Control: return Kit.Icon.new("crew", 80, col))
+	_title.text = a.name
+	_tag.text = CrewSheet.STATE_TEXT.get(a.state, str(a.state).capitalize())
+	_tag.add_theme_color_override("font_color", col)
+	_bars.visible = a.alive
+	_food.value = a.food
+	_water.value = a.water
+	_items.visible = false
+	_recipes.visible = false
+	_set_text([[str(a.job_text), Kit.TEXT]] if a.alive else [["The colony remembers them.", Kit.DIM]])
+	_set_buttons([["go", "Go here", "Primary", hud.start_go.bind(a)], ["find", "Find", "", func() -> void: hud.go_to(a.pos)]] if a.alive else [])
+
+
+func _refresh_deposit() -> void:
+	var d: Dictionary = World.deposits.get(deposit, {})
+	if d.is_empty():
+		hud.clear_selection()
+		return
+	_bars.visible = false
+	_items.visible = false
+	_recipes.visible = false
+	_set_picture(["d", d["item"]], func() -> Control: return ItemIcon.new(d["item"], 76))
+	_title.text = Defs.item_name(d["item"])
+	_tag.text = "Deposit"
+	_tag.add_theme_color_override("font_color", Kit.DIM)
+	_set_text([[QUALITY[clampi(int(d.get("quality", 1)), 0, 2)] if d.get("quality_known", false)
+		else "Quality unknown. Send an astronaut to stand on it.", Kit.TEXT]])
+	_set_buttons([])

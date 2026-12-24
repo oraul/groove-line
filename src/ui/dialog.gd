@@ -1,0 +1,172 @@
+extends Control
+## Full-screen dialogs: welcome, menu, how to play, starting over and the ending. The game is paused
+## while one is open.
+
+const Kit := preload("res://src/ui/kit.gd")
+
+const WELCOME := [
+	["home", "You have one astronaut, a hub and a few supplies."],
+	["build", "Dig ore, smelt it and build machines. The crew does the work."],
+	["tower", "Raise the space elevator and ship music up it."],
+]
+const HELP := [
+	["finger", "Drag to move the map. Pinch to zoom. Tap to look at something."],
+	["build", "Build: pick a piece, drag its outline, turn it, then confirm. Green fits, red does not."],
+	["line", "Belts and pipes: tap the start, tap the end, then confirm the route."],
+	["area", "Floors fill the area between two taps."],
+	["single", "With a tool in hand, use two fingers to move the map."],
+	["crew", "The crew finds work on its own. Tap an astronaut to check on them or send them somewhere."],
+	["scan", "Scan finds deposits near an astronaut. Miners must stand on one."],
+	["goals", "Goals lists what to deliver next and what it unlocks."],
+	["pause", "You can place blueprints while the game is paused."],
+]
+
+var hud: Control
+var current: String = ""
+var _panel: PanelContainer
+var _speed_before: int = 1
+
+
+func _init(h: Control) -> void:
+	hud = h
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.02, 0.03, 0.62)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	var middle := CenterContainer.new()
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(middle)
+	_panel = PanelContainer.new()
+	_panel.add_theme_stylebox_override("panel", Kit.box(Kit.PANEL, 30, 30))
+	_panel.custom_minimum_size.x = 640
+	middle.add_child(_panel)
+
+
+func close() -> void:
+	if current == "":
+		return
+	current = ""
+	visible = false
+	Kit.clear(_panel)
+	Sim.set_speed(_speed_before)
+
+
+func _open(what: String) -> VBoxContainer:
+	if current == "":
+		_speed_before = Sim.speed
+		Sim.set_speed(0)
+	current = what
+	visible = true
+	Kit.clear(_panel)
+	var col := Kit.column(16)
+	_panel.add_child(col)
+	return col
+
+
+func _heading(col: Control, text: String, px: int = 38) -> void:
+	var l := Kit.label(text, px, Kit.TEXT, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(l)
+
+
+func _gap(col: Control, px: float) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = px
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(c)
+
+
+func _points(col: Control, list: Array) -> void:
+	for p in list:
+		var line := Kit.row(18)
+		var i := Kit.Icon.new(p[0], 46, Kit.ACCENT)
+		line.add_child(i)
+		var l := Kit.label(p[1], Kit.BODY, Kit.TEXT, true)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.add_child(l)
+		col.add_child(line)
+
+
+func welcome() -> void:
+	var col := _open("welcome")
+	_heading(col, "Groove Line", 52)
+	_gap(col, 4)
+	_points(col, WELCOME)
+	_gap(col, 8)
+	col.add_child(Kit.button("Start", _start, "Primary"))
+
+
+func _start() -> void:
+	_speed_before = 1
+	close()
+
+
+func menu() -> void:
+	var col := _open("menu")
+	_heading(col, "Paused")
+	_gap(col, 4)
+	col.add_child(Kit.button("Resume", close, "Primary"))
+	col.add_child(Kit.button("Save now", _save))
+	col.add_child(Kit.button("How to play", help))
+	col.add_child(Kit.button("Sound off" if not hud.muted else "Sound on", _sound))
+	col.add_child(Kit.button("New colony", _ask_new.bind(1)))
+
+
+func _save() -> void:
+	var done: bool = hud.main != null and hud.main.save_game()
+	close()
+	hud.notify("Saved." if done else "Could not save on this device.")
+
+
+func _sound() -> void:
+	hud.set_muted(not hud.muted)
+	menu()
+
+
+func _ask_new(step: int) -> void:
+	var col := _open("new_colony")
+	_heading(col, "Start a new colony?" if step == 1 else "Are you sure?")
+	var l := Kit.label("This colony and everything in it will be lost." if step == 1 else "There is no way to get this colony back.", Kit.BODY, Kit.DIM, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(l)
+	_gap(col, 8)
+	# The second question swaps the buttons so two quick taps cannot start over by accident.
+	var keep := Kit.button("Keep this colony", menu, "Primary")
+	var go := Kit.button("New colony" if step == 1 else "Start over", _ask_new.bind(2) if step == 1 else _new_colony, "Danger")
+	for b in ([keep, go] if step == 1 else [go, keep]):
+		col.add_child(b)
+
+
+func _new_colony() -> void:
+	_speed_before = 1
+	close()
+	hud.new_colony()
+
+
+func help() -> void:
+	var col := _open("help")
+	_heading(col, "How to play")
+	_points(col, HELP)
+	_gap(col, 4)
+	col.add_child(Kit.button("Back", menu, "Primary"))
+
+
+func won() -> void:
+	var col := _open("won")
+	var stars := Kit.row(18)
+	stars.alignment = BoxContainer.ALIGNMENT_CENTER
+	for px in [44, 72, 44]:
+		stars.add_child(Kit.Icon.new("good", px, Kit.ACCENT))
+	col.add_child(stars)
+	_heading(col, "The orchestra is in orbit", 40)
+	var l := Kit.label("Every shipment has gone up and the whole piece is playing. Your colony made it, with %s in %s." % [
+		Kit.count(World.buildings.size(), "building"), Kit.count(int(Sim.time / Sim.DAY) + 1, "day")], Kit.BODY, Kit.DIM, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(l)
+	_gap(col, 8)
+	col.add_child(Kit.button("Keep playing", close, "Primary"))
