@@ -59,6 +59,8 @@ const ARRIVAL_GAP := 90.0
 const RELIEF_DELAY := 120.0
 ## Food and water the colony must hold for each astronaut before another one comes.
 const FOOD_EACH := 2
+## The same until the colony has cooked for the first time: packed rations run out.
+const RATIONS_EACH := 6
 const WATER_EACH := 4
 const STUCK_AFTER := 30.0
 ## Ticks between looks at health and mood.
@@ -409,7 +411,16 @@ func arrival_block() -> String:
 		return "New astronauts need a free bed."
 	if not _supplies_allow():
 		return "New astronauts need more food and drinking water."
+	if not feeds_itself() and supply("meal") + supply("ration") < RATIONS_EACH * (living() + 1):
+		return "New astronauts come once the colony cooks its own meals."
 	return ""
+
+
+## The colony has cooked a meal at some time.
+func feeds_itself() -> bool:
+	if supply("meal") > 0:
+		World.flags["cooked"] = true
+	return World.flags.get("cooked", false)
 
 
 # ---------------------------------------------------------------- speed
@@ -642,6 +653,7 @@ func _watch_stock(dt: float) -> void:
 	if n == 0:
 		return
 	# One drink lasts from SEEK to full again, and so does a meal.
+	feeds_itself()
 	var per_day := n / (1.0 - SEEK)
 	if _water_said <= 0.0 and supply(Work.WATER) < per_day / WATER_DAYS:
 		_water_said = 120.0

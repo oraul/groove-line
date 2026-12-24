@@ -10,15 +10,15 @@ const NONE := Vector2i(-1, -1)
 
 ## Pieces worth trying once they are unlocked: class -> [title, text]. Offered for LESSON seconds.
 const TRY := {
-	"splitter": ["Share a belt", "A splitter sends one belt to up to three machines. Open Build, choose the splitter and place it on the end of a belt."],
+	"splitter": ["Share a belt", "A splitter sends one belt to up to three machines. Open Build, choose the splitter and tap the marked belt: it takes the place of that piece."],
 	"dish": ["Look further", "A satellite dish lifts the shadow far around it. Open Build and place one near the edge of what you can see."],
 	"radar": ["Find far deposits", "A radar tower finds deposits far away while it has power. Open Build and place one near a power pole."],
 	"medbay": ["Prepare for accidents", "Collapsed astronauts are carried to a medical bay and get well there. Open Build and place one near the hub."],
 	"station": ["Try a train", "Trains bring goods from far away along a track. Open Build and place one station at the mine and one at home."],
 }
 const LESSON := 120.0
-## Astronaut-days of food left at which growing more becomes the next step.
-const FOOD_SOON := 3.0
+## Days of food for everyone below which growing more becomes the next step.
+const FOOD_SOON := 6.0
 
 var f: Facts
 var p: Planner
@@ -68,7 +68,7 @@ func _lesson(id: String, next_id: String) -> Dictionary:
 			new_miner = b
 	if m.get("flags", []).has("scanner") and not did.has("scan") and (new_miner == "" or not f.has_built(new_miner)):
 		return Planner.make("scan", "Look for ore",
-			"Dots on the ground are ore: brown is iron, orange is copper. To find more, open Scan and choose %s." % Words.many(_ore_for(next_id)), {"sheet": "scan"})
+			"Dots on the ground are ore: brown is iron, orange is copper. To find more, open Scan and choose %s." % Words.many(_ore_for(next_id)), {"sheet": "scan", "item": _ore_for(next_id)})
 	for b in m.get("buildings", []):
 		var def: Dictionary = Defs.buildings.get(b, {})
 		var s := {}
@@ -209,9 +209,70 @@ static func _first_out(b: Building) -> String:
 
 # ---------------------------------------------------------------- later tiers
 
+## Meals come before everything else until the colony cooks, and again when food gets short.
+func _food(open: Array) -> Dictionary:
+	if not Defs.items.has("meal"):
+		return {}
+	var cooks := not f.makers("meal").is_empty()
+	if cooks and f.days_of(false) >= FOOD_SOON * maxi(1, Facts.living()):
+		return {}
+	var goal := p.milestone_for("meal")
+	var s := {}
+	if goal != "" and open.has(goal):
+		s = p.milestone(goal)
+	elif goal == "":
+		s = p.source("meal")
+	if Planner.usable(s) and s["hint"] == "":
+		s["hint"] = "Packed rations run out, so the crew needs fresh meals"
+	return s
+
+
+## What the tower needs next and how to get it, in one line. "" while the step itself says so.
+func tower_line(step: Dictionary) -> String:
+	var progress := Sim.sys("progress")
+	if progress == null or step.get("elevator", false) or not Defs.milestone_order.all(func(id: String) -> bool:
+			return int(Defs.milestones[id]["tier"]) > 0 or World.milestones_done.has(id)):
+		return ""
+	var lift: Dictionary = progress.elevator_status()
+	if lift["stage"] == "done" or step["def_id"] != "" and Defs.buildings.get(step["def_id"], {}).get("class", "") == "elevator":
+		return ""
+	if lift["stage"] == "site":
+		var ready := not Facts.unlocked("elevator").is_empty()
+		var first := Planner.milestone_where(func(m: Dictionary) -> bool:
+			return m.get("buildings", []).any(func(b: String) -> bool: return Defs.buildings.get(b, {}).get("class", "") == "elevator"))
+		return "Tower next: build the space elevator." if ready else ("" if first == "" else "Tower next: complete %s, which brings the space elevator." % Words.milestone(first))
+	var wants: Dictionary = lift["wants"]
+	for item in wants:
+		var need := int(wants[item])
+		if f.have(item) >= need:
+			continue
+		var line := "Tower next: %s." % Words.amount(item, need)
+		var goal := p.first_milestone(item)
+		if goal != "":
+			return "%s First complete %s, which brings %s." % [line, Words.milestone(goal), _brought(goal, item)]
+		if not f.is_supplied(item):
+			var rid := f.recipe_for(item)
+			return line if rid == "" else "%s %s" % [line, Words.made(rid, item)]
+		return "Tower next: %s, %d in storage." % [Words.amount(item, need), f.have(item)]
+	return "" if wants.is_empty() else "Tower next: the crew carries %s over." % Words.amounts(wants, 2)
+
+
+## What a milestone brings on the way to an item: the item, or the parts it adds.
+static func _brought(goal: String, item: String) -> String:
+	for r in Defs.milestones[goal].get("recipes", []):
+		if Defs.recipes.get(r, {}).get("out", {}).has(item):
+			return Words.many(item)
+	for r in Defs.milestones[goal].get("recipes", []):
+		return Words.many(Defs.recipes[r]["out"].keys()[0])
+	return Words.brings(goal, 1)
+
+
 func _advise(progress: Object, open: Array) -> Dictionary:
 	var lift: Dictionary = progress.elevator_status()
 	var list: Array = []
+	var food := _food(open)
+	if Planner.usable(food):
+		return food
 	if lift["stage"] == "site":
 		for id in Facts.unlocked("elevator"):
 			var s := p.ensure(id, "This is where the tower will stand.", f.free_spot(id, f.home(), 5), "Start the space elevator")
@@ -225,14 +286,11 @@ func _advise(progress: Object, open: Array) -> Dictionary:
 		var s := _try(cls)
 		if _fresh(s):
 			return s
-	if f.days_of(false) < FOOD_SOON * maxi(1, Facts.living()):
-		var s := p.source("meal") if Defs.items.has("meal") else {}
-		if Planner.usable(s) and s["act"]:
-			if s["hint"] == "":
-				s["hint"] = "Packed rations run out, so the crew needs fresh meals"
-			return s
+	var saving := _saving_for(lift, open)
 	for id in open:
-		if f.can_pay(Defs.milestones[id].get("cost", {})):
+		var cost: Dictionary = Defs.milestones[id].get("cost", {})
+		if f.can_pay(cost) and (id == saving or saving == "" or not cost.keys().any(func(k: String) -> bool:
+				return Defs.milestones[saving].get("cost", {}).has(k))):
 			return p.milestone(id)
 	list.push_front(_order(lift))
 	for i in mini(open.size(), 4):
@@ -250,6 +308,16 @@ func _advise(progress: Object, open: Array) -> Dictionary:
 	if lift["stage"] == "done":
 		return Planner.make("free", "The orchestra is in space", "Every shipment has gone up. The colony is yours to shape as you like.", {"act": false})
 	return Planner.make("grow", "Keep the factory running", "Open Goals to see what each milestone needs. More miners and machines get you there faster.", {"sheet": "goals", "act": false})
+
+
+## The open milestone the tower waits for: others do not take the parts it needs. "" when there is none.
+func _saving_for(lift: Dictionary, open: Array) -> String:
+	for item in lift["wants"]:
+		if f.have(item) < int(lift["wants"][item]):
+			var id := p.first_milestone(item)
+			if open.has(id):
+				return id
+	return ""
 
 
 ## A machine that does what is still done by hand, once it is unlocked.
@@ -278,9 +346,31 @@ func _try(cls: String) -> Dictionary:
 		return {}
 	for id in Facts.unlocked(cls):
 		if f.can_pay(Defs.buildings[id]["cost"]):
-			var spot := NONE if cls == "splitter" or cls == "station" else f.free_spot(id, f.home())
+			var spot := NONE if cls == "station" else (_belt_to_split() if cls == "splitter" else f.free_spot(id, f.home()))
+			if cls == "splitter" and spot == NONE:
+				continue
 			return Planner.make("try:" + id, TRY[cls][0], TRY[cls][1], {"sheet": "build", "def_id": id, "target_cell": spot, "cap": LESSON})
 	return {}
+
+
+## A straight piece of a belt that leaves a miner or machine, with free ground beside it for the new branches.
+func _belt_to_split() -> Vector2i:
+	for b in f.built("miner") + f.built("machine"):
+		for port in b.ports():
+			if port["io"] != "out" or port["kind"] != "belt":
+				continue
+			var c: Vector2i = port["to"]
+			var dir: Vector2i = Iso.DIRS[port["dir"]]
+			for i in 6:
+				var belt := World.object_at(c, b.level)
+				if belt == null or belt.cls() != "belt" or not belt.built or belt.facing != port["dir"]:
+					break
+				var side := Vector2i(-dir.y, dir.x)
+				if i > 0 and World.object_at(c + side) == null and World.object_at(c - side) == null \
+						and not World.at_door(c + side) and not World.at_door(c - side):
+					return c
+				c += dir
+	return NONE
 
 
 ## The section being built or the shipment being filled.

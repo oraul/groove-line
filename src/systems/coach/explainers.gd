@@ -22,6 +22,7 @@ const TEXT := {
 	"discovery": ["Something out there", "A question mark on the map is worth a visit. Tap it and send someone to look."],
 	"build": ["How building works", "What you place is only a plan at first. The crew brings the parts from storage and puts it together."],
 	"sides": ["Blue in, orange out", Sides.LEGEND + " Tap a machine to see its sides, and use Rotate on its card to turn it."],
+	"output_full": ["A machine has stopped", "Its output is full, which the red sign with stacked bars shows. Lay a belt that leads the goods away, or use some of them up. How to play lists all signs."],
 	"scanner": ["The hand scanner", "It finds one kind of ore around the astronaut who uses it. To search elsewhere, send an astronaut there first."],
 	"shadow": ["The dark land", "Dark ground has not been explored and cannot be built on. Astronauts uncover it as they walk."],
 	"hop": ["Belts are no wall", "Astronauts hop over belts and other low things. Machines and walls block their way, so leave them a path."],
@@ -68,6 +69,7 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 			return finds != null and finds.sites.any(func(s: Dictionary) -> bool: return s["state"] == "spotted")
 		"build": return not f.sites.is_empty()
 		"sides": return _any_machine(f)
+		"output_full": return _any_full(f)
 		"scanner": return World.flags.get("scanner", false)
 		"shadow": return World.flags.get("scanner", false) and int(f.counts.get("miner", 0)) > 1
 		"hop": return int(f.counts.get("belt", 0)) > 0
@@ -81,6 +83,12 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 static func _weather(ask: String) -> bool:
 	var weather := Sim.sys("weather")
 	return weather != null and weather.has_method(ask) and weather.call(ask)
+
+
+static func _any_full(f: Facts) -> bool:
+	var machines := Sim.sys("machines")
+	return machines != null and machines.has_method("state_of") and f.built("machine").any(func(b: Building) -> bool:
+		return not b.data.get("working", false) and machines.state_of(b) == machines.State.BLOCKED)
 
 
 ## A machine with sides stands or is planned.

@@ -13,6 +13,8 @@ const CREW_ENOUGH := 12
 const PATIENCE := {"site_stuck": [90.0, 300.0], "no_recipe": [90.0, 300.0], "unpowered": [120.0, 300.0], "no_bed": [60.0, 600.0],
 	"storage_full": [180.0, 180.0], "hurt": [120.0, 300.0], "low_mood": [90.0, 600.0]}
 const LOW_MOOD := 0.3
+## Days of food for everyone below which the coach warns. Growing and cooking take a while to set up.
+const LOW_FOOD := 3.0
 
 var f: Facts
 var p: Planner
@@ -101,8 +103,13 @@ func _people(out: Array) -> void:
 		out.append(_turn(p.source("meal"), "no_food", "There is nothing to eat", "Meals are on their way, but too slowly. Build another crop dome and kitchen."))
 	if f.days_of(true) < n and not (dry and thirsty) and not _flowing("drinking_water"):
 		out.append(_turn(p.source("drinking_water"), "low_water", "Water runs out within a day", "Drinking water is made too slowly. Build another pump and still."))
-	if f.days_of(false) < n and not (bare and hungry) and not _flowing("meal"):
-		out.append(_turn(p.source("meal"), "low_food", "Food runs out within a day", "Meals are made too slowly. Build another crop dome and kitchen."))
+	var left := f.days_of(false) / n
+	if left < LOW_FOOD and not (bare and hungry) and (left < 1.0 or not _flowing("meal")):
+		var s := _turn(p.source("meal"), "low_food", "Food is running low", "Meals are made too slowly. Build another crop dome and kitchen.")
+		var first: String = s["hint"]
+		s["hint"] = "%s for %d astronaut%s, %s. %s" % [f.food_text(), n, "" if n == 1 else "s",
+			"less than a day" if left < 0.75 else "about %d day%s" % [roundi(left), "" if roundi(left) == 1 else "s"], first]
+		out.append(s)
 
 
 ## Someone seriously hurt or sick has nowhere to get well.
@@ -295,8 +302,13 @@ func _power(b: Building, many: int) -> Dictionary:
 		if float(sum.get("use", 0.0)) > float(sum.get("gen", 0.0)) * 0.9 or poles.is_empty():
 			return _make("unpowered", title, "The machines ask for more power than there is. Open Build and add another generator, or give the ones you have more fuel.",
 				{"hint": hint, "sheet": "build", "def_id": gens[0].def_id})
-	return _make("unpowered", title, "Power reaches only what is near a power pole. Open Build and place poles from the generator to the marked building.",
-		{"hint": hint, "sheet": "build", "def_id": poles[0], "target_cell": Vector2i(b.centre())})
+	var site := f.site_where(func(x: Building) -> bool: return x.cls() == "pole")
+	if site != null:
+		return _turn(p.site_step(site), "unpowered", title, "")
+	if not f.can_pay(Defs.buildings[poles[0]]["cost"]):
+		return _turn(p.place(poles[0], slow, NONE, {}), "unpowered", title, "Parts for a power pole are on their way.")
+	return _make("unpowered", title, "Power reaches only what is near a power pole. Open Build and place a pole on the marked spot, on the way from the generator to the %s." % Words.thing(b.def_id),
+		{"hint": hint, "sheet": "build", "def_id": poles[0], "target_cell": power.pole_spot(b, poles[0]) if power != null and power.has_method("pole_spot") else NONE})
 
 
 func _beds(out: Array) -> void:
@@ -306,12 +318,16 @@ func _beds(out: Array) -> void:
 			return int(Defs.milestones[id]["tier"]) > 0 or World.milestones_done.has(id)):
 		return
 	var n := Facts.living()
+	# A suggestion for a colony that can feed one more.
+	if not crew.has_method("feeds_itself") or not crew.feeds_itself() or f.days_of(false) < LOW_FOOD * (n + 1):
+		return
 	if n == 0 or n >= CREW_ENOUGH or crew.beds() > n or f.site_where(func(b: Building) -> bool: return b.cls() == "habitat") != null:
 		return
 	var id := p.cheapest(homes)
 	var s := p.place(id, "New astronauts only come when there is a free bed.", f.free_spot(id, f.home()), {})
 	# Only once the parts are there: until then the next step is worth more.
 	if s["id"] == "place:" + id:
-		s = _turn(s, "no_bed", "No free bed", "")
+		s = _turn(s, "no_bed", "Room for one more", "")
+		s["urgent"] = false
 		s["hint"] = "%d astronauts, %d beds" % [n, crew.beds()]
 		out.append(s)

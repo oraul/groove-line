@@ -17,6 +17,7 @@ var _remembered: Remembered
 var _water: ChainStrip
 var _food: ChainStrip
 var _rows: Array = []
+var _scroll: ScrollContainer
 
 
 func _init(h: Control) -> void:
@@ -30,14 +31,24 @@ func _init(h: Control) -> void:
 	var all := Kit.column(10)
 	_water = ChainStrip.new(h, "Water", "cup")
 	_food = ChainStrip.new(h, "Food", "bowl")
+	all.add_child(_list)
 	all.add_child(_water)
 	all.add_child(_food)
-	all.add_child(_list)
 	_anyone = Kit.column(0)
 	all.add_child(_anyone)
 	_remembered = Remembered.new()
 	all.add_child(_remembered)
-	body.add_child(Kit.scroller(all))
+	_scroll = Kit.scroller(all)
+	body.add_child(_scroll)
+
+
+## Scrolls down to the way of water or food.
+func show_supplies(water: bool) -> void:
+	refresh()
+	# The rows need a moment to take their places.
+	await get_tree().process_frame
+	if is_inside_tree():
+		_scroll.ensure_control_visible(_water if water else _food)
 
 
 static func state_color(state: String) -> Color:
