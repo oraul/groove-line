@@ -200,12 +200,12 @@ func _move_one(net: Net) -> bool:
 	for i in n:
 		var k := (net.maker_turn + i) % n
 		var maker: Building = net.makers[k]
-		for fluid in _offers(maker):
-			if _give(net, fluid, true):
-				World.take(maker, fluid, 1)
-				net.maker_turn = k + 1
-				net.fluid = fluid
-				return true
+		var fluid := World.output_item(maker, "pipe")
+		if fluid != "" and _give(net, fluid, true):
+			World.take(maker, fluid, 1)
+			net.maker_turn = k + 1
+			net.fluid = fluid
+			return true
 	n = net.tanks.size()
 	for i in n:
 		var k := (net.tank_turn + i) % n
@@ -232,30 +232,12 @@ func _give(net: Net, fluid: String, into_tanks: bool) -> bool:
 		var best: Building = null
 		var low := 1.0
 		for tank: Building in net.tanks:
-			var held := tank_fluid(tank)
-			if held == "" or held == fluid:
-				var f := fill(tank)
-				if f < low:
-					low = f
-					best = tank
+			if World.accepts(tank, fluid) and fill(tank) < low:
+				low = fill(tank)
+				best = tank
 		if best != null:
-			best.inv[fluid] = int(best.inv.get(fluid, 0)) + 1
-			return true
+			return World.insert(best, fluid, 1) == 1
 	return false
-
-
-## The fluids waiting at a building's outputs.
-func _offers(b: Building) -> Array:
-	var first := World.output_item(b)
-	if first == "":
-		return []
-	if Defs.items.get(first, {}).get("fluid", false) and b.outbuf.size() < 2:
-		return [first]
-	var out: Array = []
-	for k in b.outbuf:
-		if int(b.outbuf[k]) > 0 and Defs.items.get(k, {}).get("fluid", false):
-			out.append(k)
-	return out
 
 
 static func tank_fluid(b: Building) -> String:

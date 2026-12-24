@@ -298,10 +298,26 @@ func _on_removed(b: Building) -> void:
 
 # ---------------------------------------------------------------- text
 
+## The crew carries everything the tower wants to it as soon as it is made; the player can hold that back to
+## keep parts for something else. Belts are not affected.
+func actions(b: Building) -> Array:
+	if b.cls() != "elevator" or not b.built or section >= Defs.elevator.size():
+		return []
+	return [{"id": "hold", "label": "Let the crew deliver" if b.data.get("hold", false) else "Hold crew deliveries"}]
+
+
+func do_action(b: Building, id: String) -> void:
+	if id == "hold" and b.cls() == "elevator":
+		b.data["hold"] = not b.data.get("hold", false)
+		World.building_changed.emit(b)
+
+
 func describe(b: Building) -> String:
 	match b.cls():
 		"hub":
-			return "Colony storage: %d of %d." % [b.count(b.inv), int(b.def.get("capacity", 0))]
+			return "Colony storage. Room for %d of each item." % int(b.def.get("capacity", 0)) + _full_of(b)
+		"storage":
+			return _full_of(b).strip_edges()
 		"elevator":
 			if not b.built:
 				return "The site of the space elevator."
@@ -314,6 +330,18 @@ func describe(b: Building) -> String:
 				return "Building the %s. Still needs %s." % [String(s["name"]).to_lower(), list_items(s["wants"])]
 			return "Ready to ship: needs %s." % list_items(s["wants"])
 	return ""
+
+
+## Which items this storage takes no more of: a mixed belt that ends here waits behind them.
+static func _full_of(b: Building) -> String:
+	if not b.built or not b.def["params"].get("each", false):
+		return ""
+	var cap := int(b.def.get("capacity", 0))
+	var names: Array = b.inv.keys().filter(func(k: String) -> bool: return int(b.inv[k]) >= cap)
+	if names.is_empty():
+		return ""
+	names = names.map(func(k: String) -> String: return Defs.item_name(k).to_lower())
+	return "\nFull of %s." % (", ".join(names.slice(0, 3)) + (" and more" if names.size() > 3 else ""))
 
 
 ## "12 steel beams, 3 drums and 40 concrete"

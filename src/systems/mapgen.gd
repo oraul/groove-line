@@ -51,6 +51,7 @@ var _area := PackedInt32Array()
 func _ready() -> void:
 	World.building_changed.connect(_on_building_changed)
 	World.building_removed.connect(_on_building_removed)
+	World.world_loaded.connect(_dress_again)
 
 
 func generate(seed: int) -> void:
@@ -283,16 +284,33 @@ func _dress() -> void:
 			i += 1
 
 
+## Decor is not saved. After loading it is made again, except where a foundation covers a pit.
+func _dress_again() -> void:
+	World.decor.clear()
+	_dress()
+	for id in World.buildings:
+		var b: Building = World.buildings[id]
+		if _covers(b):
+			for c in b.cells():
+				if World.terrain_at(c) == World.T.PIT:
+					World.decor.erase(c)
+	_tell_view()
+
+
+static func _covers(b: Building) -> bool:
+	return b.built and b.level == 0 and b.def.get("height", "") == "floor"
+
+
 ## A finished foundation covers the crater or tar under it; the picture comes back when it is removed.
 func _on_building_changed(b: Building) -> void:
-	if not b.built or b.level != 0 or b.def.get("height", "") != "floor":
+	if not _covers(b):
 		return
 	var changed := false
 	for c in b.cells():
 		if World.terrain_at(c) == World.T.PIT and World.decor.erase(c):
 			changed = true
 	if changed:
-		_tell_view()
+		_tell_view(b.cells())
 
 
 func _on_building_removed(b: Building) -> void:
@@ -305,12 +323,12 @@ func _on_building_removed(b: Building) -> void:
 				look = Look.new()
 			World.decor[c] = look.pick(World.T.PIT, World.biome_at(c), c.x, c.y)
 	if look != null:
-		_tell_view()
+		_tell_view(b.cells())
 
 
-func _tell_view() -> void:
+func _tell_view(cells: Array = []) -> void:
 	if Sim.main != null and Sim.main.view != null:
-		Sim.main.view.things_changed()
+		Sim.main.view.things_changed(cells)
 
 
 # ---------------------------------------------------------------- deposits

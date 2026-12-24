@@ -40,8 +40,12 @@ var _obj: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 ## Vector2i -> { item: String, quality: int (0 poor, 1 normal, 2 rich), found: bool, quality_known: bool }
 var deposits: Dictionary = {}
 ## Vector2i -> { sprite: String, facing: int, tint: Color } for rocks, cliffs and craters drawn on the ground.
+## Not saved: the map generator works it out again from terrain and biome after loading.
 var decor: Dictionary = {}
 var buildings: Dictionary = {}
+## Finished hubs and storage buildings. Look the list up with _storages(): it is made again when stale.
+var _stores: Array = []
+var _stores_stale: bool = true
 var _next_id: int = 1
 var unlocked_buildings: Dictionary = {}
 var unlocked_recipes: Dictionary = {}
@@ -70,6 +74,7 @@ func reset(new_seed: int) -> void:
 	deposits.clear()
 	decor.clear()
 	buildings.clear()
+	_stores_stale = true
 	_next_id = 1
 	unlocked_buildings.clear()
 	unlocked_recipes.clear()
@@ -235,6 +240,7 @@ func finish(b: Building) -> void:
 	if b.built:
 		return
 	b.built = true
+	_stores_stale = true
 	b.progress = 1.0
 	b.wants = {}
 	b.delivered = {}
@@ -259,21 +265,24 @@ func can_remove(b: Building) -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 
-## Removes a building at once. With refund = true its cost (or what was delivered, for a blueprint)
-## and its contents go to colony storage where there is room.
-func remove(b: Building, refund: bool = true) -> void:
+## Removes a building at once. With refund = true its cost (or what was delivered, for a blueprint),
+## its contents and the parts a machine is working on go to colony storage. Nothing solid is lost: see refund().
+func remove(b: Building, give_back: bool = true) -> void:
 	if not buildings.has(b.id):
 		return
 	_stamp(b, 0)
 	buildings.erase(b.id)
-	if refund:
+	_stores_stale = true
+	if give_back:
 		var back: Dictionary = b.def["cost"].duplicate() if b.built else b.delivered.duplicate()
-		for buf in [b.inv, b.inbuf, b.outbuf]:
+		var held: Array = [b.inv, b.inbuf, b.outbuf]
+		if b.data.get("busy", false) and Defs.recipes.has(b.recipe):
+			held.append(Defs.recipes[b.recipe]["in"])
+		for buf in held:
 			for k in buf:
 				back[k] = int(back.get(k, 0)) + int(buf[k])
 		for k in back:
-			if not Defs.items.get(k, {}).get("fluid", false):
-				stock_add(k, int(back[k]))
+			refund(k, int(back[k]))
 	building_removed.emit(b)
 
 
@@ -292,10 +301,20 @@ func accepts(b: Building, item: String) -> bool:
 	if not b.built:
 		return false
 	var c := b.cls()
+	if c == "tank":
+		# One fluid at a time.
+		if not is_fluid(item) or b.count(b.inv) >= int(b.def.get("capacity", 0)):
+			return false
+		for k in b.inv:
+			if k != item and int(b.inv[k]) > 0:
+				return false
+		return true
 	if STORAGE_CLASSES.has(c) or b.def.get("params", {}).get("stores", false):
 		var filter: Array = b.def.get("params", {}).get("accept", [])
 		if not filter.is_empty() and not filter.has(item):
 			return false
+		if b.def["params"].get("each", false):
+			return int(b.inv.get(item, 0)) < int(b.def.get("capacity", 0))
 		return b.count(b.inv) < int(b.def.get("capacity", 0))
 	if Defs.recipes.has(b.recipe):
 		var need: Dictionary = Defs.recipes[b.recipe]["in"]
@@ -324,16 +343,22 @@ func insert(b: Building, item: String, n: int = 1) -> int:
 	return took
 
 
-## The item a building offers at its outputs right now, or "".
-func output_item(b: Building) -> String:
+func is_fluid(item: String) -> bool:
+	return Defs.items.get(item, {}).get("fluid", false)
+
+
+## The item a building offers at its outputs right now, or "". A machine can hold a solid and a fluid at
+## once: kind "belt" asks for a solid only and "pipe" for a fluid only, "" for whatever comes first.
+func output_item(b: Building, kind: String = "") -> String:
 	if not b.built:
 		return ""
 	for k in b.outbuf:
-		if int(b.outbuf[k]) > 0:
+		if int(b.outbuf[k]) > 0 and (kind == "" or is_fluid(k) == (kind == "pipe")):
 			return k
-	if STORAGE_CLASSES.has(b.cls()):
+	var c := b.cls()
+	if STORAGE_CLASSES.has(c) or c == "tank":
 		for k in b.inv:
-			if int(b.inv[k]) > 0:
+			if int(b.inv[k]) > 0 and (kind == "" or is_fluid(k) == (kind == "pipe")):
 				return k
 	return ""
 
@@ -352,12 +377,14 @@ func take(b: Building, item: String, n: int = 1) -> int:
 # ---------------------------------------------------------------- colony stock
 
 func _storages() -> Array:
-	var out: Array = []
-	for id in buildings:
-		var b: Building = buildings[id]
-		if b.built and STORAGE_CLASSES.has(b.cls()):
-			out.append(b)
-	return out
+	if _stores_stale:
+		_stores_stale = false
+		_stores = []
+		for id in buildings:
+			var b: Building = buildings[id]
+			if b.built and STORAGE_CLASSES.has(b.cls()):
+				_stores.append(b)
+	return _stores
 
 
 ## How many of an item the colony holds across the hub and all storage.
@@ -396,6 +423,22 @@ func stock_add(item: String, n: int) -> int:
 		if left <= 0:
 			break
 	return left
+
+
+## Gives solid items back to the colony. What finds no room is piled up at the hub, over its capacity, so
+## nothing is ever lost (unless there is no storage at all). Fluids are gone.
+func refund(item: String, n: int) -> void:
+	if n <= 0 or is_fluid(item):
+		return
+	var left := stock_add(item, n)
+	if left <= 0:
+		return
+	var pile: Building = null
+	for b in _storages():
+		if pile == null or b.cls() == "hub":
+			pile = b
+	if pile != null:
+		pile.inv[item] = int(pile.inv.get(item, 0)) + left
 
 
 ## Nearest built storage holding at least one of `item`, or null.
@@ -465,13 +508,13 @@ static func unpack(s: String) -> Vector2i:
 
 
 func save_dict() -> Dictionary:
+	# Deposits as item -> list of cell index * 16 + quality * 4 + quality_known * 2 + found.
 	var deps := {}
 	for c in deposits:
-		deps[pack(c)] = deposits[c]
-	var dec := {}
-	for c in decor:
-		var d: Dictionary = decor[c]
-		dec[pack(c)] = {"sprite": d["sprite"], "facing": d.get("facing", 0), "tint": d.get("tint", Color.WHITE).to_html()}
+		var dep: Dictionary = deposits[c]
+		if not deps.has(dep["item"]):
+			deps[dep["item"]] = []
+		deps[dep["item"]].append(idx(c) * 16 + int(dep["quality"]) * 4 + (2 if dep.get("quality_known", false) else 0) + (1 if dep.get("found", false) else 0))
 	var bs: Array = []
 	for id in buildings:
 		var b: Building = buildings[id]
@@ -482,17 +525,17 @@ func save_dict() -> Dictionary:
 	for s in Sim.systems:
 		if s["obj"].has_method("save_state"):
 			systems[s["name"]] = s["obj"].save_state()
-	return {"v": 1, "seed": seed_value, "tick": tick, "time": Sim.time, "start": pack(start_cell),
+	return {"v": 2, "seed": seed_value, "tick": tick, "time": Sim.time, "start": pack(start_cell),
 		"terrain": Marshalls.raw_to_base64(terrain.compress(FileAccess.COMPRESSION_DEFLATE)),
 		"biome": Marshalls.raw_to_base64(biome.compress(FileAccess.COMPRESSION_DEFLATE)),
 		"seen": Marshalls.raw_to_base64(seen.compress(FileAccess.COMPRESSION_DEFLATE)),
-		"deposits": deps, "decor": dec, "buildings": bs, "next_id": _next_id,
+		"deposits": deps, "buildings": bs, "next_id": _next_id,
 		"ub": unlocked_buildings.keys(), "ur": unlocked_recipes.keys(), "md": milestones_done.keys(), "flags": flags,
 		"systems": systems}
 
 
 func load_dict(d: Dictionary) -> bool:
-	if int(d.get("v", 0)) != 1:
+	if int(d.get("v", 0)) != 2:
 		return false
 	reset(int(d["seed"]))
 	tick = int(d["tick"])
@@ -503,12 +546,10 @@ func load_dict(d: Dictionary) -> bool:
 	biome = Marshalls.base64_to_raw(d["biome"]).decompress(n, FileAccess.COMPRESSION_DEFLATE)
 	seen = Marshalls.base64_to_raw(d["seen"]).decompress(n, FileAccess.COMPRESSION_DEFLATE)
 	for k in d["deposits"]:
-		var dep: Dictionary = d["deposits"][k]
-		dep["quality"] = int(dep.get("quality", 1))
-		deposits[unpack(k)] = dep
-	for k in d["decor"]:
-		var e: Dictionary = d["decor"][k]
-		decor[unpack(k)] = {"sprite": e["sprite"], "facing": int(e.get("facing", 0)), "tint": Color.html(e.get("tint", "ffffff"))}
+		for v in d["deposits"][k]:
+			var code := int(v)
+			var i := code >> 4
+			deposits[Vector2i(i % W, i / W)] = {"item": k, "quality": (code >> 2) & 3, "found": (code & 1) == 1, "quality_known": (code & 2) == 2}
 	for e in d["buildings"]:
 		if not Defs.buildings.has(e["def"]):
 			continue

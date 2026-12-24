@@ -68,7 +68,7 @@ func _lesson(id: String, next_id: String) -> Dictionary:
 			new_miner = b
 	if m.get("flags", []).has("scanner") and not did.has("scan") and (new_miner == "" or not f.has_built(new_miner)):
 		return Planner.make("scan", "Look for ore",
-			"Ore lies hidden in the ground until you scan for it. Open Scan and choose %s." % Words.many(_ore_for(next_id)), {"sheet": "scan"})
+			"Dots on the ground are ore: brown is iron, orange is copper. To find more, open Scan and choose %s." % Words.many(_ore_for(next_id)), {"sheet": "scan"})
 	for b in m.get("buildings", []):
 		var def: Dictionary = Defs.buildings.get(b, {})
 		var s := {}

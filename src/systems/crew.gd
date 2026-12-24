@@ -34,6 +34,9 @@ const HUB_BEDS := 2
 const ARRIVAL_CHECK := 30.0
 const ARRIVAL_GAP := 90.0
 const RELIEF_DELAY := 120.0
+## Food and water the colony must hold for each astronaut before another one comes.
+const FOOD_EACH := 2
+const WATER_EACH := 4
 const STUCK_AFTER := 30.0
 
 var astronauts: Array = []
@@ -184,10 +187,17 @@ func living() -> int:
 	return n
 
 
-## What the next arrival costs.
+## What the next arrival costs: some drinking water and as much food, of any kind.
 func arrival_cost() -> Dictionary:
 	var n := 2 + living() / 6
-	return {"meal" if Defs.items.has("meal") else "ration": n, Work.WATER: n}
+	var rations := mini(n, supply("ration"))
+	var out := {Work.WATER: n}
+	# Whichever food there is; the packed rations go first.
+	if rations > 0:
+		out["ration"] = rations
+	if n > rations:
+		out["meal"] = n - rations
+	return out
 
 
 func describe(b: Building) -> String:
@@ -367,7 +377,7 @@ func _die(a: Astronaut) -> void:
 	a.job_text = "Died"
 	a.countdown = 0.0
 	for item in a.carry:
-		World.stock_add(item, int(a.carry[item]))
+		World.refund(item, int(a.carry[item]))
 	a.carry = {}
 	a.stuck = false
 	graves.append({"cell": a.cell(), "name": a.name})
@@ -487,15 +497,24 @@ func _arrivals(dt: float) -> void:
 	_arrival_in = ARRIVAL_CHECK
 	if _since_arrival < ARRIVAL_GAP - 0.01 or living() >= CREW_CAP or living() >= beds() or not _supplies_allow():
 		return
-	if World.stock_take(arrival_cost()):
-		var a := _land()
-		World.say("good", "%s has joined the crew." % a.name, a.cell())
+	_spend(arrival_cost())
+	var a := _land()
+	World.say("good", "%s has joined the crew." % a.name, a.cell())
 
 
+## Enough for everyone, the newcomer included, for more than a day. Canteens count as much as storage.
 func _supplies_allow() -> bool:
-	var need := 4 * (living() + 1)
-	return World.stock("meal") + World.stock("ration") >= need and World.stock(Work.WATER) >= need \
-		and World.has_stock(arrival_cost())
+	var n := living() + 1
+	return supply("meal") + supply("ration") >= FOOD_EACH * n and supply(Work.WATER) >= WATER_EACH * n
+
+
+## Takes supplies out of storage and, for what is missing there, out of the canteens.
+func _spend(cost: Dictionary) -> void:
+	for item in cost:
+		var left := int(cost[item])
+		for places in [work.stores, work.canteens]:
+			for id in places:
+				left -= World.take(places[id], item, left)
 
 
 func _land() -> Astronaut:
@@ -516,7 +535,7 @@ func _relief_ship() -> void:
 	_land()
 	for item in ["ration", Work.WATER]:
 		if Defs.items.has(item):
-			World.stock_add(item, 6)
+			World.refund(item, 6)
 	World.say("good", "A relief ship has landed.", World.start_cell)
 
 

@@ -89,7 +89,8 @@ func refresh() -> void:
 	room = 0
 	for c in World.STORAGE_CLASSES:
 		for b in built(c):
-			if not b.def["params"].has("accept"):
+			# Stores with room for so much of each item never fill up as a whole.
+			if not b.def["params"].has("accept") and not b.def["params"].get("each", false):
 				stored += b.count(b.inv)
 				room += int(b.def.get("capacity", 0))
 			for k in b.inv:

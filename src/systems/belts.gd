@@ -66,6 +66,9 @@ var _pieces: Dictionary = {}      # building id -> Piece
 var _others: Dictionary = {}      # building id -> built, for other buildings with belt ports
 var _full: bool = true
 var _dirty: Dictionary = {}       # building id -> true
+## What port_connected found out about lanes; dropped whenever links change.
+var _leads: Dictionary = {}
+var _fed: Dictionary = {}
 var _order: Array = []
 var _order_stale: bool = true
 var _order_wait: int = 0
@@ -118,6 +121,8 @@ func _forget() -> void:
 	_others.clear()
 	_dirty.clear()
 	_order.clear()
+	_leads.clear()
+	_fed.clear()
 	_order_stale = true
 	_full = true
 	_redraw()
@@ -147,7 +152,7 @@ func _on_removed(b: Building) -> void:
 		# Whatever was riding on it goes to storage with the rest of its parts.
 		for key: String in ["items", "items2"]:
 			for it: Array in b.data.get(key, []):
-				World.stock_add(it[0], 1)
+				World.refund(it[0], 1)
 			b.data.erase(key)
 	if _full:
 		return
@@ -226,6 +231,8 @@ func _sync() -> void:
 			work.append_array(_neighbours(p))
 	for id in touched:
 		_link(touched[id])
+	_leads.clear()
+	_fed.clear()
 	_order_stale = true
 	_redraw()
 
@@ -598,23 +605,12 @@ func _pull(lane: Lane) -> void:
 			var room := (float(lane.items[-1][1]) if not lane.items.is_empty() else GAP) - GAP
 			if room < 0.0 or (lane.feeders > 1 and not _my_turn(lane, s)):
 				break
-			var item := solid_output(src)
+			var item := World.output_item(src, "belt")
 			if item == "" or World.take(src, item, 1) != 1:
 				break
 			lane.items.append([item, minf(room, lane.step), s, 0.0])
 			lane.still = false
 			_let_in(lane, s)
-
-
-## The solid item a building offers, or "". A machine may hold a fluid in the same buffer; pipes take that.
-static func solid_output(b: Building) -> String:
-	var item := World.output_item(b)
-	if item == "" or not Defs.items.get(item, {}).get("fluid", false):
-		return item
-	for k in b.outbuf:
-		if int(b.outbuf[k]) > 0 and not Defs.items.get(k, {}).get("fluid", false):
-			return k
-	return ""
 
 
 func _let_in(lane: Lane, side: int) -> void:
@@ -645,7 +641,7 @@ func _my_turn(lane: Lane, side: int) -> bool:
 				continue
 			if f.stuck if f.splits else float(f.items[0][1]) >= f.length - GAP - 0.01:
 				return false
-		elif lane.from_building[s] != null and solid_output(lane.from_building[s]) != "":
+		elif lane.from_building[s] != null and World.output_item(lane.from_building[s], "belt") != "":
 			return false
 	return true
 
@@ -724,9 +720,49 @@ func port_connected(b: Building, port_index: int) -> bool:
 	_sync()
 	if port["io"] == "in":
 		var f := _feeder(port["cell"], b.level, (int(port["dir"]) + 2) & 3)
-		return not f.is_empty() and f[0] is Piece and f[0].built
+		return not f.is_empty() and f[0] is Piece and f[0].built and _is_fed(f[0].lanes[f[1]])
 	var p := _piece_at(port["to"], b.level)
-	return p != null and p.built and _entry(p, b.level, port["dir"]) >= 0
+	if p == null or not p.built:
+		return false
+	var i := _entry(p, b.level, port["dir"])
+	return i >= 0 and _leads_on(p.lanes[mini(i, p.lanes.size() - 1)])
+
+
+## Whether the finished belts from here on reach a building (or a splitter). A line that is still being
+## built does not count, so the crew keeps carrying until it is done.
+func _leads_on(first: Lane) -> bool:
+	if _leads.has(first):
+		return _leads[first]
+	var passed := {}
+	var lane := first
+	var good := false
+	while lane != null and not passed.has(lane):
+		passed[lane] = true
+		if lane.splits or lane.to_building[0] != null or _leads.get(lane, false):
+			good = true
+			break
+		lane = lane.to_lane[0]
+	for l in passed:
+		_leads[l] = good
+	return good
+
+
+## Whether anything puts goods on the finished belts that end in this lane.
+func _is_fed(last: Lane) -> bool:
+	if _fed.has(last):
+		return _fed[last]
+	var passed := {last: true}
+	var work: Array = [last]
+	var good := false
+	while not work.is_empty() and not good:
+		var lane: Lane = work.pop_back()
+		good = lane.sources > 0 or _fed.get(lane, false)
+		for f in lane.from_lane:
+			if f != null and not passed.has(f):
+				passed[f] = true
+				work.append(f)
+	_fed[last] = good
+	return good
 
 
 func describe(b: Building) -> String:

@@ -214,7 +214,10 @@ func _wait_for(item: String, hint: String) -> Dictionary:
 			text = "The %s is full and waits for the crew to carry the %s away.%s" % [name, many,
 				"" if Facts.unlocked("belt").is_empty() else " A belt to the hub would be faster."]
 		else:
-			text = "The %s has paused. %s" % [name, String(machines.describe(best)).get_slice("\n", 0)]
+			var why := String(machines.describe(best)).get_slice("\n", 0)
+			# Between two rounds it says what it makes, which is no reason to have paused.
+			text = "The %s is starting on the next %s." % [name, Defs.item_name(item).to_lower()] if why.begins_with("Making") \
+					else "The %s has paused. %s" % [name, why]
 	elif f.is_supplied(item):
 		text = "The crew is bringing the %s to storage." % many
 	return make("wait:" + item, "Collect " + many, text, {"hint": hint, "target_cell": at, "act": false})

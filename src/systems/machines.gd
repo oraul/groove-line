@@ -279,13 +279,9 @@ func set_recipe(b: Building, recipe_id: String) -> bool:
 	var back: Array = [b.inbuf, b.outbuf]
 	if b.data.get("busy", false) and Defs.recipes.has(b.recipe):
 		back.append(Defs.recipes[b.recipe]["in"])
-	var lost := 0
 	for buf in back:
 		for k in buf:
-			if not Defs.items.get(k, {}).get("fluid", false):
-				lost += World.stock_add(k, int(buf[k]))
-	if lost > 0:
-		World.say("stock", "Storage is full. Some parts were lost.", b.cell)
+			World.refund(k, int(buf[k]))
 	b.inbuf = {}
 	b.outbuf = {}
 	b.data["busy"] = false

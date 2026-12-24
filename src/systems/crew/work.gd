@@ -18,10 +18,18 @@ const Nav := preload("res://src/systems/crew/nav.gd")
 const Astronaut := preload("res://src/systems/crew/astronaut.gd")
 
 const CARRY := 4
+const SHORT_LOAD := 15.0
 const WATER := "drinking_water"
 const FOODS := ["meal", "ration"]
 ## Outputs smaller than a full load are fetched after this many seconds.
 const PATIENCE := 8.0
+## Nobody carries more of an item to storage than this, or a forgotten dig site would fill every store with
+## ore and keep the crew busy for ever. Belts have no such limit.
+const ENOUGH_RAW := 120
+const ENOUGH := 200
+const ENOUGH_INSTRUMENTS := 20
+const SPARE_FROM := 20
+const SPARE_TO := 100
 ## Ticks before trying again to reach something that could not be reached.
 const AVOID_TICKS := 200
 const SITES_PER_PASS := 40
@@ -146,7 +154,8 @@ func available(b: Building, item: String) -> int:
 	return int(b.inv.get(item, 0)) - _promised(_out, b, item)
 
 
-## Nearest storage with something of `item` that nobody else is coming for.
+## Nearest storage with something of `item` that nobody else is coming for. One that cannot fill two hands
+## counts as SHORT_LOAD cells further away.
 func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictionary = stores) -> Building:
 	var best: Building = null
 	var best_d := 1e12
@@ -154,7 +163,9 @@ func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictiona
 		var b: Building = places[id]
 		if b.remove_marked or available(b, item) <= 0 or (a != null and _avoided(a, b)):
 			continue
-		var d := Vector2(b.cell - from).length_squared()
+		var d := Vector2(b.cell - from).length()
+		if available(b, item) < CARRY:
+			d += SHORT_LOAD
 		if d < best_d:
 			best = b; best_d = d
 	return best
@@ -165,12 +176,19 @@ func _drop_off(item: String, from: Vector2i, a: Astronaut = null) -> Building:
 	var best_d := 1e12
 	for id in stores:
 		var b: Building = stores[id]
-		if b.remove_marked or not World.accepts(b, item) or (a != null and _avoided(a, b)):
+		if b.remove_marked or b.def["params"].get("belts_only", false) or not World.accepts(b, item) or (a != null and _avoided(a, b)):
 			continue
 		var d := Vector2(b.cell - from).length_squared()
 		if d < best_d:
 			best = b; best_d = d
 	return best
+
+
+## How much of an item the crew piles up in storage by hand.
+static func _enough(from: Building, item: String) -> int:
+	if from.cls() == "miner":
+		return ENOUGH_RAW
+	return ENOUGH_INSTRUMENTS if Defs.items.get(item, {}).get("shape", "") == "instrument" else ENOUGH
 
 
 func _avoided(a: Astronaut, b: Building) -> bool:
@@ -534,14 +552,17 @@ static func solid(item: String) -> bool:
 ## What a building could use soon: {item: n}, leaving out what is already on the way.
 func demand(b: Building) -> Dictionary:
 	var out := {}
-	if not b.built or b.remove_marked:
+	if not b.built or b.remove_marked or b.data.get("hold", false):
 		return out
 	for k in b.wants:
 		out[k] = int(b.wants[k])
 	if b.recipe != "" and Defs.recipes.has(b.recipe):
 		var need: Dictionary = Defs.recipes[b.recipe]["in"]
 		for k in need:
-			out[k] = maxi(int(need[k]) * 2, CARRY) - int(b.inbuf.get(k, 0))
+			if spared(b, k):
+				continue
+			var room := maxi(int(need[k]) * 3, int(b.def.get("capacity", 0)))
+			out[k] = clampi(int(need[k]) * 3, mini(CARRY * 2, room), room) - int(b.inbuf.get(k, 0))
 	var params: Dictionary = b.def.get("params", {})
 	for k in params.get("fuel", {}):
 		if not out.has(k):
@@ -558,6 +579,26 @@ func demand(b: Building) -> Dictionary:
 		if int(out[k]) <= 0 or not solid(k) or not World.accepts(b, k):
 			out.erase(k)
 	return out
+
+
+## The crew does not feed the last of an item to a machine whose product is already plentiful: with a pile of
+## frames and no beams, the beams go to storage, where builders and milestones can have them.
+static func spared(b: Building, item: String) -> bool:
+	if b.cls() != "machine" or not Defs.recipes.has(b.recipe):
+		return false
+	var least := 1 << 30
+	for p in Defs.recipes[b.recipe]["out"]:
+		least = mini(least, World.stock(p))
+	return least >= SPARE_FROM and World.stock(item) < mini(least, SPARE_TO)
+
+
+## With less than this at hand a building is supplied at once; with more it waits until a full load fits.
+static func _low(b: Building, item: String) -> int:
+	if b.cls() == "elevator":
+		return 1 << 20
+	if Defs.recipes.has(b.recipe):
+		return int(Defs.recipes[b.recipe]["in"].get(item, 0)) + 1
+	return CARRY - 1
 
 
 func _assign_hauls(free: Array) -> void:
@@ -599,11 +640,9 @@ func _haul_from(b: Building, free: Array) -> bool:
 			if c == b or not c.built or _avoided(a, c):
 				continue
 			var d := (c.centre() - b.centre()).length_squared()
-			if d < best_d and demand(c).has(item) and hand_fed(c):
+			if d < best_d and int(demand(c).get(item, 0)) >= n and hand_fed(c):
 				dest = c; best_d = d
-		if dest != null:
-			n = mini(n, int(demand(dest)[item]))
-		else:
+		if dest == null and World.stock(item) < _enough(b, item):
 			dest = _drop_off(item, b.cell, a)
 		if dest == null:
 			continue
@@ -624,6 +663,8 @@ func _haul_to(b: Building, free: Array) -> void:
 	var least := 1 << 30
 	for item in need:
 		var has := int(b.inbuf.get(item, 0)) + int(b.inv.get(item, 0)) + _promised(_in, b, item)
+		if int(need[item]) < CARRY and has >= _low(b, item):
+			continue
 		if has < least:
 			var s := _source(item, b.cell)
 			if s != null:

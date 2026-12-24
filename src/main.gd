@@ -10,6 +10,7 @@ extends Node
 ##   --seed=N           world seed (default 1)
 ##   --fresh            ignore any saved game
 
+const AUTOSAVE_EVERY := 60.0
 const SAVE_PATH := "user://groove_line_save.json"
 ## Systems are optional: any file that exists is loaded. [name, script path, order]
 const SYSTEMS := [
@@ -135,15 +136,20 @@ func _process(delta: float) -> void:
 	if args.has("test") or args.has("shot"):
 		return
 	_autosave += delta
-	if _autosave > 30.0:
-		_autosave = 0.0
+	if _autosave > AUTOSAVE_EVERY:
+		autosave()
+
+
+## Saves without being asked: now and then, on pause, in the menu and when the game loses the focus.
+func autosave() -> void:
+	_autosave = 0.0
+	if view != null and not (args.has("test") or args.has("shot")):
 		save_game()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
-		if view != null and not (args.has("test") or args.has("shot")):
-			save_game()
+		autosave()
 
 
 func _run_test() -> void:

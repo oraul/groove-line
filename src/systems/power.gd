@@ -1,6 +1,8 @@
 extends Node
 ## System "power": generators, batteries, poles and switches. It decides Building.powered; the machines
 ## system slows down whatever is not powered. Nothing here runs until World.flags has "power_grid".
+## When that flag comes with a milestone the supply from the landing lasts GRACE seconds longer, so there is
+## time to build a grid; it ends early once a generator runs and everything is connected.
 ##
 ## NETWORKS. Nodes are poles, switches that are on, generators and batteries. Distances are counted in
 ## cells along the longer axis (1 = touching), so a range is a square of cells, a diamond on screen.
@@ -30,8 +32,9 @@ const Words := preload("res://src/systems/production/words.gd")
 const Marks := preload("res://src/systems/production/marks.gd")
 
 const PERIOD := 1.0
+const GRACE := 420.0
 const SOURCE_RANGE := 3
-const FUEL_BUFFER := 5
+const FUEL_BUFFER := 8
 const ALERT_EVERY := 60.0
 const EPS := 1e-6
 ## Width of the squares used to look up nearby nodes.
@@ -51,12 +54,28 @@ var _dirty := true
 var _since := 0.0
 var _last_alert := -1e9
 var _was_on := false
+## Seconds the first supply still lasts.
+var _grace := 0.0
 
 
 func _ready() -> void:
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
 	World.world_reset.connect(_on_reset)
+	_listen.call_deferred()
+
+
+func _listen() -> void:
+	var progress := Sim.sys("progress")
+	if progress != null and progress.has_signal("milestone_bought"):
+		progress.connect("milestone_bought", _on_milestone)
+
+
+func _on_milestone(id: String) -> void:
+	if Defs.milestones.get(id, {}).get("flags", []).has("power_grid"):
+		_grace = GRACE
+		_was_on = false
+		World.say("power", "The first supply runs out in %d minutes. Build generators and poles." % int(GRACE / 60.0), World.start_cell)
 
 
 func _on_reset() -> void:
@@ -64,6 +83,7 @@ func _on_reset() -> void:
 	_since = 0.0
 	_last_alert = -1e9
 	_was_on = false
+	_grace = 0.0
 	_known.clear(); _nets.clear(); _net_of.clear(); _consumers.clear(); _wires.clear()
 
 
@@ -78,12 +98,13 @@ func _on_removed(b: Building) -> void:
 
 
 func save_state() -> Dictionary:
-	return {"since": _since, "last_alert": maxf(_last_alert, -1000.0)}
+	return {"since": _since, "last_alert": maxf(_last_alert, -1000.0), "grace": _grace}
 
 
 func load_state(d: Dictionary) -> void:
 	_since = float(d.get("since", 0.0))
 	_last_alert = float(d.get("last_alert", -1000.0))
+	_grace = float(d.get("grace", 0.0))
 	_dirty = true
 
 
@@ -108,7 +129,7 @@ func _is_on(b: Building) -> bool:
 
 
 func grid_active() -> bool:
-	return bool(World.flags.get("power_grid", false))
+	return bool(World.flags.get("power_grid", false)) and _grace <= 0.0
 
 
 # ---------------------------------------------------------------- networks
@@ -238,6 +259,8 @@ func _rebuild() -> void:
 # ---------------------------------------------------------------- balance
 
 func tick(dt: float) -> void:
+	if _grace > 0.0:
+		_use_grace(dt)
 	if not grid_active():
 		if _was_on:
 			_was_on = false
@@ -247,6 +270,24 @@ func tick(dt: float) -> void:
 	_since += dt
 	if _dirty or not _was_on or _since >= PERIOD - EPS:
 		_update()
+
+
+## Counts down the first supply.
+func _use_grace(dt: float) -> void:
+	var before := _grace
+	_grace -= dt
+	if fmod(before, 5.0) < dt:
+		if _dirty:
+			_rebuild()
+		for net in _nets:
+			for g in net["gens"]:
+				_top_up(g)
+		var ready := not _consumers.is_empty() and _consumers.all(func(b: Building) -> bool:
+			return _net_of.has(b.id) and _net_of[b.id]["gens"].any(_has_fuel))
+		if ready:
+			_grace = 0.0
+	if before > 60.0 and _grace <= 60.0:
+		World.say("power", "The first supply runs out in one minute.", World.start_cell)
 
 
 ## One balance: settles the time since the last one, then decides who has power from now on.
@@ -431,7 +472,7 @@ func describe(b: Building) -> String:
 	if not b.built or not (_is_pole(b) or _is_source(b)):
 		return ""
 	if not grid_active():
-		return "Power is not in use yet."
+		return "Power is not in use yet." if _grace <= 0.0 else "The first supply lasts another %d:%02d." % [int(_grace) / 60, int(_grace) % 60]
 	_catch_up()
 	var net: Dictionary = _net_of.get(b.id, {})
 	var used := "%s of %s power used." % [Words.number(net.get("use", 0.0)), Words.number(net.get("gen", 0.0))]

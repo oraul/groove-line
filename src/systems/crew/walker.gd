@@ -14,6 +14,8 @@ const ORDER_CAP := 24000
 const HOP_PX := 30.0
 ## How long to wait for someone in the way before squeezing past.
 const YIELD := 0.4
+## Cells a train must be away before anyone crosses its track.
+const TRAIN_GAP := 3
 
 var crew: Node
 var _queue: Array = []
@@ -139,6 +141,8 @@ func _begin_step(a: Astronaut, dt: float) -> bool:
 	if a.wait < YIELD and _in_the_way(a, n):
 		a.wait += dt
 		return false
+	if _train_ahead(a):
+		return false
 	a.wait = 0.0
 	a.path_i += 1
 	_step_to(a, n)
@@ -160,6 +164,24 @@ func _open_ahead(a: Astronaut) -> bool:
 		if Nav.walk(n) != Nav.HOP:
 			return true
 		from = n
+	return false
+
+
+## A train is about to pass over the track this step, or the hop it begins, leads across.
+func _train_ahead(a: Astronaut) -> bool:
+	# Nobody stops on the track itself.
+	if not Nav.can_rest(a.node):
+		return false
+	var trains := Sim.sys("trains")
+	if trains == null or not trains.has_method("train_near"):
+		return false
+	for i in range(a.path_i, a.path.size()):
+		var c := Nav.cell(a.path[i])
+		var b: Building = World.object_at(c, Nav.level(a.path[i]))
+		if b != null and b.built and b.cls() == "track" and trains.train_near(c, TRAIN_GAP):
+			return true
+		if Nav.walk(a.path[i]) != Nav.HOP:
+			break
 	return false
 
 

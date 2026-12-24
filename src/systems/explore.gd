@@ -49,6 +49,56 @@ func _ready() -> void:
 	World.building_changed.connect(_on_building_changed)
 	World.building_removed.connect(func(b: Building) -> void: _targets.erase(b.id))
 	World.world_reset.connect(_forget)
+	_listen.call_deferred()
+
+
+func _listen() -> void:
+	var progress := Sim.sys("progress")
+	if progress != null and progress.has_signal("milestone_bought"):
+		progress.connect("milestone_bought", _on_milestone)
+
+
+## A milestone that opens a biome also shows the way: the nearest deposit of what that land is known for
+## is found, lit up and pinged.
+func _on_milestone(id: String) -> void:
+	for f in Defs.milestones.get(id, {}).get("flags", []):
+		var biome := BIOME_FLAGS.find(f)
+		if biome > 0:
+			show_way(biome)
+
+
+func show_way(biome: int) -> void:
+	if biome >= Defs.biomes.size():
+		return
+	var best := Vector2i(-1, -1)
+	var best_d := 1e12
+	var main_item := ""
+	var most := 0
+	var resources: Dictionary = Defs.biomes[biome].get("resources", {})
+	for item in resources:
+		if int(resources[item]) > most and _may_search(item):
+			most = int(resources[item])
+			main_item = item
+	for c in World.deposits:
+		if World.deposits[c]["item"] == main_item and World.biome_at(c) == biome:
+			var d := float((c - World.start_cell).length_squared())
+			if d < best_d:
+				best = c
+				best_d = d
+	if best.x < 0:
+		return
+	var fresh: Array = []
+	for c in cluster_at(best):
+		if not World.deposits[c]["found"]:
+			World.deposits[c]["found"] = true
+			fresh.append(c)
+	World.reveal(best, SIGHT)
+	pings.append({"cell": best, "item": main_item, "born": Sim.time})
+	_tell_view()
+	if not fresh.is_empty():
+		deposits_found.emit(main_item, fresh)
+	World.say("good", "The %s: %s found %d tiles away. Tap to look." % [String(Defs.biomes[biome]["name"]).to_lower(),
+		Defs.item_name(main_item).to_lower(), int(sqrt(best_d))], best)
 
 
 func _forget() -> void:
@@ -124,7 +174,8 @@ func _biome_open(b: int) -> bool:
 	return b == 0 or (b < BIOME_FLAGS.size() and World.flags.get(BIOME_FLAGS[b], false))
 
 
-## Item ids that can be searched for now: what lies in the biomes that are open. Empty without a scanner.
+## Item ids that can be searched for now: what lies in the biomes that are open and whose own milestone
+## is done. Empty without a scanner.
 func scannable() -> Array:
 	if not World.flags.get("scanner", false):
 		return []
@@ -141,10 +192,18 @@ func scannable() -> Array:
 			have.merge(_items_by_biome[b])
 	var out: Array = []
 	for item in ITEM_ORDER:
-		if have.erase(item):
+		if have.erase(item) and _may_search(item):
 			out.append(item)
-	out.append_array(have.keys())
+	for item in have:
+		if _may_search(item):
+			out.append(item)
 	return out
+
+
+## Raw items name the milestone (`scan`) from which the scanner knows them.
+func _may_search(item: String) -> bool:
+	var m: String = Defs.items.get(item, {}).get("scan", "")
+	return m == "" or World.milestones_done.has(m)
 
 
 ## Hand scan around an astronaut. See scan_at.
