@@ -2,9 +2,39 @@ extends "res://tests/play/player.gd"
 ## The order in which the scripted player goes through the game, one function per step.
 
 var refinery: Building
+var packer: Building
+## When music went up: [seconds, what].
+var music: Array = []
+var section_one: float = -1.0
 
 const STEPS := ["landing", "first_machines", "moving_goods", "water", "shelter", "workbench", "shaping", "farming",
 	"foundation", "instruments", "concrete", "power", "first_shipment", "steel", "assembly", "oil", "drums", "second_shipment"]
+
+
+func _init(m: Node) -> void:
+	super(m)
+	progress.section_built.connect(func(i: int) -> void:
+		if i == 0:
+			section_one = Sim.time)
+	progress.cabin_sent.connect(func(i: int, part: int, parts: int) -> void: _music("shipment %d, cabin %d of %d" % [i + 1, part + 1, parts]))
+	progress.shipment_sent.connect(func(i: int) -> void: _music("shipment %d complete" % (i + 1)))
+	progress.small_sent.connect(func(item: String, n: int) -> void: _music("small cabin: %d %s" % [n, item]))
+
+
+func _music(what: String) -> void:
+	music.append([Sim.time, what])
+	if not quiet:
+		print("  %7s  * %s" % [clock(), what])
+
+
+## The longest time without music since the first section stood, in seconds.
+func longest_silence() -> float:
+	var longest := 0.0
+	var from := section_one
+	for m in music:
+		longest = maxf(longest, m[0] - from)
+		from = m[0]
+	return longest
 
 
 ## Runs the steps from `from` up to and including `last`. Returns false when one gets stuck.
@@ -131,21 +161,32 @@ func _instruments() -> void:
 func _concrete() -> void:
 	line_of("limestone", [["constructor", "concrete"]])
 	line_of("limestone", [["constructor", "concrete"]])
+	# Bells and cymbals take more copper plates than one line makes.
+	line_of("copper_ore", [["smelter", "copper_ingot"], ["constructor", "copper_plate"]])
 	finish_building("concrete lines", 600.0)
 	build("bell_foundry", near_hub(6, -10), "chime_set")
 	until("the first two bells", 600.0, func() -> bool: return have("bell", 2))
 	buy("1.6", 900.0)
 	buy("2.6", 900.0)
+	build("bell_foundry", near_hub(10, -8), "cymbal")
 	buy("2.2", 900.0)
+
+
+## A coal miner with a generator of its own beside it.
+func coal_power() -> Building:
+	var coal := mine("coal")
+	if failed:
+		return null
+	return join("coal_generator", "", coal, coal.centre() + (hub.centre() - coal.centre()).limit_length(4.0))
 
 
 ## Coal, a generator and poles that reach everything.
 func _power() -> void:
 	prospect("coal")
-	var coal := mine("coal")
+	var g := coal_power()
+	coal_power()
+	# This one is for the milestones and the foundries to come: the crew carries it.
 	mine("coal")
-	var g := build("coal_generator", near_hub(-2, -6))
-	build("coal_generator", near_hub(-2, -9))
 	finish_building("generators and coal miners", 900.0)
 	cover_with_poles(g)
 	finish_building("power poles", 900.0)
@@ -156,12 +197,11 @@ func _power() -> void:
 
 
 func _first_shipment() -> void:
-	until("elevator section 1", 1200.0, func() -> bool: return progress.stage == "ship")
+	until("elevator section 1", 1200.0, func() -> bool: return section_one >= 0.0)
 	stage("elevator section 1 stands")
 	for b in World.of_class("machine"):
-		if b.recipe == "bell" and have("bell", 6):
+		if b.recipe == "bell" and have("bell", 16):
 			machines.set_recipe(b, "cymbal")
-	build("bell_foundry", near_hub(10, -8), "cymbal")
 	until("the first shipment", 1500.0, func() -> bool: return progress.section >= 1)
 	stage("the first shipment is up")
 
@@ -179,12 +219,10 @@ func _steel() -> void:
 	build("habitat", near_hub(12, 8))
 	build("canteen", near_hub(-8, 2))
 	buy("3.1", 900.0)
-	# The first coal miners feed the generators by now.
 	mine("coal")
-	mine("coal")
-	for x in [-8, -12]:
-		build("foundry", near_hub(x, -8), "steel_ingot")
-	build("coal_generator", near_hub(-8, -14))
+	for i in 2:
+		line_of("iron_ore", [["smelter", "iron_ingot"], ["foundry", "steel_ingot"]])
+	coal_power()
 	finish_building("foundries", 900.0)
 	power_up()
 	until("the first steel", 600.0, func() -> bool: return have("steel_ingot", 10))
@@ -209,6 +247,7 @@ func power_up() -> void:
 
 func _assembly() -> void:
 	build("constructor", near_hub(-12, -5), "steel_plate")
+	build("constructor", near_hub(-12, 2), "steel_plate")
 	finish_building("steel plate machine", 900.0)
 	build("assembler", near_hub(-8, 6), "steel_beam")
 	build("assembler", near_hub(-8, 10), "steel_beam")
@@ -216,8 +255,8 @@ func _assembly() -> void:
 	power_up()
 	stage("assemblers for beams")
 	buy("3.3", 900.0)
-	build("assembler", near_hub(-12, 8), "frame")
-	build("coal_generator", near_hub(-2, -14))
+	build("assembler", near_hub(2, 8), "frame")
+	coal_power()
 	finish_building("the frame assembler", 900.0)
 	power_up()
 	buy("3.4", 900.0)
@@ -228,6 +267,7 @@ func _assembly() -> void:
 func _oil() -> void:
 	buy("4.2", 1800.0)
 	stage("refinery known, digging the well")
+	hold_elevator(false)
 	var well := mine("crude_oil", "oil_well")
 	if failed:
 		return
@@ -254,15 +294,30 @@ func _drums() -> void:
 	build("assembler", near_hub(-12, 12), "shell")
 	build("drum_workshop", near_hub(4, 14), "drum")
 	build("drum_workshop", near_hub(8, 15), "tambourine")
-	build("packing_station", near_hub(0, 15), "drum_kit")
+	build("drum_workshop", near_hub(12, 15), "drum")
+	packer = build("packing_station", near_hub(0, 15), "drum_kit")
 	finish_building("drum workshops", 1200.0)
 	power_up()
-	hold_elevator(false)
 	stage("drum workshops stand")
 
 
 func _second_shipment() -> void:
-	until("elevator section 2", 2400.0, func() -> bool: return progress.stage == "ship")
+	until("elevator section 2", 2400.0, func() -> bool: return progress.section > 1 or progress.stage == "ship")
 	stage("elevator section 2 stands")
-	until("the second shipment", 2400.0, func() -> bool: return progress.section >= 2)
+	until("the second shipment", 2400.0, func() -> bool:
+		_enough_kits()
+		return progress.section >= 2)
 	stage("the second shipment is up")
+
+
+## Drums go into the shipment themselves once there are kits for all of its cabins.
+func _enough_kits() -> void:
+	if packer == null or progress.section != 1:
+		return
+	var left := 0
+	for k in range(progress.cabin, 3):
+		left += int(progress.load_of(Defs.elevator[1], k).get("drum_kit", 0))
+	var got: int = World.stock("drum_kit") + int(packer.outbuf.get("drum_kit", 0)) + int(World.of_class("elevator")[0].inv.get("drum_kit", 0))
+	if got >= left:
+		World.remove(packer, true)
+		packer = null

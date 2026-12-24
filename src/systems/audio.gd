@@ -125,6 +125,8 @@ func _ready() -> void:
 	_listen("progress", "milestone_bought", func(_id: String) -> void: sfx("milestone"))
 	_listen("progress", "section_built", func(_i: int) -> void: sfx("milestone"))
 	_listen("progress", "shipment_sent", func(_i: int) -> void: sfx("ship"))
+	_listen("progress", "cabin_sent", func(_i: int, _part: int, _parts: int) -> void: sfx("ship"))
+	_listen("progress", "small_sent", func(_item: String, _n: int) -> void: sfx("ship"))
 	_listen("progress", "game_won", _on_won)
 	_listen("crew", "astronaut_arrived", func(_a: Object) -> void: sfx("arrive"))
 	_listen("crew", "astronaut_died", func(_a: Object) -> void: sfx("collapse"))
@@ -178,15 +180,41 @@ func stream_for(sound: String) -> AudioStream:
 	return _streams.get("sfx_" + sound) if SFX.has(sound) else null
 
 
-## Plays the music for an elevator shipment. It replaces whatever music was playing.
-func play_phrase(section: int) -> void:
+## Plays the music for an elevator shipment, or for load `part` of `parts`. It replaces whatever music was playing.
+func play_phrase(section: int, part: int = 0, parts: int = 1) -> void:
 	stop_music()
 	if _muted or not _awake:
 		return
-	_queue = Score.build(section, Defs.elevator)
+	_queue = Score.part_of(section, Defs.elevator, part, parts)
 	_next = 0
 	_clock = -LEAD_IN
 	phrase = section
+
+
+## A few notes of one instrument, for a small cabin. They wait for music that is under way.
+func play_own(item: String) -> void:
+	_add_notes(Score.alone(item))
+
+
+## One held note, for the first of its kind.
+func play_first(item: String) -> void:
+	_add_notes(Score.alone(item, true))
+
+
+func _add_notes(list: Array) -> void:
+	if _muted or not _awake or list.is_empty():
+		return
+	if notes_waiting() == 0:
+		_queue = list
+		_next = 0
+		_clock = -LEAD_IN
+		return
+	var after := 0.0
+	for n in _queue:
+		after = maxf(after, n["t"] + n["len"])
+	for n in list:
+		n["t"] += after
+		_queue.append(n)
 
 
 func stop_music() -> void:

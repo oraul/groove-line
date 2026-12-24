@@ -5,10 +5,12 @@ extends RefCounted
 const MASS := ["wire", "cable", "water", "concrete", "plastic", "steel", "brass", "tubing", "coal", "wood",
 	"fuel", "sulfur", "glass", "ore", "limestone", "quartz", "bauxite", "oil", "food", "rubber", "stone", "gear"]
 const MASS_SHAPES := ["ore", "drop", "gem"]
+## First words that keep their capital in the middle of a sentence.
+const PROPER := ["French"]
 
 
 static func lower_first(s: String) -> String:
-	return s.left(1).to_lower() + s.substr(1)
+	return s if PROPER.has(s.get_slice(" ", 0)) else s.left(1).to_lower() + s.substr(1)
 
 
 ## The item's name as used in the middle of a sentence, in the plural where it has one.

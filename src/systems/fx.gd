@@ -17,6 +17,9 @@ const Ground := preload("res://src/systems/fx/ground.gd")
 const Works := preload("res://src/systems/fx/works.gd")
 const People := preload("res://src/systems/fx/people.gd")
 const Ceremony := preload("res://src/systems/fx/ceremony.gd")
+const Score := preload("res://src/systems/audio/score.gd")
+const Progress := preload("res://src/systems/progress.gd")
+const Instruments := preload("res://src/data/instruments.gd")
 const Pictures := preload("res://src/systems/fx/pictures.gd")
 const Tower := preload("res://src/systems/progress/tower.gd")
 const Stage := preload("res://src/ui/fx/stage.gd")
@@ -65,6 +68,9 @@ func _ready() -> void:
 	if progress != null:
 		progress.section_built.connect(_on_section)
 		progress.shipment_sent.connect(_on_shipment)
+		progress.cabin_sent.connect(_on_cabin)
+		progress.small_sent.connect(_on_small)
+		progress.first_made.connect(_on_first)
 	var weather := Sim.sys("weather")
 	if weather != null:
 		weather.meteor_fell.connect(func(cell: Vector2i, _item: String) -> void: burst(cell, "impact"))
@@ -267,6 +273,36 @@ func _on_shipment(index: int) -> void:
 	ceremony.start(index, progress.elevator())
 
 
+## One load of several: the next one follows, so the player is not taken to the tower.
+func _on_cabin(index: int, part: int, parts: int) -> void:
+	_quiet_show(Score.part_of(index, Defs.elevator, part, parts), "Cabin %d of %d" % [part + 1, parts],
+		"%s left for the whole phrase" % ("One more is" if parts - part == 2 else "%d more are" % (parts - part - 1)), Tower.colour_of(index))
+
+
+func _on_small(item: String, n: int) -> void:
+	_quiet_show(Score.alone(item), "For orbit", Progress.count_item(item, n), Tower.colour_of(Instruments.TABLE[item]["family"]))
+
+
+func _quiet_show(notes: Array, title: String, line: String, colour: Color) -> void:
+	var progress := Sim.sys("progress")
+	if not _seen() or progress.elevator() == null or ceremony.active():
+		return
+	_screen_parts()
+	ceremony.start_quiet(notes, progress.elevator(), title, line, colour)
+
+
+## The first of its kind: a ring at the bench, and one at the tower where its note comes from.
+func _on_first(item: String, b: Building) -> void:
+	if not _seen():
+		return
+	var col := Tower.colour_of(Instruments.TABLE[item]["family"])
+	ground.add_ring(b.centre(), 0.0, 180.0, 1.4, Color(col, 0.8))
+	_sparkle(view().cell_pos(b.centre()) - Vector2(0, 40), col, 14)
+	var tower: Building = Sim.sys("progress").elevator()
+	if tower != null:
+		ground.add_ring(tower.centre(), 0.0, 260.0, 1.6, Color(col, 0.8))
+
+
 func _on_section(index: int) -> void:
 	var progress := Sim.sys("progress")
 	if not _seen() or progress.elevator() == null or ceremony.active():
@@ -331,6 +367,19 @@ func launched(at: Vector2, first: bool, final: bool) -> void:
 	ground.add_ring(at, 0.0, 300.0, 1.2, Color(1.0, 0.85, 0.7, 0.7))
 	_ring_dust(foot + Vector2(0, 30), Color("e0a080"), 20 if first else 8, 260.0)
 	shake((9.0 if final else 7.0) if first else 4.0, 2.0 if first else 0.9)
+
+
+## A cabin that leaves beside the player's work: seen and felt only by who looks at the tower.
+func launched_quietly(at: Vector2) -> void:
+	var v := view()
+	if not v.is_cell_visible(at):
+		return
+	var audio := Sim.sys("audio")
+	if audio != null:
+		audio.sfx("launch")
+	ground.add_ring(at, 0.0, 220.0, 1.0, Color(1.0, 0.85, 0.7, 0.6))
+	_ring_dust(v.cell_pos(at) + Vector2(0, 30), Color("e0a080"), 12, 200.0)
+	shake(3.0, 0.8)
 
 
 func firework(at: Vector2, col: Color) -> void:

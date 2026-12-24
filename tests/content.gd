@@ -3,7 +3,17 @@ extends RefCounted
 ## game can be played from landing to the last shipment without a part that cannot be made yet.
 
 const Content := preload("res://src/data/content.gd")
-const SHAPES := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "instrument"]
+const Instruments := preload("res://src/data/instruments.gd")
+const Progress := preload("res://src/systems/progress.gd")
+const Score := preload("res://src/systems/audio/score.gd")
+## Other ways to make something; ratios and work are counted with the usual one, and keys for the electric
+## instruments and the organ are plastic by then.
+const OTHER_WAYS := ["hand_iron_plate", "hand_iron_rod", "cured_membrane", "plastic_key", "hearty_meal"]
+const PLASTIC_KEYS := ["electric_piano", "synthesizer", "organ"]
+const MOST_UGLY := 5
+const LEAST_MUSIC := 0.25
+const SHAPES := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "instrument",
+	"xylophone", "harp", "accordion", "saxophone", "organ"]
 ## Classes the owning system draws itself.
 const SELF_DRAWN := ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track"]
 ## Params each class cannot work without.
@@ -17,7 +27,7 @@ const CLASS_PARAMS := {
 ## Most inputs a recipe of a machine group may have.
 const MAX_INPUTS := {"smelter": 1, "workbench": 1, "constructor": 1, "foundry": 2, "assembler": 2, "refinery": 2, "manufacturer": 4}
 const FLAGS := {"scanner": "0.2", "power_grid": "2.2", "map_canyons": "2.7", "map_tar": "3.3", "rescue": "3.6",
-	"better_meals": "4.6", "map_frost": "5.7", "map_highlands": "6.5", "overdrive": "7.4"}
+	"better_meals": "4.6", "map_frost": "5.7", "map_highlands": "6.5"}
 ## The flag that opens each biome.
 const BIOME_FLAGS := ["", "map_canyons", "map_tar", "map_frost", "map_highlands"]
 const PER_TIER := [6, 6, 7, 6, 7, 7, 6, 6, 3]
@@ -43,6 +53,9 @@ func run(_main: Node) -> bool:
 	_buildings()
 	_milestones()
 	_elevator()
+	_instruments()
+	_ratios()
+	_music_share()
 	_biomes()
 	if fails == 0:
 		_playthrough()
@@ -235,6 +248,114 @@ func _elevator() -> void:
 		check(e["phrase"].size() >= 8 and e["phrase"].size() <= 16, "the phrase of '%s' needs 8 to 16 notes" % e["name"])
 
 
+## Every instrument has notes of its own and goes up somewhere, and all of them play in the final shipment.
+func _instruments() -> void:
+	var makers := _makers()
+	var final := {}
+	_unpack(Content.elevator()[-1]["ship"], final)
+	for id in Instruments.TABLE:
+		var about: Dictionary = Instruments.TABLE[id]
+		check(Content.items().has(id) and makers.has(id), "instrument '%s' cannot be made" % id)
+		check(final.has(id), "instrument '%s' does not play in the final shipment" % id)
+		check(Score.INSTRUMENTS.has(about["inst"]) and ResourceLoader.exists("res://assets/audio/%s.wav" % about["inst"]), "instrument '%s' has no sound" % id)
+		check(int(about["ask"]) > 0 and String(about["thanks"][1]).ends_with("."), "orbit can ask for '%s'" % id)
+		for n in Score.alone(id):
+			var base := int(Score.INSTRUMENTS[n["inst"]]["base"])
+			check(base == 0 or absi(int(n["midi"]) - base) <= 12, "'%s' stays within an octave of its sample" % id)
+			check(base == 0 or [0, 2, 4, 5, 7, 9, 11].has(int(n["midi"]) % 12), "'%s' plays in C major" % id)
+	for e in Content.elevator():
+		var sum := {}
+		for k in Progress.cabins_of(e):
+			var load := Progress.load_of(e, k)
+			check(not load.is_empty(), "every cabin of '%s' takes something" % e["name"])
+			for item in load:
+				sum[item] = int(sum.get(item, 0)) + int(load[item])
+		check(sum == e["ship"], "the cabins of '%s' add up to its order" % e["name"])
+
+
+## Item -> id of the recipe that usually makes it.
+func _makers() -> Dictionary:
+	var out := {}
+	var recipes := Content.recipes()
+	for id in recipes:
+		if not OTHER_WAYS.has(id):
+			for item in recipes[id]["out"]:
+				out[item] = id
+	return out
+
+
+## What is inside sets, down to the single instruments.
+func _unpack(d: Dictionary, into: Dictionary) -> void:
+	for item in d:
+		into[item] = true
+		var r: Dictionary = Content.recipes().get(item, {})
+		if r.get("machine", "") == "packing_station":
+			_unpack(r["in"], into)
+
+
+## Makers per user for every part made by a machine. A ratio is easy when it is 1:n, n:1 or has no number above 4.
+func _ratios() -> void:
+	var recipes := Content.recipes()
+	var makers := _makers()
+	var ugly: Array = []
+	var all := 0
+	for id in recipes:
+		for item in recipes[id]["in"]:
+			if not makers.has(item):
+				continue
+			all += 1
+			var way: String = "plastic_key" if item == "key" and PLASTIC_KEYS.has(id) else makers[item]
+			# Times are whole tenths, so this stays exact.
+			var p := roundi(int(recipes[id]["in"][item]) * float(recipes[way]["time"]) * 10.0)
+			var q := roundi(int(recipes[way]["out"][item]) * float(recipes[id]["time"]) * 10.0)
+			var g := _divisor(p, q)
+			p /= g
+			q /= g
+			if p != 1 and q != 1 and maxi(p, q) > 4:
+				ugly.append("%s for %s %d:%d" % [item, id, p, q])
+	print("  %d of %d ratios are ugly: %s" % [ugly.size(), all, ", ".join(ugly)])
+	check(ugly.size() <= MOST_UGLY, "too many ugly ratios: %s" % [ugly])
+
+
+static func _divisor(a: int, b: int) -> int:
+	while b != 0:
+		var r := a % b
+		a = b
+		b = r
+	return maxi(a, 1)
+
+
+## Minutes of work of machines at speed 1, from the ground up.
+func _work(d: Dictionary, makers: Dictionary) -> float:
+	var sum := 0.0
+	for item in d:
+		if not makers.has(item):
+			continue
+		var r: Dictionary = Defs.recipes[makers[item]]
+		var runs := float(d[item]) / float(r["out"][item])
+		var need := {}
+		for k in r["in"]:
+			need[k] = runs * float(r["in"][k])
+		sum += runs * float(r["time"]) / 60.0 + _work(need, makers)
+	return sum
+
+
+## How much of all work in the game goes into what is sent up. Small requests come on top.
+func _music_share() -> void:
+	var makers := _makers()
+	var goals := 0.0
+	var tower := 0.0
+	var music := 0.0
+	for m in Content.milestones().values():
+		goals += _work(m["cost"], makers)
+	for e in Content.elevator():
+		tower += _work(e["cost"], makers)
+		music += _work(e["ship"], makers)
+	var share := music / (goals + tower + music)
+	print("  work in machine minutes: milestones %d, tower %d, shipments %d: music is %.1f%%" % [goals, tower, music, share * 100.0])
+	check(share >= LEAST_MUSIC, "music is only %.1f%% of all work" % (share * 100.0))
+
+
 func _biomes() -> void:
 	var bs := Content.biomes()
 	check(bs.size() == 5, "there are five biomes")
@@ -330,6 +451,9 @@ func _playthrough() -> void:
 		if next != "":
 			done[next] = true
 			tier = ms[next]["tier"]
+			var after := _makeable()
+			for rid in ms[next]["recipes"]:
+				check(_covered(Defs.recipes[rid]["in"], after), "recipe '%s' comes with milestone %s before %s can be made" % [rid, next, _missing(Defs.recipes[rid]["in"], after)])
 			if tier == 0:
 				var now := _makeable()
 				for bid in ms[next]["buildings"]:

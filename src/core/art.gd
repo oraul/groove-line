@@ -134,7 +134,7 @@ func draw_item(ci: CanvasItem, item_id: String, pos: Vector2, size: float = 22.0
 		"food":
 			ci.draw_colored_polygon(_ellipse(pos, h * 0.85, h * 0.6), dark)
 			ci.draw_colored_polygon(_ellipse(pos + Vector2(0, -h * 0.15), h * 0.7, h * 0.42), col)
-		"instrument":
+		"instrument", "xylophone", "harp", "accordion", "saxophone", "organ":
 			ci.draw_colored_polygon(_ellipse(pos + Vector2(-h * 0.2, h * 0.25), h * 0.6, h * 0.5), col)
 			ci.draw_line(pos + Vector2(0, 0), pos + Vector2(h * 0.8, -h * 0.9), dark, size * 0.16)
 			ci.draw_circle(pos + Vector2(-h * 0.2, h * 0.25), h * 0.18, dark)

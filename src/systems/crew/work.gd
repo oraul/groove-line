@@ -662,10 +662,13 @@ static func solid(item: String) -> bool:
 ## What a building could use soon: {item: n}, leaving out what is already on the way.
 func demand(b: Building) -> Dictionary:
 	var out := {}
-	if not b.built or b.remove_marked or b.data.get("hold", false):
+	if not b.built or b.remove_marked:
 		return out
+	var held: bool = b.data.get("hold", false)
 	for k in b.wants:
-		out[k] = int(b.wants[k])
+		# What orbit asks for goes up even while the parts of the tower are held back.
+		if not held or k == b.data.get("orbit", ""):
+			out[k] = int(b.wants[k])
 	if b.recipe != "" and Defs.recipes.has(b.recipe):
 		var need: Dictionary = Defs.recipes[b.recipe]["in"]
 		for k in need:

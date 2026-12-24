@@ -11,13 +11,23 @@ The elevator is built in five sections. Each finished section carries a new clas
 | --- | --- | --- | --- |
 | 1 | Foundation and base | Concrete, iron plates | Bells, chimes, cymbals |
 | 2 | Tower frame | Steel beams | Drums, tambourines, drum kits |
-| 3 | Cable and winch | Steel cable, motors | Guitars, violins, banjos, pianos |
-| 4 | Cargo cabin | Frames, plastic | Trumpets, horns, marching sets |
-| 5 | Control station | Circuits, power link | Electric guitars, electric pianos, synthesizers |
+| 3 | Cable and winch | Steel cable, motors | Guitars, violins, banjos, pianos, harps |
+| 4 | Cargo cabin | Frames, plastic | Trumpets, French horns, saxophones, accordions, marching sets |
+| 5 | Control station | Circuits, control units | Electric guitars, electric pianos, synthesizers, xylophones, organs |
 
 Each finished section adds a visible piece to the tower. When a set ships, the elevator plays a short
 phrase on those instruments; each later shipment adds its instruments. The last shipment (tier 8) is
 the full orchestra and plays the complete piece. That is the end of the game; play continues after.
+
+Making music is the main job: about a third of all machine work in the game goes into what is sent up.
+
+- A shipment goes up in three cabins. The first two each play a part of the phrase, the last one all of it.
+- Between these, from the first section on, orbit asks for a handful of one instrument the colony makes, a different
+  one each time (3 bells, 1 piano). It goes up in a small cabin that plays a few notes of its own. Orbit says thanks,
+  the crew is a little happier for a day, and every third time a capsule with parts comes down. Nothing waits for a
+  small request: the tower's own order is served first, and after five minutes without a delivery orbit takes what
+  there is or asks for something else. The next request comes five minutes after the last one.
+- The very first of each instrument rings out from the tower with one note.
 
 ## Map
 
@@ -99,18 +109,18 @@ tier 8 section 5.
 | | 5.3 Luthier | Strings, tuning pegs; guitar, violin, banjo, piano |
 | | 5.4 Manufacturing | Manufacturer (4 ports; motors use 3) |
 | | 5.5 Crossings | Belt bridge, underground belt |
-| | 5.6 Tuning | Tuning station: tuned instruments |
+| | 5.6 New voices | Xylophone, harp, accordion |
 | | 5.7 Frost expedition | The frost flats open, deep radar |
 | 6 Brass | 6.1 Alloy | Tin ore, alloy furnace, brass |
 | | 6.2 Tubing | Tube bender, valves |
-| | 6.3 Brass workshop | Trumpet, horn, marching set |
+| | 6.3 Brass workshop | Trumpet, French horn, saxophone, marching set |
 | | 6.4 Rover | Rover and rover bay |
 | | 6.5 Rich veins | Miner Mk3, the crystal highlands open |
 | | 6.6 High lines | Power towers, switches |
 | 7 Electronics | 7.1 Quartz | Quartz mining, circuit printer |
 | | 7.2 Grid | Solar panels, battery bank |
 | | 7.3 Magnets | Magnets and pickups |
-| | 7.4 Overdrive | A speed setting on every production machine, at higher power cost |
+| | 7.4 Pipe organ | Organ |
 | | 7.5 Express | Belt Mk3, large warehouse |
 | | 7.6 Studio | Electric guitar, electric piano, synthesizer |
 | 8 Orchestra | 8.1 The score | The full orchestra order is revealed |
@@ -132,13 +142,19 @@ Machine classes (no recipe has more than four inputs; one recipe per machine at 
 | --- | --- | --- | --- |
 | Smelter | 1 | Ingots | 0.2 |
 | Constructor | 1 | Plates, rods, wire, tone bars, tuning pegs, keys | 1.1 |
-| Foundry | 2 | Steel, brass | 3.1 |
+| Foundry | 2 | Steel, brass (the alloy furnace does the same three times as fast) | 3.1 |
 | Assembler | 2 | Beams, frames, shells, strings, valves, pickups | 3.2 |
 | Refinery | 1-2, fluids | Plastic, fuel, membranes | 4.2 |
-| Manufacturer | 3 or 4 | Motors, winch gear, cabin panels; control units, cabin systems, orchestra crates | 5.4 |
+| Manufacturer | 3 or 4 | Motors, winch gear, cabin panels; control units, cabin systems, orchestra crates, organs | 5.4 |
 | Instrument workshops | 2-4 | Finished instruments | with each family |
 
 Bigger class, bigger footprint, more power, longer to build. Every input has its own belt port.
+
+Times and amounts are chosen so that a line works out with few machines: nearly every part needs 1 maker for n
+users, n for 1, or a ratio with no number above 4. `tests/content.gd` counts the exceptions and allows five.
+
+Belts carry 120, 240 and 480 items a minute (Mk1, Mk2, Mk3); a pipe carries 8 units a second. The Miner Mk3 and the
+deep water pump dig every deposit cell under them, so where they stand decides how fast they are.
 
 Storage: the hub and each delivery port hold 120 of every item, so one full item never blocks another.
 Delivery ports only take goods from belts.
@@ -151,39 +167,44 @@ Instruments are linked through shared parts; no instrument is an ingredient of a
 | Part | Made from | Used in |
 | --- | --- | --- |
 | Copper wire | Copper ingot | Strings, pickups, circuits |
-| Strings | Steel wire wound with copper wire | Guitar, violin, banjo, piano, electric guitar |
+| Strings | Steel wire wound with copper wire | Guitar, violin, banjo, piano, harp, electric guitar |
 | Tuning pegs | Iron rods | Guitar, violin, banjo |
-| Boards | Wood | Guitar, violin, piano, electric guitar |
-| Keys | Wood, later plastic | Piano, electric piano, synthesizer |
-| Tone bars | Iron rods | Chime set, electric piano |
-| Shell | Rolled steel plate | Drum, banjo |
-| Membrane | Plastic | Drum, tambourine, banjo |
-| Brass tubing | Brass | Trumpet, horn |
-| Valves | Brass, iron rods | Trumpet, horn |
+| Boards | Wood | Guitar, violin, piano, electric guitar, harp, xylophone |
+| Keys | Wood, later plastic | Piano, electric piano, synthesizer, accordion, organ |
+| Tone bars | Iron rods | Chime set, electric piano, xylophone |
+| Copper discs | Copper plates | Tambourine, accordion, saxophone |
+| Drum shell | Rolled steel plate | Drum, banjo |
+| Membrane | Plastic | Drum, tambourine, banjo, accordion |
+| Brass tubing | Brass | Trumpet, French horn, saxophone, organ |
+| Piston valves | Brass, iron rods | Trumpet, French horn, saxophone |
 | Pickups | Magnets, copper wire | Electric guitar, electric piano |
 | Circuits | Quartz, copper wire | Electric guitar, electric piano, synthesizer |
-| Frame | Steel beams | Piano, drum kit |
+| Frame | Steel beams | Piano, harp, organ, drum kit |
 
 | Tier | Instrument | Parts |
 | --- | --- | --- |
 | 1 | Bell | Copper plate, iron rod |
 | 1 | Chime set | Tone bars, iron rods |
 | 2 | Cymbal | Copper plates |
-| 4 | Drum | Shell, membrane |
+| 4 | Drum | Drum shell, membrane |
 | 4 | Tambourine | Membrane, plastic hoop, small copper discs |
 | 5 | Guitar | Boards, strings, tuning pegs |
 | 5 | Violin | Boards, strings, tuning pegs |
-| 5 | Banjo | Shell, membrane, strings, tuning pegs |
+| 5 | Banjo | Drum shell, membrane, strings, tuning pegs |
 | 5 | Piano | Frame, boards, strings, keys |
-| 6 | Trumpet | Brass tubing, valves |
-| 6 | Horn | Brass tubing, valves |
+| 5 | Xylophone | Tone bars, boards |
+| 5 | Harp | Frame, boards, strings |
+| 5 | Accordion | Keys, membranes, copper discs |
+| 6 | Trumpet | Brass tubing, piston valves |
+| 6 | French horn | Brass tubing, piston valves |
+| 6 | Saxophone | Brass tubing, copper discs, piston valves |
 | 7 | Electric guitar | Boards, strings, pickups, circuits |
 | 7 | Electric piano | Tone bars, keys, pickups, circuits |
 | 7 | Synthesizer | Keys, circuits, plastic |
+| 7 | Organ | Brass tubing, keys, frames, motor |
 
 Sets, put together at the packing station: drum kit (3 drums, 2 cymbals, frame; tier 4), marching set
-(1 trumpet, 1 drum, 2 cymbals; tier 6), orchestra sections (tier 8). Tuned instruments pass through the
-tuning station; later shipments ask for tuned ones.
+(1 trumpet, 1 drum, 2 cymbals; tier 6), orchestra sections (tier 8).
 
 ## Crew and survival
 
@@ -191,7 +212,7 @@ The player gives orders; astronauts do the work. The player places a blueprint, 
 the parts from storage and assembles it. Astronauts take jobs from a queue on their own: build, carry,
 eat, drink, sleep. Until belts take over they also carry goods, but only pile up so much of each item in
 storage, and they leave the last parts alone when what a machine makes of them is already plentiful.
-The player can hold deliveries to the elevator back on its card. They hop over low pieces and go around tall ones. They do not walk through each
+The player can hold deliveries to the elevator back on its card; small requests from orbit go up all the same. They hop over low pieces and go around tall ones. They do not walk through each
 other. More astronauts build faster and need more food, water and beds.
 
 Needs: drinking water (pump, pipes, still or purifier, bottles, canteen), food (rations from home, then crop dome,
@@ -395,7 +416,8 @@ its scaffolding and fills up with what is delivered. A ring of lamps on each sta
 family when that shipment has gone up: bells yellow, drums red, strings green, brass orange, electric
 violet.
 
-A shipment is a show of about twelve seconds: the camera eases to the tower, the cabin lights up and leaves
+The last cabin of a shipment is a show of about twelve seconds (the others and the small ones leave while the player
+goes on, with a short banner and rising notes): the camera eases to the tower, the cabin lights up and leaves
 with a rumble, notes rise with the music, the crew cheers, and the camera goes back to where it was. A tap
 skips it. The final shipment sends one cabin for each family under fireworks, and the win is told when the
 piece is over. The show never stops the simulation.

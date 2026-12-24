@@ -27,6 +27,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 - `src/view/world_view.gd`: class WorldView, the camera and renderer.
 - `src/data/stories.gd` has the texts of events, radio and discoveries, `src/data/chatter.gd` what
   astronauts say and what goes into their stories.
+- `src/data/old_saves.gd`: renames what is gone when an older save is read. Add an id there when you remove one.
 - `src/data/content.gd`: all items, recipes, buildings, milestones, tiers, elevator sections, biomes.
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
   has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, progress,
@@ -61,7 +62,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | hub | progress | capacity; one per colony; storage |
 | storage | core | capacity; optional params.accept = [item ids]; optional belt ports |
 | elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
-| miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
+| miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); params.per_cell = true counts the rate for every deposit cell of that item under it; out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
 | machine | machines | machine = recipe group key; power; ports (one "in" per input, "out" per output; kind pipe for fluids); params.speed (default 1) |
 | generator | power | gen; params.fuel = {item: seconds one unit burns} (empty = needs no fuel, e.g. solar) |
 | battery | power | params.store (energy units) |
@@ -92,7 +93,7 @@ Fixed ids other code relies on. Items: iron_ore, copper_ore, limestone, coal, su
 quartz, crude_oil (fluid), water (fluid), wood, crops, ration, meal, drinking_water (a solid, bottled).
 Buildings: hub, elevator, landing_pad. Flags set by milestones (`World.flags`): scanner (0.2),
 power_grid (2.2), map_canyons (2.7), map_tar (3.3), rescue (3.6), better_meals (4.6), map_frost (5.7),
-map_highlands (6.5), overdrive (7.4). Biome indices: 0 red plains, 1 canyons, 2 tar basin,
+map_highlands (6.5). Biome indices: 0 red plains, 1 canyons, 2 tar basin,
 3 frost flats, 4 crystal highlands.
 
 Power rule: until the flag `power_grid` is set every machine counts as powered. After it, a building
@@ -148,14 +149,20 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `port_connected(b: Building, port_index: int) -> bool`. pipes also has `sources_of(b) -> Array`: what the pipes
   leading to `b` are fed by.
 - machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run).
+  Signal `first_piece(b, recipe)`: the first of a recipe since the game was started or loaded.
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
 - progress: `available() -> Array` of milestone ids that can be shown now, `can_buy(id) -> Dictionary`
   `{ok, reason}`, `buy(id) -> bool`, `tier_open(tier: int) -> bool`,
-  `elevator_status() -> Dictionary` `{section: int, name: String, stage: "site" | "build" | "ship" | "done", wants: Dictionary}`.
-  Signals: `milestone_bought(id)`, `section_built(index)`, `shipment_sent(index)`, `game_won()`.
+  `elevator_status() -> Dictionary` `{section: int, name: String, stage: "site" | "build" | "ship" | "done", wants: Dictionary, cabin: int, cabins: int}`
+  (a shipment with `cabins` in its elevator row goes up in that many loads; `wants` is the current one),
+  `orbit_status()` the small request beside it, `{item, n, left, sent}` or `{}`. The elevator's `b.wants` holds both; the
+  tower is served first (progress/orbit.gd). What each instrument plays and says is in `src/data/instruments.gd`.
+  Signals: `milestone_bought(id)`, `section_built(index)`, `shipment_sent(index)` (the last load), `cabin_sent(index, part, parts)`
+  (the loads before it), `small_sent(item, n)`, `first_made(item, b)`, `game_won()`.
 - explore: `scannable() -> Array` (item ids), `scan(astronaut, item: String)`, `pings: Array` of
   `{cell: Vector2i, item: String, born: float}` for the HUD to point at.
-- audio: `sfx(name: String)`, `play_phrase(section: int)`, `factory_music`.
+- audio: `sfx(name: String)`, `play_phrase(section: int, part = 0, parts = 1)`, `play_own(item)` and `play_first(item)` (an
+  instrument alone, after music under way), `factory_music`.
 - weather: `is_night()`, `is_storm()`, `daylight()`, `storm_strength()` (0..1), `solar_factor()`, `walk_factor()`,
   `sight_factor()`, `cold_at(cell)` (0..1), `time_text()`, `weather_text()`. All cheap. The schedule follows from the
   seed. Tests: `force_storm(after, length)`, `force_meteor(key)`.

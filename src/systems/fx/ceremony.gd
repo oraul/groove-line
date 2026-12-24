@@ -19,9 +19,12 @@ const QUICK := 0.5
 const FAR := 30.0
 const VEIL := 0.35
 const TITLES := ["First shipment", "Second shipment", "Third shipment", "Fourth shipment", "Fifth shipment", "Rehearsal", "The final shipment"]
-const LINES := ["Bells, chimes and cymbals", "Drums and tambourines", "Guitars, violins, banjos and pianos", "Trumpets, horns and marching sets",
-	"Electric guitars, pianos and synthesizers", "One player from every family", "The full orchestra goes up"]
-const FAMILY_OF := {"bell": 0, "cymbal": 0, "tom": 1, "kick": 1, "snare": 1, "tambourine": 1, "pluck": 2, "violin": 2, "brass": 3, "epiano": 4, "synth": 4}
+const LINES := ["Bells, chimes and cymbals", "Drums and tambourines", "Guitars, violins, banjos, pianos and harps", "Trumpets, French horns and saxophones",
+	"Electric guitars, synthesizers and organs", "One player from every family", "The full orchestra goes up"]
+const FAMILY_OF := {"bell": 0, "cymbal": 0, "tom": 1, "kick": 1, "snare": 1, "tambourine": 1, "pluck": 2, "violin": 2, "brass": 3, "epiano": 4, "synth": 4,
+	"xylophone": 0, "harp": 2, "reed": 3, "sax": 3, "organ": 4}
+## Seconds the banner of a quiet show stays.
+const BRIEF := 2.6
 
 var fx: Node
 var state: int = IDLE
@@ -63,20 +66,34 @@ func holds_camera() -> bool:
 	return state != IDLE and _moves
 
 
+## The whole show, for the load that completes a shipment.
 func start(which: int, tower: Building) -> void:
-	var view: WorldView = fx.view()
+	_begin(which, tower, Score.build(which, Defs.elevator), Tower.launches(which), not fx.reduce_motion,
+		TITLES[which] if which < TITLES.size() else "Shipment sent", LINES[which] if which < LINES.size() else "", Tower.colour_of(which))
+
+
+## A cabin that leaves while the player goes on: notes rise from the tower and the crew looks up, but the camera
+## stays where it is.
+func start_quiet(notes: Array, tower: Building, title: String, line: String, colour: Color) -> void:
 	if state == IDLE:
+		_begin(-1, tower, notes, [Tower.CHARGE], false, title, line, colour)
+
+
+func _begin(which: int, tower: Building, notes: Array, launches: Array, moves: bool, title: String, line: String, colour: Color) -> void:
+	var view: WorldView = fx.view()
+	# A quiet show leaves the camera to the player, so the place to go back to is where it is now.
+	if state == IDLE or not _moves:
 		_focus = view.focus
 		_zoom = view.zoom
 	index = which
 	state = SHOW
 	t = 0.0
-	_moves = not fx.reduce_motion
+	_moves = moves
 	_foot = tower.centre()
-	_notes = Score.build(which, Defs.elevator)
+	_notes = notes
 	_next = 0
 	notes_shown = 0
-	_launches = Tower.launches(which)
+	_launches = launches
 	_gone = 0
 	_said = -1.0
 	var last: float = 0.0
@@ -84,7 +101,7 @@ func start(which: int, tower: Building) -> void:
 		last = maxf(last, n["t"])
 	length = maxf(Audio.LEAD_IN + last + (3.2 if which == Score.FINAL else 1.4), float(_launches.back()) + Tower.RIDE + 0.4)
 	_burst_at = Audio.LEAD_IN + Score.PHRASE * Score.BEAT
-	fx.stage_show(TITLES[which] if which < TITLES.size() else "Shipment sent", LINES[which] if which < LINES.size() else "", Tower.colour_of(which), length - 0.8, _moves)
+	fx.stage_show(title, line, colour, length - 0.8 if which >= 0 else BRIEF, _moves)
 
 
 ## The player wants to get on: the camera goes home at once, the music plays on.
@@ -169,7 +186,10 @@ func _events(view: WorldView) -> void:
 		_said = t
 		fx.crowd(_foot, length - 1.0, final)
 	while _gone < _launches.size() and t >= float(_launches[_gone]) - 0.25:
-		fx.launched(_foot, _gone == 0, final)
+		if index < 0:
+			fx.launched_quietly(_foot)
+		else:
+			fx.launched(_foot, _gone == 0, final)
 		_gone += 1
 	while _next < _notes.size() and float(_notes[_next]["t"]) <= t - Audio.LEAD_IN:
 		_rise(view, _notes[_next])

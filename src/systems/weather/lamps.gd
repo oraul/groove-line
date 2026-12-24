@@ -30,7 +30,7 @@ const KINDS := {
 }
 ## Colours of machines that glow in their own way.
 const OWN := {"smelter": FIRE, "foundry": FIRE, "alloy_furnace": FIRE, "bell_foundry": FIRE, "kitchen": FIRE,
-	"crop_dome": GROW, "greenhouse": GROW, "circuit_printer": COOL, "electronics_studio": COOL, "tuning_station": COOL}
+	"crop_dome": GROW, "greenhouse": GROW, "circuit_printer": COOL, "electronics_studio": COOL}
 
 ## How bright the lamps are, 0..1.
 var power: float = 0.0

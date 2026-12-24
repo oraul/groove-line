@@ -24,7 +24,7 @@ const LOOK := {
 	"constructor": "sparks", "assembler": "sparks", "manufacturer": "sparks steam", "workbench": "sparks", "sawmill": "chips",
 	"wire_drawer": "sparks", "tube_bender": "sparks", "circuit_printer": "sparks",
 	"bell_foundry": "notes glow", "drum_workshop": "notes", "luthier_bench": "notes", "brass_workshop": "notes", "electronics_studio": "notes",
-	"tuning_station": "notes", "packing_station": "", "miner": "dig", "machine": "steam",
+	"packing_station": "", "miner": "dig", "machine": "steam",
 }
 const FAMILY_OF := {"bell_foundry": 0, "drum_workshop": 1, "luthier_bench": 2, "brass_workshop": 3, "electronics_studio": 4}
 const FIRE := Color(1.0, 0.52, 0.16)

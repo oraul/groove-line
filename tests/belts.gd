@@ -113,12 +113,14 @@ func _line_and_corner() -> void:
 	check(got(box) == 1, "it arrives round the corner in about 6 seconds")
 	fill(src, "t_a", 60)
 	Sim.step(210)
-	check(got(box) >= 61, "a belt of speed 1 moves 4 items a second (%d of 61)" % got(box))
+	check(got(box) >= 28 and got(box) <= 36, "a belt of speed 1 moves 2 items a second (%d)" % got(box))
+	Sim.step(170)
+	check(got(box) == 61, "all of them arrive (%d of 61)" % got(box))
 	fill(src, "t_wet", 3)
 	Sim.step(20)
 	check(int(src.outbuf.get("t_wet", 0)) == 3, "fluids stay off belts")
 	src.outbuf["t_a"] = 2
-	Sim.step(5)
+	Sim.step(15)
 	check(int(src.outbuf.get("t_a", 0)) == 0, "a solid behind a fluid still leaves")
 	var belts := Sim.sys("belts")
 	check(belts.port_connected(src, 0) and belts.port_connected(box, 0), "both ports are connected")
@@ -134,7 +136,7 @@ func _line_and_corner() -> void:
 	box = put("t_box", 6, 0)
 	fill(src, "t_a", 200)
 	Sim.step(115)
-	check(got(box) > 150 and total() == made, "a belt of speed 4 moves 16 items a second (%d)" % got(box))
+	check(got(box) > 75 and got(box) < 93 and total() == made, "a belt of speed 4 moves 8 items a second (%d)" % got(box))
 
 
 func _queue() -> void:
@@ -150,14 +152,14 @@ func _queue() -> void:
 			check(false, "items keep their distance")
 			break
 	check(got(box) == 2 and total() == 60, "a blocked line loses nothing (%d of 60)" % total())
-	check(int(src.outbuf["t_a"]) == 60 - 2 - 7 * 4, "seven cells hold four items each")
+	check(int(src.outbuf["t_a"]) == 60 - 2 - 7 * 2, "seven cells hold two items each")
 	World.take(box, "t_a", 1)
 	Sim.step(20)
 	check(got(box) == 2 and total() == 59, "the queue moves up when there is room")
 	# Removing a loaded belt puts its items in storage.
 	var store := put("t_box", 20, 20)
 	World.remove(World.object_at(o + Vector2i(3, 0)))
-	check(got(store) == 4 and got(store, "t_c") == 1, "a removed belt returns itself and its load")
+	check(got(store) == 2 and got(store, "t_c") == 1, "a removed belt returns itself and its load")
 
 
 func _blueprints() -> void:
@@ -197,7 +199,7 @@ func _splitter() -> void:
 	made = total()
 	fill(src, "t_a", 40)
 	Sim.step(400)
-	check(got(full) == 2 and got(front) == 20 + 40 - 2 - 4 and total() == made, "skips a blocked output (%d)" % got(front))
+	check(got(full) == 2 and got(front) == 20 + 40 - 2 - 2 and total() == made, "skips a blocked output (%d)" % got(front))
 
 
 func _merger() -> void:
@@ -214,7 +216,7 @@ func _merger() -> void:
 	fill(a, "t_a", 100); fill(b, "t_b", 100); fill(c, "t_c", 100)
 	Sim.step(330)
 	var n := [got(box, "t_a"), got(box, "t_b"), got(box, "t_c")]
-	check(n.max() - n.min() <= 1 and n.min() >= 30, "takes turns: %s" % [n])
+	check(n.max() - n.min() <= 1 and n.min() >= 18, "takes turns: %s" % [n])
 	check(total() == made and spaced(), "nothing is lost where belts join")
 	# The same by simply running one belt into the side of another.
 	clear()
@@ -225,7 +227,7 @@ func _merger() -> void:
 	box = put("t_box", 4, 0)
 	fill(a, "t_a", 100); fill(b, "t_b", 100)
 	Sim.step(330)
-	check(absi(got(box) - got(box, "t_b")) <= 1 and got(box) > 45, "a side belt gets its share: %d %d" % [got(box), got(box, "t_b")])
+	check(absi(got(box) - got(box, "t_b")) <= 1 and got(box) > 25, "a side belt gets its share: %d %d" % [got(box), got(box, "t_b")])
 
 
 func _smart() -> void:
@@ -250,7 +252,7 @@ func _smart() -> void:
 	src.outbuf = {"t_c": 3}
 	Sim.step(60)
 	check(got(front) == 5 and front.count(front.inv) == 5, "filtered item goes to its output only")
-	check(got(left, "t_b") == 2 and got(right, "t_b") == 6 and got(right, "t_c") == 3, "the rest and the surplus overflow (%s %s)" % [left.inv, right.inv])
+	check(got(left, "t_b") == 2 and got(right, "t_b") == 8 and got(right, "t_c") == 3, "the rest and the surplus overflow (%s %s)" % [left.inv, right.inv])
 	check(belts.actions(sp).size() == 3 and belts.actions(sp)[0]["id"] == "front", "three buttons")
 	sp.data["front"] = "any"
 	var seen := []
@@ -273,7 +275,7 @@ func _underground() -> void:
 	fill(src, "t_a", 40)
 	Sim.step(55)
 	check(got(box) == 0 and World.object_at(o + Vector2i(2, 0)).data["items"].is_empty(), "items pass below the crossing belt")
-	Sim.step(130)
+	Sim.step(230)
 	check(got(box) == 40, "underground pair delivers (%d)" % got(box))
 	fill(src, "t_a", 40)
 	Sim.step(30)
@@ -324,7 +326,7 @@ func _lift() -> void:
 	# A belt on the ground crosses below the raised one.
 	line(4, -1, 1, 3)
 	fill(src, "t_a", 20)
-	Sim.step(130)
+	Sim.step(190)
 	check(got(box) == 20, "up, along and down again (%d)" % got(box))
 	var belts := Sim.sys("belts")
 	check(belts.describe(up).begins_with("Going up") and belts.describe(down).begins_with("Going down"), "each lift finds its direction")

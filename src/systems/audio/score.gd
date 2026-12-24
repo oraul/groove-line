@@ -4,6 +4,8 @@ extends RefCounted
 ## Every phrase is 16 beats long over the same chords (C, A minor, F, G, four beats each), so any of them
 ## can sound together. The families follow the order of the elevator sections.
 
+const Instruments := preload("res://src/data/instruments.gd")
+
 const BEAT := 60.0 / 104.0
 const PHRASE := 16.0
 const FAMILIES := 5
@@ -25,7 +27,45 @@ const INSTRUMENTS := {
 	"brass": {"base": 67, "db": -15.0},
 	"epiano": {"base": 60, "db": -12.0},
 	"synth": {"base": 60, "db": -20.0},
+	"xylophone": {"base": 76, "db": -15.0},
+	"harp": {"base": 72, "db": -13.0},
+	"reed": {"base": 67, "db": -21.0},
+	"sax": {"base": 67, "db": -17.0},
+	"organ": {"base": 60, "db": -20.0},
 }
+
+
+## Chords of the four bars as broken chords for the harp.
+const HARP := [[60, 64, 67, 72], [69, 72, 76, 81], [65, 69, 72, 77], [67, 71, 74, 79]]
+
+
+## One load of a shipment. The last load plays everything, the ones before it a piece each, one after the other.
+static func part_of(index: int, elevator: Array, part: int, parts: int) -> Array:
+	var all := build(index, elevator)
+	if part >= parts - 1:
+		return all
+	var span := PHRASE * (2.0 if index == FINAL else 1.0) * BEAT / (parts - 1)
+	var from := span * part - 0.001
+	var out: Array = []
+	for n in all:
+		if n["t"] >= from and n["t"] < from + span:
+			var own: Dictionary = n.duplicate()
+			own["t"] = maxf(0.0, n["t"] - span * part)
+			out.append(own)
+	return out
+
+
+## The few notes an instrument plays alone, or only the first of them, held.
+static func alone(item: String, one: bool = false) -> Array:
+	var out: Array = []
+	var about: Dictionary = Instruments.TABLE.get(item, {})
+	if about.is_empty():
+		return out
+	if one:
+		_note(out, about["inst"], int(about["play"][0][0]), 0.0, 4.0, 2.0)
+	else:
+		_line(out, about["inst"], about["play"], 0.0, 1.0)
+	return out
 
 
 ## Notes for a shipment, sorted by time: { t: seconds, inst: String, midi: int, db: float, len: seconds }.
@@ -97,16 +137,28 @@ static func _family(out: Array, f: int, phrase: Array, at: float, db: float) -> 
 		2:
 			_line(out, "pluck", phrase, at, db)
 			_line(out, "violin", phrase, at, db - 2.0)
+			for bar in HARP.size():
+				for i in 4:
+					_note(out, "harp", HARP[bar][i], at + bar * 4.0 + i, 2.0, db - 6.0)
 		3:
 			_line(out, "brass", phrase, at, db)
+			_line(out, "sax", phrase, at, db - 4.0)
+			_bars(out, "reed", phrase, at, db - 3.0)
 		4:
 			_line(out, "epiano", phrase, at, db)
+			_line(out, "xylophone", phrase, at, db - 4.0, 12)
+			_bars(out, "organ", phrase, at, db - 4.0)
 			# A held synth note under the first note of every bar.
-			var beat := 0.0
-			for n in phrase:
-				if is_zero_approx(fmod(beat, 4.0)):
-					_note(out, "synth", int(n[0]), at + beat, 4.0, db)
-				beat += float(n[1])
+			_bars(out, "synth", phrase, at, db)
+
+
+## The note that begins each bar, held for the whole of it.
+static func _bars(out: Array, inst: String, phrase: Array, at: float, db: float) -> void:
+	var beat := 0.0
+	for n in phrase:
+		if is_zero_approx(fmod(beat, 4.0)):
+			_note(out, inst, int(n[0]), at + beat, 4.0, db)
+		beat += float(n[1])
 
 
 static func _line(out: Array, inst: String, phrase: Array, at: float, db: float, shift: int = 0) -> void:

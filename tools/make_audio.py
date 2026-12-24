@@ -157,6 +157,51 @@ def synth():
     return edges(x * np.minimum(1, t / .03) * (.75 + .25 * np.exp(-t / .25)), .01, .3)
 
 
+def xylophone():
+    t = time(.42)
+    x = partials(t, hz(76), [(1, 1, .1), (3, .3, .04), (6.2, .1, .015)])
+    return edges(x + .08 * noise(len(t), 900, 4000) * np.exp(-t / .004), .002, .08)
+
+
+def harp():
+    """Rounder than the plucked guitar: a finger, not a pick, and a long ring."""
+    t = time(1.0)
+    x = partials(t, hz(72), [(n, 1 / n ** 1.9, .45 / (1 + .5 * (n - 1))) for n in range(1, 9)])
+    return edges(x * np.minimum(1, t / .006), .004, .25)
+
+
+def reed():
+    """An accordion: two reeds a hair apart."""
+    t = time(.9, WIND_RATE)
+    x = np.zeros(len(t))
+    for detune in (-.002, .002):
+        for n in range(1, 13):
+            x += (1 if n % 2 else .6) / n ** .95 * np.sin(2 * np.pi * hz(67) * n * (1 + detune) * t + n)
+    return edges(x * np.minimum(1, t / .05), .015, .15, WIND_RATE)
+
+
+def sax():
+    t = time(.9)
+    f = hz(67) * (1 - .02 * np.exp(-t / .04)) * (1 + .005 * np.sin(2 * np.pi * 5 * t) * np.clip((t - .25) / .3, 0, 1))
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    x = np.zeros_like(t)
+    for n in range(1, 14):
+        fn = hz(67) * n
+        x += (.25 + np.exp(-((fn - 700) / 350) ** 2) + .6 * np.exp(-((fn - 1900) / 500) ** 2)) / n ** .7 * np.sin(n * phase + .5 * n)
+    env = np.minimum(1, t / .035) * (.75 + .25 * np.exp(-t / .2))
+    return edges((x + .08 * noise(len(t), 1200, 5000)) * env, .008, .16)
+
+
+def organ():
+    """Pipes an octave and a fifth apart, all speaking at once."""
+    t = time(1.3, WIND_RATE)
+    x = np.zeros(len(t))
+    for ratio, level in ((.5, .5), (1, 1), (2, .7), (3, .35), (4, .4), (6, .15), (8, .15)):
+        x += level * np.sin(2 * np.pi * hz(60) * ratio * t + ratio)
+    x += .05 * noise(len(t), 800, 3000, WIND_RATE) * np.exp(-t / .05)
+    return edges(x * np.minimum(1, t / .06), .02, .3, WIND_RATE)
+
+
 # ---------------------------------------------------------------- effects
 
 def notes(sec, seq, voice):
@@ -389,6 +434,7 @@ SOUNDS = {
     "bell": (bell, hz(79)), "cymbal": (cymbal, None), "tom": (tom, hz(48)), "kick": (kick, None),
     "snare": (snare, None), "tambourine": (tambourine, None), "pluck": (pluck, hz(69)), "violin": (violin, hz(76)),
     "brass": (brass, hz(67)), "epiano": (epiano, hz(60)), "synth": (synth, hz(60)),
+    "xylophone": (xylophone, hz(76)), "harp": (harp, hz(72)), "reed": (reed, hz(67)), "sax": (sax, hz(67)), "organ": (organ, hz(60)),
     "sfx_place": (place, None), "sfx_build_done": (build_done, None), "sfx_remove": (remove, None), "sfx_tap": (tap, None),
     "sfx_error": (error, None), "sfx_milestone": (milestone, None), "sfx_alert": (alert, None), "sfx_collapse": (collapse, None),
     "sfx_arrive": (arrive, None), "sfx_scan": (scan, hz(86)), "sfx_ship": (ship, None), "wind": (wind, None),
@@ -402,8 +448,9 @@ RATES = {
     "wind": WIND_RATE, "sfx_storm": LOW_RATE, "sfx_thunder": LOW_RATE, "sfx_launch": LOW_RATE, "hum": LOW_RATE, "canyon": LOW_RATE,
     "sfx_meteor": WIND_RATE, "sfx_radio": WIND_RATE, "sfx_event": WIND_RATE, "sfx_cheer": WIND_RATE,
     "clatter": WIND_RATE, "cricket": WIND_RATE, "bubble": WIND_RATE, "block": WIND_RATE,
+    "reed": WIND_RATE, "organ": WIND_RATE,
 }
-LIMIT_KB = 900
+LIMIT_KB = 1100
 
 
 def write(name, x):

@@ -51,11 +51,11 @@ func run(_main: Node) -> bool:
 	for y in range(1, 4):
 		put("t_pipe", 3, y)
 	var a := still(4, 3)
-	well.outbuf = {"t_wet": 100, "t_salt": 5}
+	well.outbuf = {"t_wet": 200, "t_salt": 5}
 	Sim.step(50)
 	var n := int(a.inbuf.get("t_wet", 0))
-	check(n >= 28 and n <= 31, "about 6 units a second arrive (%d in 5 s)" % n)
-	check(int(well.outbuf["t_wet"]) == 100 - n and int(well.outbuf["t_salt"]) == 5, "exactly what left the source, and no solids")
+	check(n >= 38 and n <= 41, "about 8 units a second arrive (%d in 5 s)" % n)
+	check(int(well.outbuf["t_wet"]) == 200 - n and int(well.outbuf["t_salt"]) == 5, "exactly what left the source, and no solids")
 	check(pipes.port_connected(well, 0) and pipes.port_connected(a, 0), "ports connected")
 	check(Sim.sys("belts") == null or Sim.sys("belts").port_connected(a, 0), "the belts system passes the question on")
 
@@ -115,7 +115,7 @@ func run(_main: Node) -> bool:
 	put("t_pipe", 3, 0)
 	a = still(4, 0)
 	well.outbuf = {"t_wet": 20}
-	Sim.step(20)
+	Sim.step(15)
 	check(int(a.inbuf.get("t_wet", 0)) > 8, "a pipe runs on below a belt bridge")
 	n = int(a.inbuf["t_wet"]) + int(well.outbuf["t_wet"])
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(World.save_dict()))

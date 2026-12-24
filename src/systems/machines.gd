@@ -7,7 +7,6 @@ extends Node
 ##   busy         machines: a cycle is running and its inputs have been consumed
 ##   idle         seconds since work last stopped, counted up to IDLE_SHOW
 ##   working      the visible state; World.building_changed is emitted when it flips
-##   overdrive    machines: the player switched overdrive on
 ##
 ## Unpowered buildings (b.powered == false) run at LOW_POWER speed; the power system sets that flag.
 
@@ -17,8 +16,6 @@ const Marks := preload("res://src/systems/production/marks.gd")
 enum State { WORKING, NO_RECIPE, STARVED, BLOCKED, NO_DEPOSIT }
 
 const LOW_POWER := 0.3
-const OVERDRIVE_SPEED := 1.5
-const OVERDRIVE_DRAW := 2.0
 const QUALITY_MULT := [0.5, 1.0, 2.0]
 const QUALITY_WORD := ["poor", "normal", "rich"]
 ## A machine starts no new cycle once this many cycles of output are waiting.
@@ -27,7 +24,11 @@ const OUTPUT_CYCLES := 3
 const IDLE_SHOW := 1.0
 const EPS := 1e-6
 
+## A machine finished the first piece of a recipe since the game was started or loaded.
+signal first_piece(b: Building, recipe: String)
+
 var _list: Array[Building] = []
+var _seen: Dictionary = {}
 var _known: Dictionary = {}
 ## Set after a reset or load: the list is rebuilt from the world the next time it is needed.
 var _stale := true
@@ -37,7 +38,9 @@ func _ready() -> void:
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
 	World.building_moved.connect(_on_moved)
-	World.world_reset.connect(func() -> void: _stale = true)
+	World.world_reset.connect(func() -> void:
+		_stale = true
+		_seen.clear())
 
 
 func _on_changed(b: Building) -> void:
@@ -152,6 +155,9 @@ func _run_machine(b: Building, dt: float) -> bool:
 	while prog >= time - EPS:
 		for k in r["out"]:
 			b.outbuf[k] = int(b.outbuf.get(k, 0)) + int(r["out"][k])
+		if not _seen.has(b.recipe):
+			_seen[b.recipe] = true
+			first_piece.emit(b, b.recipe)
 		prog = maxf(0.0, prog - time)
 		if not _start(b, r):
 			b.data["busy"] = false
@@ -199,32 +205,30 @@ func _quality(b: Building) -> Dictionary:
 
 ## Items per second a miner digs right now, ignoring a full buffer.
 func miner_rate(b: Building) -> float:
-	var q := clampi(int(_quality(b).get("quality", 1)), 0, 2)
-	return float(b.def["params"].get("rate", 0.5)) * float(QUALITY_MULT[q]) * (1.0 if b.powered else LOW_POWER)
+	var rate := float(b.def["params"].get("rate", 0.5)) * (1.0 if b.powered else LOW_POWER)
+	if not b.def["params"].get("per_cell", false):
+		return rate * _richness(_quality(b))
+	var sum := 0.0
+	for d in _cells_dug(b):
+		sum += _richness(d)
+	return rate * sum
+
+
+static func _richness(deposit: Dictionary) -> float:
+	return QUALITY_MULT[clampi(int(deposit.get("quality", 1)), 0, 2)]
+
+
+## The deposit cells of the dug item under a large miner. With params.per_cell each of them adds to its speed.
+func _cells_dug(b: Building) -> Array:
+	var item: String = b.data.get("item", "")
+	return b.cells().map(func(c: Vector2i) -> Dictionary: return World.deposits.get(c, {})).filter(
+		func(d: Dictionary) -> bool: return d.get("item", "") == item)
 
 
 ## How fast a machine runs: 1 means a recipe takes exactly its listed time.
 func speed_of(b: Building) -> float:
 	var s: float = float(b.def["params"].get("speed", 1.0))
-	if overdriven(b):
-		s *= OVERDRIVE_SPEED
 	return s if b.powered else s * LOW_POWER
-
-
-func overdriven(b: Building) -> bool:
-	return b.data.get("overdrive", false) and overdrive_allowed()
-
-
-func overdrive_allowed() -> bool:
-	return bool(World.flags.get("overdrive", false))
-
-
-## Switches overdrive for one machine. Returns false when it is not available.
-func set_overdrive(b: Building, on: bool) -> bool:
-	if b.cls() != "machine" or not overdrive_allowed():
-		return false
-	b.data["overdrive"] = on
-	return true
 
 
 # ---------------------------------------------------------------- state
@@ -250,7 +254,7 @@ func state_of(b: Building) -> int:
 func draw_of(b: Building) -> float:
 	if state_of(b) != State.WORKING:
 		return 0.0
-	return float(b.def.get("power", 0.0)) * (OVERDRIVE_DRAW if overdriven(b) else 1.0)
+	return float(b.def.get("power", 0.0))
 
 
 func _missing(b: Building) -> Array:
@@ -322,7 +326,10 @@ func _describe_miner(b: Building) -> String:
 	var from := ""
 	if dep.get("quality_known", false):
 		from = " from a %s deposit" % QUALITY_WORD[clampi(int(dep.get("quality", 1)), 0, 2)]
-	return "%s %s%s." % [verb, Words.many(item), from]
+	var out := "%s %s%s." % [verb, Words.many(item), from]
+	if b.def["params"].get("per_cell", false):
+		out += " %d of its %d cells are on it." % [_cells_dug(b).size(), b.cells().size()]
+	return out
 
 
 func _describe_work(b: Building) -> String:
@@ -341,7 +348,7 @@ func rate_text(b: Building) -> String:
 	return "" if per_min <= 0.0 else Words.number(per_min) + " per minute"
 
 
-## One action per recipe ("recipe:ID"; the chosen one also has current = true), then overdrive.
+## One action per recipe ("recipe:ID"; the chosen one also has current = true).
 func actions(b: Building) -> Array:
 	var out: Array = []
 	if b.cls() != "machine":
@@ -354,15 +361,11 @@ func actions(b: Building) -> Array:
 		if products.count(item) > 1:
 			label += " from " + Words.list(Defs.recipes[id]["in"].keys().map(Words.many))
 		out.append({"id": "recipe:" + id, "label": label, "current": id == b.recipe})
-	if overdrive_allowed():
-		out.append({"id": "overdrive", "label": "Overdrive off" if overdriven(b) else "Overdrive on"})
 	return out
 
 
 func do_action(b: Building, id: String) -> void:
-	if id == "overdrive":
-		set_overdrive(b, not overdriven(b))
-	elif id.begins_with("recipe:"):
+	if id.begins_with("recipe:"):
 		set_recipe(b, id.trim_prefix("recipe:"))
 
 

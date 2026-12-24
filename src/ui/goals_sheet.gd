@@ -1,6 +1,8 @@
 extends "res://src/ui/sheet.gd"
 ## Milestones tier by tier, and the state of the space elevator.
 
+const Words := preload("res://src/systems/production/words.gd")
+
 var tier: int = -1
 var elevator: bool = false
 var _switch: HBoxContainer
@@ -184,7 +186,9 @@ func _buy(id: String) -> void:
 
 func _show_elevator(s: Dictionary) -> void:
 	var stage: String = s.get("stage", "")
-	Kit.sync(_list, ["elevator", s.get("section", 0), s.get("name", ""), stage, s.get("wants", {}).keys()], func() -> void:
+	var progress := Sim.sys("progress")
+	var orbit: Dictionary = progress.orbit_status() if progress.has_method("orbit_status") else {}
+	Kit.sync(_list, ["elevator", s.get("section", 0), s.get("name", ""), stage, s.get("cabin", 1), s.get("wants", {}).keys(), orbit.get("item", "")], func() -> void:
 		_open_cards.clear()
 		var p := Kit.panel(Kit.CARD, 18, 16)
 		var col := Kit.column(10)
@@ -198,13 +202,36 @@ func _show_elevator(s: Dictionary) -> void:
 			"ship": "Send this shipment up the elevator.", "done": "Every shipment has gone up."}
 		if stage != "done":
 			col.add_child(Kit.label("Section %d of %d" % [int(s.get("section", 0)) + 1, maxi(Defs.elevator.size(), 1)], 26, Kit.DIM))
+		if stage == "ship" and int(s.get("cabins", 1)) > 1:
+			col.add_child(Kit.label("Cabin %d of %d" % [int(s["cabin"]), int(s["cabins"])], 28, Kit.TEXT))
+			steps["ship"] = "Fill the cabin and it goes up with its part of the music." if s["cabin"] < s["cabins"] else "The last cabin plays the whole phrase."
 		col.add_child(Kit.label(steps.get(stage, ""), 26, Kit.DIM, true))
 		if not s.get("wants", {}).is_empty():
-			var names: Array = s["wants"].keys().map(func(k: String) -> String: return Defs.item_name(k).to_lower())
+			var names: Array = s["wants"].keys().map(func(k: String) -> String: return Words.lower_first(Defs.item_name(k)))
 			col.add_child(Kit.label("Needed: %s." % ", ".join(names), 26, Kit.TEXT, true))
 			var cost := Kit.flow()
 			col.add_child(cost)
 			_open_cards.append([cost, s.get("wants", {}), null, null, ""])
-		_list.add_child(p))
-	if not _open_cards.is_empty():
-		_open_cards[0][1] = s.get("wants", {})
+		_list.add_child(p)
+		if not orbit.is_empty():
+			_orbit_card(orbit))
+	# The main order comes first in _open_cards when it wants anything, then the request from orbit.
+	var at := 0
+	if not s.get("wants", {}).is_empty():
+		_open_cards[0][1] = s["wants"]
+		at = 1
+	if not orbit.is_empty() and _open_cards.size() > at:
+		_open_cards[at][1] = {orbit["item"]: orbit["left"]}
+
+
+## The small request beside the order of the tower.
+func _orbit_card(orbit: Dictionary) -> void:
+	var p := Kit.panel(Kit.CARD, 18, 16)
+	var col := Kit.column(10)
+	p.add_child(col)
+	col.add_child(Kit.label("Request from orbit", 30, Kit.TEXT, true))
+	col.add_child(Kit.label("A few pieces go up in a small cabin that plays its own notes. It never holds up the tower.", 26, Kit.DIM, true))
+	var cost := Kit.flow()
+	col.add_child(cost)
+	_open_cards.append([cost, {orbit["item"]: orbit["left"]}, null, null, ""])
+	_list.add_child(p)
