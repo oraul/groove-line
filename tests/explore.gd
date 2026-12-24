@@ -5,6 +5,8 @@ class FakeAstronaut extends RefCounted:
 	var name := "Test"
 	var pos := Vector2.ZERO
 	var alive := true
+	var state := "fine"
+	var level := 0
 
 class FakeCrew extends RefCounted:
 	var astronauts: Array = []
