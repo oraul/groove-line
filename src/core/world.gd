@@ -175,7 +175,7 @@ func can_place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0
 			return {"ok": false, "reason": "Unexplored. Send an astronaut there first."}
 		var t := terrain[idx(c)]
 		if level == 0:
-			if t == T.ROCK or t == T.CLIFF:
+			if t == T.ROCK or (t == T.CLIFF and def.get("class", "") != "stairs"):
 				return {"ok": false, "reason": "Rock in the way."}
 			if is_floor:
 				if _floor[0][idx(c)] != 0 or _obj[0][idx(c)] != 0:
