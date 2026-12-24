@@ -4,6 +4,7 @@ extends RefCounted
 const Network := preload("res://src/systems/trains/network.gd")
 const Train := preload("res://src/systems/trains/train.gd")
 const Rovers := preload("res://src/systems/trains/rovers.gd")
+const Palette := preload("res://src/view/palette.gd")
 
 ## Heights of the top and underside of the beam, in pixels.
 const TOP := 15.0
@@ -13,15 +14,15 @@ const POST := 0.075
 const CAR_SCALE := 1.0
 const CAR_LIFT := 6.0
 const ROVER_SCALE := 1.9
-const BEAM_TOP := Color("dfe5ee")
-const BEAM_LIGHT := Color("a9b3c4")
-const BEAM_DARK := Color("7f899b")
-const GROOVE := Color("8f9aab")
-const POST_LIGHT := Color("5b6270")
-const POST_DARK := Color("454b57")
+static var BEAM_TOP: Color = Palette.of("track_top")
+static var BEAM_LIGHT: Color = Palette.of("track_light")
+static var BEAM_DARK: Color = Palette.of("track_dark")
+static var GROOVE: Color = Palette.of("track_groove")
+static var POST_LIGHT: Color = Palette.of("track_post_light")
+static var POST_DARK: Color = Palette.of("track_post_dark")
 const SHADE := Color(0, 0, 0, 0.22)
-const LOAD_COLOR := Color("f2b13c")
-const UNLOAD_COLOR := Color("57b7e8")
+static var LOAD_COLOR: Color = Palette.of("track_load")
+static var UNLOAD_COLOR: Color = Palette.of("track_unload")
 const TANK := Color(0.72, 0.88, 1.0)
 
 var _meshes: Dictionary = {}

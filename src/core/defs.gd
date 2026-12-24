@@ -62,6 +62,7 @@ var milestone_order: Array = []
 func _ready() -> void:
 	var content: Script = load("res://src/data/content.gd")
 	items = content.items()
+	load("res://src/view/palette.gd").paint_items(items)
 	recipes = content.recipes()
 	buildings = content.buildings()
 	milestones = content.milestones()
@@ -69,6 +70,7 @@ func _ready() -> void:
 	elevator = content.elevator()
 	biomes = content.biomes()
 	for id in buildings.keys():
+		Art.dress(id, buildings[id])
 		add_building(id, buildings[id])
 	for id in recipes:
 		recipes[id]["id"] = id

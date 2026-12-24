@@ -9,10 +9,11 @@ extends RefCounted
 ## port is on: `along` runs away from the machine, whose edge is at 0.5.
 
 const Words := preload("res://src/systems/production/words.gd")
+const Palette := preload("res://src/view/palette.gd")
 
-const IN := Color("4db4ff")
-const OUT := Color("ffa02e")
-const DARK := Color(0.07, 0.05, 0.06)
+static var IN: Color = Palette.of("port_in")
+static var OUT: Color = Palette.of("port_out")
+static var DARK: Color = Palette.of("port_edge")
 ## Side of the screen for (port direction + view turn) & 3.
 const SIDE: Array[String] = ["lower right", "lower left", "upper left", "upper right"]
 const LEGEND := "Blue is where goods go in, orange is where they come out."
