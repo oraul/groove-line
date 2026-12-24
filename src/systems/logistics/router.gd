@@ -19,7 +19,7 @@ var _touching: Dictionary = {}
 var _heap: Array = []
 
 
-func plan(def_id: String, from: Vector2i, to: Vector2i, level: int) -> Array:
+func plan(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir: int = -1, to_dir: int = -1) -> Array:
 	var def: Dictionary = Defs.buildings.get(def_id, {})
 	if def.is_empty() or not World.in_bounds(from) or not World.in_bounds(to):
 		return []
@@ -33,6 +33,10 @@ func plan(def_id: String, from: Vector2i, to: Vector2i, level: int) -> Array:
 	# where an empty list means any.
 	var starts := _starts(from)
 	var goals := _goals(to)
+	if from_dir >= 0 and not starts.is_empty():
+		starts = [[from, from_dir]] if _can(from) else []
+	if to_dir >= 0 and not goals.is_empty():
+		goals = {to: [to_dir] if _class != "pipe" else []} if _can(to) else {}
 	if starts.is_empty() or goals.is_empty():
 		return []
 	var aim: Array = goals.keys()

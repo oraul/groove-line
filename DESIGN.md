@@ -243,6 +243,13 @@ previews a route with corners; confirm. Foundations fill the rectangle between t
 astronaut opens a card with food, water, job and a Go here button. The view turns in quarter steps.
 Outlines can be placed while paused.
 
+Sides: blue marks show where goods go into a machine, orange marks where they come out. The shapes differ
+too: blue is an arrow head pointing into a notch, orange a whole arrow leaving; round marks are for pipes.
+They show on the outline while placing, as small pads on the ground until a belt or pipe is connected, and
+large on the selected machine, with the item each side takes. The card names the sides as seen on the
+screen, and its Rotate button turns a finished machine in place. A belt or pipe that starts or ends near a
+free port snaps to it, and always runs from an orange side to a blue one.
+
 ## Art
 
 Kenney Space Kit (CC0) packed into assets/atlas.png. Items, belts and anything the pack lacks are

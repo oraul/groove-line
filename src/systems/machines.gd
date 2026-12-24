@@ -36,6 +36,7 @@ var _stale := true
 func _ready() -> void:
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
+	World.building_moved.connect(_on_moved)
 	World.world_reset.connect(func() -> void: _stale = true)
 
 
@@ -47,6 +48,12 @@ func _on_changed(b: Building) -> void:
 func _on_removed(b: Building) -> void:
 	if _known.erase(b.id):
 		_list.erase(b)
+
+
+## A turned miner keeps its deposit unless it no longer stands on that cell.
+func _on_moved(b: Building) -> void:
+	if b.built and b.cls() == "miner" and b.data.has("cell") and not b.cells().has(World.unpack(b.data["cell"])):
+		_find_deposit(b)
 
 
 func _refresh() -> void:

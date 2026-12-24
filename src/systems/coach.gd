@@ -15,6 +15,7 @@ const Guide := preload("res://src/systems/coach/guide.gd")
 const Urgent := preload("res://src/systems/coach/urgent.gd")
 const Explainers := preload("res://src/systems/coach/explainers.gd")
 const Pointer := preload("res://src/systems/coach/pointer.gd")
+const Sides := preload("res://src/ui/sides.gd")
 const Marks := preload("res://src/systems/production/marks.gd")
 
 const NONE := Vector2i(-1, -1)
@@ -154,10 +155,10 @@ func _with_tool(step: Dictionary) -> Dictionary:
 	if tool.mode == "route":
 		var ends: Array = step["ends"]
 		if tool.from == NONE:
-			step["text"] = "Tap the %s where the arrow points. The line starts there." % _name_at(ends, 0)
+			step["text"] = "Tap the %s where the arrow points. The line starts at its orange side, where goods come out." % _name_at(ends, 0)
 			step["target_cell"] = NONE if ends.is_empty() else ends[0]
 		elif tool.to == NONE:
-			step["text"] = "Now tap the %s where the arrow points. The line ends there." % _name_at(ends, 1)
+			step["text"] = "Now tap the %s where the arrow points. The line ends at its blue side, where goods go in." % _name_at(ends, 1)
 			step["target_cell"] = NONE if ends.is_empty() else ends[1]
 		else:
 			step["text"] = "Tap Confirm to place the line, or tap another end."
@@ -166,6 +167,8 @@ func _with_tool(step: Dictionary) -> Dictionary:
 		step["text"] = "Drag the outline to the marked spot. When it is green, tap Confirm."
 	else:
 		step["text"] = "Drag the outline to where you want it. When it is green, tap Confirm."
+	if tool.mode == "piece" and tool.def.get("class", "") == "machine" and not tool.def["ports"].is_empty():
+		step["text"] += " " + Sides.LEGEND
 	return step
 
 

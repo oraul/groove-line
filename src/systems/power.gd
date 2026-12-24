@@ -61,6 +61,8 @@ var _grace := 0.0
 func _ready() -> void:
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
+	# A turned building covers other cells, which may be in or out of reach of a pole.
+	World.building_moved.connect(_on_removed)
 	World.world_reset.connect(_on_reset)
 	_listen.call_deferred()
 

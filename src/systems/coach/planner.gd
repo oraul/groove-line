@@ -503,5 +503,5 @@ func link(def_id: String, from: Building, to: Building, title: String, because: 
 	# Tapping the buildings themselves lets the route meet their ports the right way round.
 	var ends := [Vector2i(from.centre()), Vector2i(to.centre())]
 	return make("link:" + def_id, title,
-		"%s Open Build, choose the %s, tap the %s and then the %s." % [because, Words.thing(def_id), Words.thing(from.def_id), Words.thing(to.def_id)],
+		"%s Open Build, choose the %s, tap the %s (its orange side) and then the %s (its blue side)." % [because, Words.thing(def_id), Words.thing(from.def_id), Words.thing(to.def_id)],
 		{"sheet": "build", "def_id": def_id, "ends": ends, "target_cell": ends[0]})

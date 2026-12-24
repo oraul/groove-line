@@ -6,11 +6,15 @@ extends RefCounted
 ## "remove_area" everything in a rectangle, "go" sends an astronaut to the next tapped cell.
 
 const Kit := preload("res://src/ui/kit.gd")
+const Sides := preload("res://src/ui/sides.gd")
+const Words := preload("res://src/systems/production/words.gd")
 const NONE := Vector2i(-1, -1)
 const ROUTE_CLASSES := ["belt", "pipe", "track"]
 ## The colony cannot go on without these.
 const KEEP_CLASSES := ["hub", "elevator"]
 const AREA_CAP := 200
+## A line end this close to the cell of a free port, in cells, snaps to it.
+const SNAP := 1.5
 const OK := Color(0.45, 0.95, 0.5)
 const NO := Color(1.0, 0.4, 0.34)
 const MARK := Color("f2a63c")
@@ -31,6 +35,10 @@ var from := NONE
 var to := NONE
 ## Route: [{def_id, cell, facing, level}]. Area: cells that fit. Remove area: buildings.
 var preview: Array = []
+## Route: the ports the two chosen ends snap to, as from Building.ports() with "b" added, or {}. While no
+## start is chosen, start_port belongs to the cell under the finger.
+var start_port: Dictionary = {}
+var end_port: Dictionary = {}
 ## Area cells that do not fit.
 var blocked: Array = []
 var astronaut: Object = null
@@ -83,6 +91,8 @@ func _clear_points() -> void:
 	to = NONE
 	preview = []
 	blocked = []
+	start_port = {}
+	end_port = {}
 	_too_big = false
 	_just_placed = false
 
@@ -176,8 +186,9 @@ func refresh() -> void:
 			reason = r["reason"]
 		"route":
 			preview = []
+			_snap_ends()
 			if from != NONE and to != NONE:
-				preview = _plan(from, to)
+				_plan_route()
 				ok = not preview.is_empty()
 				reason = "" if ok else "No route there."
 			else:
@@ -190,17 +201,113 @@ func refresh() -> void:
 			_collect_area()
 
 
-func _plan(a: Vector2i, b: Vector2i) -> Array:
+# ---------------------------------------------------------------- lines between ports
+
+## Finds the ports the two ends belong to. An end on a machine takes the port of the right kind nearest to
+## the finger; an end on open ground takes a port close by.
+func _snap_ends() -> void:
+	start_port = {}
+	end_port = {}
+	var a := cell if from == NONE else from
+	start_port = _snap(a, "", null, to)
+	if to != NONE:
+		var want: String = "in" if start_port.is_empty() else _other(start_port["io"])
+		end_port = _snap(to, want, start_port.get("b"), a)
+		if end_port.is_empty() and start_port.is_empty():
+			end_port = _snap(to, "out", null, a)
+
+
+static func _other(io: String) -> String:
+	return "in" if io == "out" else "out"
+
+
+## The free port an end at `at` snaps to, or {}. io "" takes either side and prefers outputs. `far` is the
+## other end: of ports equally near the finger the one closer to it wins.
+func _snap(at: Vector2i, io: String, not_on: Building, far: Vector2i) -> Dictionary:
+	var kind: String = def.get("class", "")
+	if kind != "belt" and kind != "pipe":
+		return {}
+	var here := World.object_at(at, level)
+	var near := {}
+	if here != null:
+		# A line may also join a belt or pipe that is there; the route planner sees to that.
+		near[here] = true
+	else:
+		for y in range(-2, 3):
+			for x in range(-2, 3):
+				var b := World.object_at(at + Vector2i(x, y), level)
+				if b != null:
+					near[b] = true
+	var best := {}
+	var best_score := INF
+	for b: Building in near:
+		if b == not_on:
+			continue
+		for p in b.ports():
+			if p["kind"] != kind or (io != "" and p["io"] != io):
+				continue
+			var d := Vector2(p["to"] - at).length()
+			if here == null and d > SNAP:
+				continue
+			var score := d + (0.0 if far == NONE else Vector2(p["to"] - far).length() * 0.001)
+			if io == "" and p["io"] == "in":
+				# On the machine itself an output always comes first.
+				score += 100.0 if here != null else 0.1
+			if score < best_score and World.can_place(def_id, p["to"], 0, level)["ok"]:
+				best_score = score
+				best = p
+				best["b"] = b
+	return best
+
+
+## Goods run from an output to an input, whichever end was chosen first.
+func is_reversed() -> bool:
+	return start_port.get("io", "") == "in" or end_port.get("io", "") == "out"
+
+
+func _plan_route() -> void:
+	var a := [from, start_port]
+	var b := [to, end_port]
+	if is_reversed():
+		a = [to, end_port]
+		b = [from, start_port]
+	var p: Dictionary = a[1]
+	var q: Dictionary = b[1]
+	preview = _plan(a[0] if p.is_empty() else p["to"], b[0] if q.is_empty() else q["to"],
+		-1 if p.is_empty() else int(p["dir"]), -1 if q.is_empty() else (int(q["dir"]) + 2) & 3)
+	if not preview.is_empty() or (p.is_empty() and q.is_empty()):
+		return
+	# That port cannot be reached; another one of the same machine may do.
+	preview = _plan(a[0] if p.is_empty() else p["b"].cell, b[0] if q.is_empty() else q["b"].cell)
+	if preview.is_empty():
+		return
+	if not p.is_empty():
+		_use_port(p, preview[0]["cell"])
+	if not q.is_empty():
+		_use_port(q, preview[-1]["cell"])
+
+
+## Changes a snapped port to the one of the same building that joins `at`.
+func _use_port(port: Dictionary, at: Vector2i) -> void:
+	for p in port["b"].ports():
+		if p["to"] == at and p["io"] == port["io"] and p["kind"] == port["kind"]:
+			port.merge(p, true)
+
+
+## `a_dir` and `b_dir`: the way goods enter the first piece and leave the last one, -1 for any.
+func _plan(a: Vector2i, b: Vector2i, a_dir: int = -1, b_dir: int = -1) -> Array:
 	var belts := Sim.sys("belts")
 	if belts != null and belts.has_method("plan_route"):
-		return belts.plan_route(def_id, a, b, level)
+		return belts.plan_route(def_id, a, b, level, a_dir, b_dir)
 	for x_first in [true, false]:
 		var path := _corner_path(a, b, x_first)
 		var out: Array = []
 		for i in path.size():
-			var dir := 0
+			var dir := maxi(a_dir, 0)
 			if path.size() > 1:
 				dir = Iso.dir_index(path[i + 1] - path[i] if i < path.size() - 1 else path[i] - path[i - 1])
+			if i == path.size() - 1 and b_dir >= 0:
+				dir = b_dir
 			if def.get("class", "") == "pipe":
 				dir = 0
 			if not World.can_place(def_id, path[i], dir, level)["ok"]:
@@ -210,6 +317,20 @@ func _plan(a: Vector2i, b: Vector2i) -> Array:
 		if not out.is_empty():
 			return out
 	return []
+
+
+## "Belt runs from the smelter to the crate.", or "" when neither end is at a port.
+func _route_text() -> String:
+	var ends := [start_port, end_port]
+	if is_reversed():
+		ends.reverse()
+	var names := ends.map(func(p: Dictionary) -> String:
+		return "" if p.is_empty() else "the " + Words.lower_first(p["b"].def["name"]))
+	if names[0] != "" and names[1] != "":
+		return "%s runs from %s to %s." % [def["name"], names[0], names[1]]
+	if names[0] != "":
+		return "%s starts at %s." % [def["name"], names[0]]
+	return "%s ends at %s." % [def["name"], names[1]] if names[1] != "" else ""
 
 
 func _corner_path(a: Vector2i, b: Vector2i, x_first: bool) -> Array[Vector2i]:
@@ -410,8 +531,15 @@ func status() -> Array:
 			if from == NONE:
 				return ["Tap where it starts.", "info"]
 			if to == NONE:
-				return ["Tap where it ends.", "info"] if ok else [reason, "bad"]
-			return [Kit.count(preview.size(), "piece") + ". Confirm to build.", "ok"] if ok else [reason, "bad"]
+				if not ok:
+					return [reason, "bad"]
+				if start_port.is_empty():
+					return ["Tap where it ends.", "info"]
+				var at := Words.lower_first(start_port["b"].def["name"])
+				return ["From the %s. Tap where it ends." % at if start_port["io"] == "out" else "Into the %s. Tap where it comes from." % at, "info"]
+			if not ok:
+				return [reason, "bad"]
+			return [(_route_text() + " " + Kit.count(preview.size(), "piece") + ". Confirm to build.").strip_edges(), "ok"]
 		"area":
 			if from == NONE:
 				return ["Tap the first corner.", "info"]
@@ -522,10 +650,7 @@ func _paint_piece(ci: CanvasItem) -> void:
 	ghost.cell = cell
 	ghost.facing = facing
 	for p in ghost.ports():
-		var tint := Color("7cc0f0") if p["kind"] == "pipe" else MARK
-		var dir := Vector2(Iso.DIRS[p["dir"]])
-		var at := Vector2(p["cell"]) + dir * 0.86
-		_arrow(ci, at, dir if p["io"] == "out" else -dir, tint, 0.3)
+		Sides.mark(ci, view, p, level)
 	if ghost.ports().is_empty() and def.get("rotatable", true):
 		var dir := Vector2(Iso.DIRS[facing])
 		var reach := Vector2(Iso.footprint(def["size"], facing)) * 0.5
@@ -561,31 +686,70 @@ func _paint_body(ci: CanvasItem, tint: Color) -> void:
 
 func _paint_route(ci: CanvasItem) -> void:
 	if preview.is_empty():
-		for p in [from, to]:
-			if p != NONE:
-				_diamond(ci, Vector2(p), level, OK if ok else NO, 0.45)
-				outline(ci, view, Vector2(p), Vector2.ONE, level, OK if ok else NO, 3.0)
+		var good := OK if ok else NO
+		for e in [[from, start_port], [to, end_port]]:
+			if e[0] != NONE:
+				var at: Vector2i = e[0] if e[1].is_empty() else e[1]["to"]
+				_diamond(ci, Vector2(at), level, good, 0.45)
+				outline(ci, view, Vector2(at), Vector2.ONE, level, good, 3.0)
 		if from == NONE:
-			outline(ci, view, Vector2(cell), Vector2.ONE, level, OK if ok else NO, 3.0)
+			outline(ci, view, Vector2(cell), Vector2.ONE, level, good, 3.0)
+		_paint_ports(ci)
 		return
 	for p in preview:
 		var lvl := int(p["level"])
 		_diamond(ci, Vector2(p["cell"]), lvl, OK, 0.42)
-	for p in preview:
-		if Defs.buildings.get(p["def_id"], {}).get("class", "") == "pipe":
-			ci.draw_circle(view.cell_pos(Vector2(p["cell"]), int(p["level"])), 9.0, Color("7cc0f0"))
-		else:
-			_arrow(ci, Vector2(p["cell"]), Vector2(Iso.DIRS[int(p["facing"]) & 3]), Color.WHITE, 0.3, int(p["level"]))
-	var ends := [[from, MARK], [to, OK]]
-	for e in ends:
-		outline(ci, view, Vector2(e[0]), Vector2.ONE, level, e[1], 3.0)
+	_paint_ports(ci)
+	outline(ci, view, Vector2(preview[0]["cell"]), Vector2.ONE, level, Sides.OUT, 3.0)
+	if preview.size() > 1:
+		outline(ci, view, Vector2(preview[-1]["cell"]), Vector2.ONE, level, Sides.IN, 3.0)
+	var piped: bool = def.get("class", "") == "pipe"
+	# Fluids find their own way; between two ports the way is known.
+	var known := not piped or not start_port.is_empty() or not end_port.is_empty()
+	for i in preview.size():
+		var p: Dictionary = preview[i]
+		var at := Vector2(p["cell"])
+		var dir := Vector2(Iso.DIRS[int(p["facing"]) & 3])
+		if piped:
+			ci.draw_circle(view.cell_pos(at, int(p["level"])), 15.0, Color("2f5f86"))
+			if not known:
+				ci.draw_circle(view.cell_pos(at, int(p["level"])), 9.0, Sides.IN)
+				continue
+			dir = _way(i)
+		# A wave of light runs along the line the way goods will go.
+		var wave := 0.5 + 0.5 * cos(view.clock * 7.0 - i * 1.1)
+		_arrow(ci, at, dir, Color(1, 1, 1).lerp(Color("ffd98a"), 1.0 - wave), 0.24 + 0.07 * wave, int(p["level"]))
 
 
-## A flat arrowhead on the ground, `half` cells long each way.
+## The way through piece `i` of a line of pipes.
+func _way(i: int) -> Vector2:
+	if i + 1 < preview.size():
+		return Vector2(preview[i + 1]["cell"] - preview[i]["cell"])
+	var last: Dictionary = start_port if is_reversed() else end_port
+	if not last.is_empty():
+		return -Vector2(Iso.DIRS[last["dir"]])
+	if i > 0:
+		return Vector2(preview[i]["cell"] - preview[i - 1]["cell"])
+	return Vector2(Iso.DIRS[(end_port if is_reversed() else start_port)["dir"]])
+
+
+## The ports the line snaps to, pulsing.
+func _paint_ports(ci: CanvasItem) -> void:
+	for p in [start_port, end_port]:
+		if not p.is_empty():
+			outline(ci, view, Vector2(p["b"].cell), Vector2(Iso.footprint(p["b"].size(), p["b"].facing)), level, Sides.color(p["io"]), 3.0)
+			if preview.is_empty():
+				Sides.mark(ci, view, p, level, fposmod(view.clock * 0.9, 1.0))
+			Sides.glow(ci, view, p, level)
+
+
+## A flat chevron on the ground, `half` cells long each way.
 func _arrow(ci: CanvasItem, at: Vector2, dir: Vector2, col: Color, half: float, lvl: int = -1) -> void:
 	var l := float(level if lvl < 0 else lvl)
-	var side := Vector2(-dir.y, dir.x) * half * 0.85
-	var tri := PackedVector2Array([view.cell_pos(at + dir * half, l), view.cell_pos(at - dir * half * 0.6 + side, l), view.cell_pos(at - dir * half * 0.6 - side, l)])
-	ci.draw_colored_polygon(tri, col)
-	tri.append(tri[0])
-	ci.draw_polyline(tri, Color(0, 0, 0, 0.45), 1.5 / view.zoom, true)
+	var side := Vector2(-dir.y, dir.x)
+	var pts := PackedVector2Array()
+	for p in [Vector2(1.25, 0), Vector2(-0.15, 0.95), Vector2(-1.15, 0.95), Vector2(0.25, 0), Vector2(-1.15, -0.95), Vector2(-0.15, -0.95)]:
+		pts.append(view.cell_pos(at + (dir * p.x + side * p.y) * half, l))
+	for edge in Geometry2D.offset_polygon(pts, 2.5):
+		ci.draw_colored_polygon(edge, Color(0, 0, 0, 0.55))
+	ci.draw_colored_polygon(pts, col)

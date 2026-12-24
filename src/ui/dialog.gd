@@ -13,6 +13,7 @@ const HELP := [
 	["finger", "Drag to move the map. Pinch to zoom. Tap to look at something."],
 	["build", "Build: pick a piece, drag its outline, turn it, then confirm. Green fits, red does not."],
 	["line", "Belts and pipes: tap the start, tap the end, then confirm the route."],
+	["right", "Blue marks are where goods go into a machine, orange where they come out."],
 	["area", "Floors fill the area between two taps."],
 	["single", "With a tool in hand, use two fingers to move the map."],
 	["crew", "The crew finds work on its own. Tap an astronaut to check on them or send them somewhere."],

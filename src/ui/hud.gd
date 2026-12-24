@@ -8,6 +8,7 @@ extends Control
 
 const Kit := preload("res://src/ui/kit.gd")
 const Tool := preload("res://src/ui/tool.gd")
+const Sides := preload("res://src/ui/sides.gd")
 const Gestures := preload("res://src/ui/gestures.gd")
 const Alerts := preload("res://src/ui/alerts.gd")
 const Card := preload("res://src/ui/card.gd")
@@ -549,6 +550,10 @@ func tool_tap(cell: Vector2i, pos: Vector2 = Vector2(-1, -1)) -> void:
 		return
 	if tool.mode == "remove" and pos.x >= 0:
 		tool.toggle_remove(building_under(pos))
+	elif tool.mode == "route" and pos.x >= 0 and World.object_at(cell, tool.level) == null:
+		# A tap on the picture of a machine means the machine, though the ground there lies behind it.
+		var b := building_under(pos)
+		tool.tap(b.cell if b != null and b.level == tool.level and not b.def["ports"].is_empty() else cell)
 	else:
 		tool.tap(cell)
 	if tool != null:
@@ -744,6 +749,7 @@ func _paint_selection(ci: CanvasItem) -> void:
 	if card.building != null:
 		var b := card.building
 		Tool.outline(ci, view, Vector2(b.cell), Vector2(Iso.footprint(b.size(), b.facing)), b.level, Kit.ACCENT)
+		Sides.selected(ci, view, b)
 	elif card.astronaut != null:
 		var a := card.astronaut
 		var p := view.cell_pos(a.pos, float(a.level))

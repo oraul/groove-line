@@ -40,6 +40,7 @@ func _ready() -> void:
 	World.building_added.connect(_on_changed)
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
+	World.building_moved.connect(_on_moved)
 	World.world_reset.connect(_forget)
 
 
@@ -72,6 +73,11 @@ func _on_changed(b: Building) -> void:
 
 func _on_removed(b: Building) -> void:
 	if _known.has(b.id):
+		_stale = true
+
+
+func _on_moved(b: Building) -> void:
+	if _matters(b):
 		_stale = true
 
 

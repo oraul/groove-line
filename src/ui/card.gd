@@ -5,6 +5,7 @@ extends PanelContainer
 
 const Kit := preload("res://src/ui/kit.gd")
 const Tool := preload("res://src/ui/tool.gd")
+const Sides := preload("res://src/ui/sides.gd")
 const CrewSheet := preload("res://src/ui/crew_sheet.gd")
 const MAX_BODY := 520.0
 const QUALITY := ["Poor deposit, mined at half speed.", "Normal deposit.", "Rich deposit, mined at double speed."]
@@ -21,6 +22,7 @@ var _tag: Label
 var _scroll: ScrollContainer
 var _body: VBoxContainer
 var _text: VBoxContainer
+var _sides: VBoxContainer
 var _items: VBoxContainer
 var _recipes: VBoxContainer
 var _bars: VBoxContainer
@@ -57,9 +59,10 @@ func _init(h: Control) -> void:
 	_bars.add_child(_food)
 	_bars.add_child(_water)
 	_text = Kit.column(4)
+	_sides = Kit.column(0)
 	_items = Kit.column(8)
 	_recipes = Kit.column(8)
-	for c in [_bars, _text, _items, _recipes]:
+	for c in [_bars, _text, _sides, _items, _recipes]:
 		_body.add_child(c)
 	_buttons = GridContainer.new()
 	_buttons.columns = 2
@@ -70,6 +73,7 @@ func _init(h: Control) -> void:
 func show_building(b: Building) -> void:
 	_reset()
 	building = b
+	hud.view.pads.skip = b
 	_choosing = b.recipe == ""
 	visible = true
 	refresh()
@@ -96,6 +100,8 @@ func close() -> void:
 
 func _reset() -> void:
 	building = null
+	hud.view.pads.skip = null
+	_sides.visible = false
 	astronaut = null
 	deposit = Vector2i(-1, -1)
 	_choosing = false
@@ -171,6 +177,7 @@ func _refresh_building() -> void:
 		if s["obj"].has_method("describe"):
 			lines.append([str(s["obj"].describe(b)), Kit.TEXT])
 	_set_text(lines)
+	_refresh_sides(b)
 	_refresh_items(b)
 	_refresh_recipes(b)
 	var list: Array = []
@@ -181,6 +188,8 @@ func _refresh_building() -> void:
 				if String(a["id"]).begins_with("recipe:"):
 					continue
 				list.append([a["id"], a["label"], "", _do_action.bind(s["obj"], b, a["id"])])
+	if b.def.get("rotatable", true) and not b.remove_marked:
+		list.append(["_rotate", "Rotate", "", _rotate])
 	if not Tool.KEEP_CLASSES.has(b.cls()):
 		if b.remove_marked:
 			list.append(["_keep", "Keep it", "", _remove])
@@ -200,6 +209,45 @@ func _remove() -> void:
 	hud.notify(Tool.remove_or_keep(b))
 	if building != null:
 		refresh()
+
+
+func _rotate() -> void:
+	var can := World.can_rotate(building)
+	if can["ok"]:
+		World.rotate(building)
+		refresh()
+	else:
+		hud.notify(can["reason"])
+
+
+## Where goods go in and come out, as seen on the screen right now.
+func _refresh_sides(b: Building) -> void:
+	var rot: int = hud.view.rot
+	_sides.visible = not b.def["ports"].is_empty()
+	if not _sides.visible:
+		return
+	Kit.sync(_sides, [b.id, b.facing, rot], func() -> void:
+		var line := Kit.row(14)
+		line.add_child(Sides.Plan.new(b, rot))
+		var words := Kit.column(0)
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for t in side_words(b, rot):
+			words.add_child(Kit.label(t[0], 26, t[1], true))
+		line.add_child(words)
+		_sides.add_child(line))
+
+
+## [[text, colour]], such as "In: upper left side."
+static func side_words(b: Building, rot: int) -> Array:
+	var out: Array = []
+	var ports := b.ports()
+	for e in [["in", "In"], ["out", "Out"]]:
+		var at := Sides.where(ports, e[0], rot)
+		if at != "":
+			out.append(["%s: %s." % [e[1], at], Sides.color(e[0])])
+	if ports.any(func(p: Dictionary) -> bool: return p["kind"] == "pipe"):
+		out.append([Sides.PIPE_NOTE, Kit.DIM])
+	return out
 
 
 func _refresh_items(b: Building) -> void:

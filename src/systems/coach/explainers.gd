@@ -2,6 +2,7 @@ extends RefCounted
 ## One-time cards the first time something appears. due() lists those whose moment has come.
 
 const Facts := preload("res://src/systems/coach/facts.gd")
+const Sides := preload("res://src/ui/sides.gd")
 const Words := preload("res://src/systems/coach/words.gd")
 
 ## id -> [title, text]
@@ -9,6 +10,7 @@ const TEXT := {
 	"death": ["A loss for the colony", "A grave marks the spot, and the crew list keeps the name. Water, food and a bed for everyone keep the others safe."],
 	"relief": ["A relief ship has landed", "A new astronaut has arrived with some food and water. The colony goes on from here."],
 	"build": ["How building works", "What you place is only a plan at first. The crew brings the parts from storage and puts it together."],
+	"sides": ["Blue in, orange out", Sides.LEGEND + " Tap a machine to see its sides, and use Rotate on its card to turn it."],
 	"scanner": ["The hand scanner", "It finds one kind of ore around the astronaut who uses it. To search elsewhere, send an astronaut there first."],
 	"shadow": ["The dark land", "Dark ground has not been explored and cannot be built on. Astronauts uncover it as they walk."],
 	"hop": ["Belts are no wall", "Astronauts hop over belts and other low things. Machines and walls block their way, so leave them a path."],
@@ -38,6 +40,7 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 		# Set by the coach when somebody lands in an empty colony.
 		"relief": return did.has("relief")
 		"build": return not f.sites.is_empty()
+		"sides": return _any_machine(f)
 		"scanner": return World.flags.get("scanner", false)
 		"shadow": return World.flags.get("scanner", false) and int(f.counts.get("miner", 0)) > 1
 		"hop": return int(f.counts.get("belt", 0)) > 0
@@ -46,6 +49,12 @@ static func _now(id: String, f: Facts, did: Dictionary) -> bool:
 		"level": return not Facts.unlocked("platform").is_empty()
 		"trains": return not Facts.unlocked("track").is_empty()
 	return false
+
+
+## A machine with sides stands or is planned.
+static func _any_machine(f: Facts) -> bool:
+	var test := func(b: Building) -> bool: return b.cls() == "machine" and not b.def["ports"].is_empty()
+	return f.site_where(test) != null or f.built("machine").any(test)
 
 
 ## Tiers that have opened: "tier_3", or "tier_1_2" when two open together.
