@@ -1,0 +1,73 @@
+extends RefCounted
+## One-time cards the first time something appears. due() lists those whose moment has come.
+
+const Facts := preload("res://src/systems/coach/facts.gd")
+const Words := preload("res://src/systems/coach/words.gd")
+
+## id -> [title, text]
+const TEXT := {
+	"death": ["A loss for the colony", "A grave marks the spot, and the crew list keeps the name. Water, food and a bed for everyone keep the others safe."],
+	"relief": ["A relief ship has landed", "A new astronaut has arrived with some food and water. The colony goes on from here."],
+	"build": ["How building works", "What you place is only a plan at first. The crew brings the parts from storage and puts it together."],
+	"scanner": ["The hand scanner", "It finds one kind of ore around the astronaut who uses it. To search elsewhere, send an astronaut there first."],
+	"shadow": ["The dark land", "Dark ground has not been explored and cannot be built on. Astronauts uncover it as they walk."],
+	"hop": ["Belts are no wall", "Astronauts hop over belts and other low things. Machines and walls block their way, so leave them a path."],
+	"arrivals": ["New astronauts", "They come on their own when there is a free bed. There must also be enough food and drinking water for everyone."],
+	"power": ["Power", "From now on machines need power to run at full speed. Build a generator, feed it, and place power poles near the machines."],
+	"level": ["The second level", "Raised platforms make a floor above your belts. Stairs bring the crew up and belt lifts bring goods."],
+	"trains": ["Trains", "Lay track between stations and a train carries goods between them. Astronauts wait for a passing train."],
+}
+
+
+## A list of {id, title, text} not in `seen`, the most pressing first.
+static func due(f: Facts, seen: Dictionary, did: Dictionary) -> Array:
+	var out: Array = []
+	for id in TEXT:
+		if not seen.has(id) and _now(id, f, did):
+			out.append({"id": id, "title": TEXT[id][0], "text": TEXT[id][1]})
+	var tier := new_tiers(seen)
+	if not tier.is_empty():
+		out.append(tier)
+	return out
+
+
+static func _now(id: String, f: Facts, did: Dictionary) -> bool:
+	match id:
+		"death":
+			return Facts.living() > 0 and Facts.crew_list().any(func(a: Object) -> bool: return not a.alive)
+		# Set by the coach when somebody lands in an empty colony.
+		"relief": return did.has("relief")
+		"build": return not f.sites.is_empty()
+		"scanner": return World.flags.get("scanner", false)
+		"shadow": return World.flags.get("scanner", false) and int(f.counts.get("miner", 0)) > 1
+		"hop": return int(f.counts.get("belt", 0)) > 0
+		"arrivals": return int(f.counts.get("habitat", 0)) > 0
+		"power": return World.flags.get("power_grid", false)
+		"level": return not Facts.unlocked("platform").is_empty()
+		"trains": return not Facts.unlocked("track").is_empty()
+	return false
+
+
+## Tiers that have opened: "tier_3", or "tier_1_2" when two open together.
+static func new_tiers(seen: Dictionary) -> Dictionary:
+	var progress := Sim.sys("progress")
+	if progress == null:
+		return {}
+	var fresh: Array = []
+	for t in range(1, Defs.tiers.size()):
+		if not seen.has("tier_%d" % t) and progress.tier_open(t):
+			fresh.append(t)
+	if fresh.is_empty():
+		return {}
+	var names: Array = []
+	for t in fresh:
+		names.append(Defs.tiers[t]["name"])
+	var last: int = fresh[fresh.size() - 1]
+	var brings: Array = []
+	for t in fresh:
+		for id in Defs.milestone_order:
+			if int(Defs.milestones[id]["tier"]) == t and not World.milestones_done.has(id) and brings.size() < 12:
+				brings.append(String(Defs.milestones[id]["name"]))
+	return {"id": "tier_%d" % last, "ids": fresh.map(func(t: int) -> String: return "tier_%d" % t),
+		"title": "%s %s" % [Words.Words.list(names), "opens" if names.size() == 1 else "open"],
+		"text": "New milestones wait in Goals: %s." % Words.shorten(brings, 4)}
