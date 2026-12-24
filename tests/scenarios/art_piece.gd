@@ -34,10 +34,19 @@ func setup(main: Node) -> void:
 	else:
 		Sim.time = 0.3 * Sim.DAY
 	if main.args.has("work"):
-		main.get_tree().process_frame.connect(func() -> void:
-			for k in World.buildings:
-				if World.buildings[k].def_id == id:
-					World.buildings[k].data["working"] = true)
+		# Machines get their first recipe and enough to work on for the whole picture.
+		var machines: Node = Sim.sys("machines")
+		for k in World.buildings:
+			var b: Building = World.buildings[k]
+			if b.def_id != id or machines == null:
+				continue
+			var can: Array = Defs.recipes_for(b.def.get("machine", ""))
+			if can.is_empty():
+				continue
+			World.unlocked_recipes[can[0]] = true
+			machines.set_recipe(b, can[0])
+			for item in Defs.recipes[can[0]]["in"]:
+				World.insert(b, item, 20)
 	main.view.set_focus(Vector2(mid))
 	main.view.set_zoom(float(main.args.get("zoom", "1.0")))
 	if main.hud != null:

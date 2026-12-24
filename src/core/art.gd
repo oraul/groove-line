@@ -63,6 +63,7 @@ func has(base: String) -> bool:
 
 
 ## How many working frames a picture has, named "<base>_w1", "<base>_w2" and so on: 0 for a still one.
+## Such a picture may also have "<base>_off" for a building that stands idle.
 func frames(base: String) -> int:
 	if not _frames.has(base):
 		var n := 0

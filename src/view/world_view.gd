@@ -15,7 +15,7 @@ extends Node2D
 const PortPads := preload("res://src/view/port_pads.gd")
 const WORK_LIGHT := 0.6
 ## Working frames of a picture shown each second.
-const FRAME_RATE := 5.0
+const FRAME_RATE := 3.0
 const ZOOM_MIN := 0.28
 const ZOOM_MAX := 1.7
 const CHUNK := 20
@@ -428,11 +428,20 @@ func _collect() -> Array:
 				tint = BLUEPRINT
 			elif b.remove_marked:
 				tint = REMOVING
-			elif b.data.get("working", false) and Art.frames(base) > 0:
-				base = "%s_w%d" % [base, 1 + (int(clock * FRAME_RATE) + b.id) % Art.frames(base)]
 			var bias := (-2000.0 if b.level == 0 else -0.6) if def["height"] == "floor" else 0.0
-			add_sprite(out, b.centre(), float(b.level), base, b.facing + int(def.get("sprite_turn", 0)), tint,
-				float(def.get("sprite_scale", 1.0)), bias)
+			var turned: int = b.facing + int(def.get("sprite_turn", 0))
+			var size := float(def.get("sprite_scale", 1.0))
+			var frames := Art.frames(base) if b.built and not b.remove_marked else 0
+			if frames > 0 and b.data.get("working", false):
+				# One frame fades into the next, so a few pictures are enough.
+				var at := clock * FRAME_RATE + float(b.id)
+				var now := int(at) % frames
+				add_sprite(out, b.centre(), float(b.level), "%s_w%d" % [base, now + 1], turned, tint, size, bias)
+				tint.a *= smoothstep(0.0, 1.0, fmod(at, 1.0))
+				base = "%s_w%d" % [base, (now + 1) % frames + 1]
+			elif frames > 0 and Art.has(base + "_off"):
+				base += "_off"
+			add_sprite(out, b.centre(), float(b.level), base, turned, tint, size, bias)
 		if not b.built and (b.progress > 0.0 or not b.delivered.is_empty()):
 			add_custom(out, b.centre(), float(b.level), _paint_progress.bind(b), 0.3)
 	pads.collect(out)
