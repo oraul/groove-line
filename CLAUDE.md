@@ -103,10 +103,16 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 
 - crew: `astronauts: Array` of objects with `name: String`, `pos: Vector2` (fractional cell),
   `level: int`, `alive: bool`, `food: float` and `water: float` (0..1), `state: String` ("fine",
-  "hungry", "thirsty", "collapsed", "dead"), `job_text: String`; `send_to(astronaut, cell: Vector2i)`;
+  "hungry", "thirsty", "collapsed", "dead"), `job_text: String`, `traits: Array` of ids (src/data/traits.gd),
+  `skills: Dictionary` (building, hauling, scouting, medicine: 0..10), `health: float` and `mood: float`
+  (0..1), `conditions: Array` of `{id, severity}` (src/data/conditions.gd), `mood_why: Array` of
+  `[text, amount]`; every effect of traits and conditions goes through `a.mod(key, base)`; `send_to(astronaut, cell: Vector2i)`;
   `astronaut_near(cell: Vector2, radius: float) -> Object`; `beds() -> int`;
-  `find_path(from: Vector2i, to: Vector2i) -> Array` (cells, empty if none).
-  Signals: `astronaut_died(a)`, `astronaut_arrived(a)`.
+  `find_path(from: Vector2i, to: Vector2i) -> Array` (cells, empty if none);
+  `candidates: Array` (two astronauts who offer to come, or empty), `choose_candidate(index) -> bool`,
+  `arrival_block() -> String` (why nobody can land, or ""), `auto_choose: bool` (take whoever comes; tests that
+  expect arrivals set it).
+  Signals: `astronaut_died(a)`, `astronaut_arrived(a)`, `candidates_ready(list)`.
 - belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int) -> Array` of
   `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
   works for def classes belt, pipe and track (pipes and trains may forward to it);
