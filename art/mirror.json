@@ -88,6 +88,7 @@
   "rover_bay": {"SW": "SE", "NE": "NW"},
   "sawmill": {"SW": "SE", "NE": "NW"},
   "sign": {"SW": "SE", "NE": "NW"},
+  "smelter": {"SW": "SE", "NE": "NW"},
   "solar_panel": {"SW": "SE", "NE": "NW"},
   "stairs": {"SW": "SE", "NE": "NW"},
   "station": {"SW": "SE", "NE": "NW"},

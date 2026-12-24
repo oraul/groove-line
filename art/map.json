@@ -1,4 +1,6 @@
 {
-  "buildings": {},
+  "buildings": {
+    "smelter": "smelter"
+  },
   "pictures": {}
 }
