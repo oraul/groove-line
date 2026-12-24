@@ -24,6 +24,10 @@ const SYSTEMS := [
 	["progress", "res://src/systems/progress.gd", 60],
 	["trains", "res://src/systems/trains.gd", 70],
 	["audio", "res://src/systems/audio.gd", 80],
+	["weather", "res://src/systems/weather.gd", 7],
+	["finds", "res://src/systems/finds.gd", 12],
+	["events", "res://src/systems/events.gd", 85],
+	["fx", "res://src/systems/fx.gd", 88],
 	["coach", "res://src/systems/coach.gd", 90],
 ]
 

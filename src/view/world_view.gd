@@ -33,7 +33,13 @@ var visible_buildings: Array = []
 var overlay_painters: Array = []
 ## Seconds since start, for animation.
 var clock: float = 0.0
+## Light on the map: multiplied into the ground and everything on it (not overlays or the HUD).
+## The weather system sets it for night, storms and dusk.
+var ambient: Color = Color.WHITE
+## Extra camera offset in screen pixels, for shakes. Whoever sets it must bring it back to zero.
+var shake: Vector2 = Vector2.ZERO
 
+var _lit: Node2D                  # everything the map light falls on
 var _ground: Node2D
 var _floor: _Layer
 var _still: Array = []             # row -> _Still or null: rocks and deposits
@@ -50,8 +56,9 @@ var _view_px: Rect2 = Rect2()
 
 
 func _ready() -> void:
-	_ground = Node2D.new(); add_child(_ground)
-	_floor = _Layer.new(); _floor.view = self; _floor.z_index = 1; add_child(_floor)
+	_lit = Node2D.new(); add_child(_lit)
+	_ground = Node2D.new(); _lit.add_child(_ground)
+	_floor = _Layer.new(); _floor.view = self; _floor.z_index = 1; _lit.add_child(_floor)
 	_still.resize(ROWS + 1)
 	_moving.resize(ROWS + 1)
 	_overlay = _Overlay.new(); _overlay.painter = _draw_overlay; _overlay.z_index = 2 * ROWS + 10; add_child(_overlay)
@@ -131,7 +138,8 @@ func _process(delta: float) -> void:
 	clock += delta
 	var vp := get_viewport_rect().size
 	scale = Vector2(zoom, zoom)
-	position = (vp * 0.5 - Iso.to_screen(focus, rot) * zoom).round()
+	position = (vp * 0.5 - Iso.to_screen(focus, rot) * zoom + shake).round()
+	_lit.modulate = ambient
 	var half := vp * 0.5 / zoom
 	var centre_px := Iso.to_screen(focus, rot)
 	_view_px = Rect2(centre_px - half, half * 2.0).grow(200.0)
@@ -345,7 +353,7 @@ func _build_rocks(k: int) -> void:
 		if _still[r] == null:
 			_still[r] = _Still.new()
 			_still[r].z_index = 2 + r * 2
-			add_child(_still[r])
+			_lit.add_child(_still[r])
 		_still[r].chunks[k] = rows[r]
 		_still[r].queue_redraw()
 	_rocks[k] = rows.keys()
@@ -371,7 +379,7 @@ func _share_out() -> void:
 				_moving[r] = _Layer.new()
 				_moving[r].view = self
 				_moving[r].z_index = 3 + r * 2
-				add_child(_moving[r])
+				_lit.add_child(_moving[r])
 			last = _moving[r]
 			_used.append(r)
 			last.queue_redraw()
