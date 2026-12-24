@@ -6,16 +6,14 @@ extends RefCounted
 ## one is drawn twice: first all of it a little wider in EDGE, which gives every token the same light rim and keeps
 ## dark goods visible on the dark belt, then in its own colours.
 ##
-## A new instrument needs a `_shape_NAME` function here and NAME in INSTRUMENTS.
+## A new instrument needs a row in src/data/instruments.gd and a `_shape_NAME` function here with its id as NAME.
 
-## Shapes that are instruments. "instrument" is the plain one for those without a drawing of their own.
-const INSTRUMENTS := ["bell", "chime_set", "cymbal", "xylophone", "drum", "tambourine", "guitar", "violin", "banjo", "harp", "piano",
-	"accordion", "trumpet", "horn", "saxophone", "electric_guitar", "electric_piano", "synthesizer", "organ", "instrument"]
+const Instruments := preload("res://src/data/instruments.gd")
 ## Shapes that are an open case, and the drawing that lies in it.
 const CASES := {"drum_kit": "drum", "marching_set": "trumpet", "percussion_section": "bell", "strings_section": "violin",
 	"brass_section": "horn", "electric_section": "electric_guitar", "orchestra_crate": "note"}
 ## Everything else.
-const GOODS := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "discs", "skin", "valve", "plug"]
+const GOODS := ["ore", "ingot", "plate", "rod", "coil", "box", "drop", "gem", "log", "food", "discs", "skin", "valve"]
 
 const EDGE := Color("fff4de")
 const GOLD := Color("ffcf3f")
@@ -32,19 +30,19 @@ const FINE := 100.0
 static var _made: Dictionary = {}
 
 
-## The name of the drawing of an item. An instrument without one of its own falls back on its id, so that
-## "tuned_guitar" with the shape "instrument" is a guitar.
 static func shape_of(id: String) -> String:
-	var shape: String = Defs.items.get(id, {}).get("shape", "box")
-	if shape == "instrument":
-		var plain := id.trim_prefix("tuned_")
-		if INSTRUMENTS.has(plain):
-			return plain
-	return shape
+	return Defs.items.get(id, {}).get("shape", "box")
+
+
+## Shapes that are instruments: the ids in src/data/instruments.gd, and the plain one for those without a drawing of
+## their own.
+static func instruments() -> Array:
+	return Instruments.ids() + ["instrument"]
 
 
 static func is_instrument(id: String) -> bool:
-	return INSTRUMENTS.has(shape_of(id))
+	var shape := shape_of(id)
+	return shape == "instrument" or Instruments.has(shape)
 
 
 ## Several instruments packed together. The empty crate is not one.
@@ -84,8 +82,6 @@ static func _parts(id: String, rim: float) -> Array:
 	if not _made.has(key):
 		var pen := Pen.new(col)
 		pen.draw(shape)
-		if id.begins_with("tuned_"):
-			pen.gold_note()
 		_made[key] = [pen.widened(rim), pen.parts]
 	return _made[key]
 
@@ -261,19 +257,6 @@ class Pen extends RefCounted:
 		rect(-0.09, -0.7, 0.09, -0.36, deep)
 		oval(0, -0.76, 0.34, 0.16, CREAM)
 
-	## A cable with a plug at its end.
-	func _shape_plug() -> void:
-		var pts := PackedVector2Array()
-		for i in 13:
-			var a := lerpf(PI * 0.5, PI * 1.5, i / 12.0)
-			pts.append(Vector2(-0.3 + cos(a) * 0.5, 0.25 + sin(a) * 0.5))
-		pts.append(Vector2(0.0, -0.25))
-		stroke(PackedVector2Array([Vector2(0.75, 0.75)]) + pts, 0.24, deep)
-		for y in [-0.45, -0.05]:
-			line([0.5, y, 0.92, y], 0.15, Color("c9d2dc"))
-		area([-0.1, -0.5, 0.15, -0.7, 0.55, -0.7, 0.55, 0.2, 0.15, 0.2, -0.1, 0.0], col)
-		rect(0.15, -0.55, 0.3, 0.05, deep)
-
 	# ---------------------------------------------------------------- cases
 
 	func _case(lead: String) -> void:
@@ -302,10 +285,6 @@ class Pen extends RefCounted:
 		line([-0.35, 0.55, -0.35, -0.7, 0.65, -0.88, 0.65, 0.35], 0.2, light)
 		oval(-0.55, 0.6, 0.34, 0.26, light, -0.3)
 		oval(0.45, 0.42, 0.34, 0.26, light, -0.3)
-
-	func gold_note() -> void:
-		line([0.6, 0.66, 0.6, 0.02, 0.86, 0.16], 0.13, GOLD)
-		oval(0.46, 0.7, 0.2, 0.15, GOLD, -0.3)
 
 	# ---------------------------------------------------------------- instruments
 

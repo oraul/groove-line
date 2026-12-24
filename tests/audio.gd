@@ -125,6 +125,23 @@ func _music() -> void:
 		check(a.notes_started > before and a.notes_waiting() > 0, "phrase %d is under way after three seconds" % i)
 		Sim.step(230)
 		check(a.notes_started - before == notes.size() and a.notes_waiting() == 0, "phrase %d plays its %d notes (%d)" % [i, notes.size(), a.notes_started - before])
+	# In three loads: a piece of the phrase each for the first two, all of it with the last.
+	var whole: Array = Score.build(1, Defs.elevator)
+	var first: Array = Score.part_of(1, Defs.elevator, 0, 3)
+	var second: Array = Score.part_of(1, Defs.elevator, 1, 3)
+	check(first.size() + second.size() == whole.size() and Score.part_of(1, Defs.elevator, 2, 3) == whole, "the loads share the phrase (%d and %d of %d)" % [first.size(), second.size(), whole.size()])
+	check(second[0]["t"] < 1.0, "the second load starts its music at once")
+	# A small cabin does not cut off music under way.
+	a.play_phrase(0)
+	Sim.step(10)
+	var waiting: int = a.notes_waiting()
+	var some: String = Score.Instruments.ids()[0]
+	a.play_own(some)
+	a.play_first(some)
+	check(a.notes_waiting() == waiting + Score.alone(some).size() + Score.flourish(some).size(), "notes of its own wait for their turn")
+	Sim.step(260)
+	check(a.notes_waiting() == 0, "and all are played")
+	check(Score.flourish(some).size() == Score.flourish("nothing").size() + 1 and Score.flourish(some)[-1]["t"] > Score.flourish(some)[-2]["t"], "the tower answers the first of an instrument")
 	a.play_phrase(99)
 	a.play_phrase(-1)
 	Sim.step(20)

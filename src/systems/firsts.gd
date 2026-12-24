@@ -1,7 +1,8 @@
 extends Node
 ## System "firsts": the first instrument, and the first set, of each kind the colony finishes. It counts what is
 ## made and shipped, and when something is made for the first time it writes the log, lifts the mood of those who
-## stand near, and asks fx, audio and crew for a small show: the camera goes there, four notes, a banner, a look up.
+## stand near, and asks fx, audio and crew for a small show: the camera goes there, four notes that the tower answers, a
+## banner, a look up.
 ##
 ## For others (reach it through Sim.sys("firsts") and expect null):
 ##   items() -> Array           every item that counts, in the order of Defs.items
@@ -15,7 +16,10 @@ extends Node
 signal first_made(id: String, b: Building)
 
 const Tokens := preload("res://src/view/tokens.gd")
+const Instruments := preload("res://src/data/instruments.gd")
+const Progress := preload("res://src/systems/progress.gd")
 const Tower := preload("res://src/systems/progress/tower.gd")
+const Words := preload("res://src/systems/production/words.gd")
 const UNKNOWN := -1
 ## Cells within which people notice.
 const NEAR := 12.0
@@ -28,7 +32,6 @@ const BELOW := 210.0
 ## Seconds from one show to the next, and how long one may wait before it is dropped.
 const APART := 6.0
 const STALE := 45.0
-const FAMILY := {"bell_foundry": 0, "drum_workshop": 1, "luthier_bench": 2, "brass_workshop": 3, "electronics_studio": 4}
 
 ## Item id -> {day: int, n: int}
 var _made: Dictionary = {}
@@ -54,6 +57,9 @@ func _ready() -> void:
 	var progress := Sim.sys("progress")
 	if progress != null and progress.has_signal("shipment_sent"):
 		progress.connect("shipment_sent", _on_shipment)
+	if progress != null and progress.has_signal("cabin_sent"):
+		progress.connect("cabin_sent", _on_cabin)
+		progress.connect("small_sent", func(item: String, n: int) -> void: _count_shipment({item: n}))
 
 
 func _clear() -> void:
@@ -80,7 +86,7 @@ func items() -> Array:
 			if benches.has(r["machine"]):
 				from_bench.merge(r["out"])
 		_items = Defs.items.keys().filter(func(id: String) -> bool:
-			return not id.begins_with("tuned_") and (Tokens.is_instrument(id) or Tokens.is_set(id) or from_bench.has(id)))
+			return Tokens.is_instrument(id) or Tokens.is_set(id) or from_bench.has(id))
 	return _items
 
 
@@ -112,7 +118,12 @@ func _on_made(b: Building, item: String, n: int) -> void:
 
 func _on_shipment(index: int) -> void:
 	if index < Defs.elevator.size():
-		_count_shipment(Defs.elevator[index].get("ship", {}))
+		_on_cabin(index, Progress.cabins_of(Defs.elevator[index]) - 1)
+
+
+## Each load counts when it goes up; the last one is the shipment.
+func _on_cabin(index: int, part: int, _parts: int = 0) -> void:
+	_count_shipment(Progress.load_of(Defs.elevator[index], part))
 
 
 func _count_shipment(ship: Dictionary) -> void:
@@ -134,7 +145,7 @@ func tick(dt: float) -> void:
 
 
 func _first(item: String, b: Building) -> void:
-	var name_of := Defs.item_name(item).to_lower()
+	var name_of := Words.lower_first(Defs.item_name(item))
 	var events := Sim.sys("events")
 	if events != null and events.has_method("log"):
 		events.call("log", "First %s. Built by the crew." % name_of, "good")
@@ -165,7 +176,8 @@ func _run_show(dt: float) -> void:
 			var view: WorldView = Sim.main.view
 			fx.glide_to(Vector2(s["at"]) - Iso.to_cell(Vector2(0, BELOW / view.zoom), view.rot), GLIDE)
 		fx.burst(s["at"], "sparkle")
-		fx.stage_show("First %s" % Defs.item_name(s["item"]).to_lower(), "Built by the crew on day %d." % s["day"], _colour(s), BANNER, false)
+		fx.first_rings(s["at"], _colour(s))
+		fx.stage_show("First %s" % Words.lower_first(Defs.item_name(s["item"])), "Built by the crew on day %d." % s["day"], _colour(s), BANNER, false)
 	var audio := Sim.sys("audio")
 	if audio != null and audio.has_method("play_first"):
 		audio.play_first(s["item"], s["machine"])
@@ -185,7 +197,8 @@ func _camera_free(fx: Object) -> bool:
 
 
 func _colour(s: Dictionary) -> Color:
-	return Tower.colour_of(FAMILY[s["machine"]]) if FAMILY.has(s["machine"]) else (Defs.items[s["item"]]["color"] as Color).lightened(0.3)
+	var item: String = s["item"]
+	return Tower.colour_of(Instruments.TABLE[item]["family"]) if Instruments.has(item) else (Defs.items[item]["color"] as Color).lightened(0.3)
 
 
 # ---------------------------------------------------------------- saving
@@ -215,6 +228,9 @@ func _on_loaded() -> void:
 	if progress != null and progress.get("section") != null:
 		for i in mini(int(progress.section), Defs.elevator.size()):
 			_count_shipment(Defs.elevator[i].get("ship", {}))
+		if int(progress.section) < Defs.elevator.size():
+			for k in int(progress.get("cabin") if progress.get("cabin") != null else 0):
+				_on_cabin(int(progress.section), k)
 	var have: Dictionary = _shipped.duplicate()
 	for b: Building in World.buildings.values():
 		for buf: Dictionary in [b.inv, b.inbuf, b.outbuf]:

@@ -33,8 +33,10 @@ const APART := 60.0 / 104.0 * 4.0
 const FINAL := 6
 const TRAIL := 620.0
 
-## Cabins under way: [seconds from the start of the shipment to lift-off, colour].
+## Cabins under way: [seconds from the start of the shipment to lift-off, colour, size].
 var _cabins: Array = []
+## The ride completes a shipment, so the lamps of its stage come on with it.
+var _completes: bool = false
 var _since: float = -1.0
 ## Stage -> height of its bottom. One more entry for the top.
 var _floors: Array = [0.0]
@@ -53,9 +55,9 @@ func height(sections: int) -> float:
 	return _floors[clampi(sections, 0, STAGES.size())]
 
 
-## Lift-off times of a shipment, in seconds after it was sent.
-static func launches(index: int) -> Array:
-	if index != FINAL:
+## Lift-off times of a shipment, in seconds after it was sent. Only its last load is `complete`.
+static func launches(index: int, complete: bool = true) -> Array:
+	if index != FINAL or not complete:
 		return [CHARGE]
 	return range(FAMILY.size()).map(func(i: int) -> float: return CHARGE + 0.7 + i * APART)
 
@@ -64,16 +66,27 @@ static func colour_of(index: int) -> Color:
 	return FAMILY[index] if index >= 0 and index < FAMILY.size() else Color(1.0, 0.95, 0.85)
 
 
-func start_ride(index: int) -> void:
+func start_ride(index: int, complete: bool = true) -> void:
 	_cabins = []
-	var at := launches(index)
+	_completes = complete
+	var at := launches(index, complete)
 	for i in at.size():
-		_cabins.append([at[i], colour_of(i if index == FINAL else index)])
+		_cabins.append([at[i], colour_of(i if index == FINAL and complete else index), 1.0])
+	_since = -1.0
+
+
+## A small cabin in the colour of a family. It does not get in the way of a large one.
+func start_small(family: int) -> void:
+	if riding():
+		return
+	_cabins = [[CHARGE, colour_of(family), 0.62]]
+	_completes = false
 	_since = -1.0
 
 
 func stop_ride() -> void:
 	_cabins = []
+	_since = -1.0
 
 
 func riding() -> bool:
@@ -88,11 +101,12 @@ func collect(view: WorldView, out: Array, b: Building, sections: int, share: flo
 		if _since < 0.0:
 			_since = view.clock
 		ride = view.clock - _since
-		if ride < CHARGE:
+		if ride < CHARGE and _completes:
 			# The new light comes on as the cabin leaves.
 			shipped -= 1
 		if ride > float(_cabins.back()[0]) + RIDE + 1.0:
 			_cabins = []
+			_since = -1.0
 	if sections <= 0 and share < 0.0:
 		return
 	var foot := view.cell_pos(b.centre(), float(b.level))
@@ -314,9 +328,9 @@ func _ride(ci: CanvasItem, view: WorldView, turn: int, foot: Vector2, top: float
 		if k >= 1.0:
 			continue
 		var pulse := 0.85 + 0.15 * sin(view.clock * 9.0)
-		Pictures.draw(ci, Pictures.SOFT, spot - Vector2(0, 32), Vector2(330, 330) * (0.6 + 0.4 * warm), Color(col, 0.6 * warm * pulse))
-		Art.draw_sprite(ci, "monorail_trainBox", turn, view.rot, spot, Color(1.0 + 0.2 * warm, 1.0 + 0.2 * warm, 1.0 + 0.2 * warm), 0.85)
-		Pictures.draw(ci, Pictures.SOFT, spot - Vector2(0, 34), Vector2(110, 90), Color(col.lightened(0.6), 0.38 * warm * pulse))
+		Pictures.draw(ci, Pictures.SOFT, spot - Vector2(0, 32), Vector2(330, 330) * (0.6 + 0.4 * warm) * float(c[2]), Color(col, 0.6 * warm * pulse))
+		Art.draw_sprite(ci, "monorail_trainBox", turn, view.rot, spot, Color(1.0 + 0.2 * warm, 1.0 + 0.2 * warm, 1.0 + 0.2 * warm), 0.85 * float(c[2]))
+		Pictures.draw(ci, Pictures.SOFT, spot - Vector2(0, 34) * float(c[2]), Vector2(110, 90) * float(c[2]), Color(col.lightened(0.6), 0.38 * warm * pulse))
 		if t > 0.0:
 			Pictures.draw(ci, Pictures.SOFT, spot + Vector2(0, 8), Vector2(76, 110), Color(col.lightened(0.6), 0.9))
 

@@ -1,5 +1,5 @@
 extends RefCounted
-## Miners and recipe machines: rates, buffers, recipes, fluids, overdrive, saving and descriptions.
+## Miners and recipe machines: rates, buffers, recipes, fluids, saving and descriptions.
 
 var fails: int = 0
 var m: Object
@@ -47,13 +47,12 @@ func run(_main: Node) -> bool:
 	World.terrain.fill(World.T.GROUND)
 	World.deposits.clear()
 	World.flags.erase("power_grid")
-	World.flags.erase("overdrive")
 	_defs()
 	_clear()
 	_miners()
 	_single()
 	_recipes()
-	_overdrive()
+	_large_miner()
 	_words()
 	_saving()
 	return fails == 0
@@ -163,25 +162,24 @@ func _recipes() -> void:
 	_clear()
 
 
-func _overdrive() -> void:
-	var b := World.place("t_solo", o, 0, 0, true)
-	World.insert(b, "t_a", 9)
-	check(not m.set_overdrive(b, true), "overdrive needs its milestone")
-	equal(m.actions(b).size(), 1, "no overdrive action yet")
-	World.flags["overdrive"] = true
-	equal(m.actions(b)[1], {"id": "overdrive", "label": "Overdrive on"}, "overdrive action")
-	Sim.step(1)
-	equal(m.draw_of(b), 4.0, "normal draw")
-	m.do_action(b, "overdrive")
-	equal(m.draw_of(b), 8.0, "double draw")
-	equal(m.actions(b)[1]["label"], "Overdrive off", "overdrive can be switched off")
-	equal(m.rate_text(b), "90 per minute", "overdriven rate")
-	Sim.step(39)
-	# 0.1 s at normal speed and 3.9 s at 1.5: 5.95 s of work, just short of three cycles.
-	equal(int(b.outbuf["t_plate"]), 4, "overdrive: almost three cycles")
-	Sim.step(1)
-	equal(int(b.outbuf["t_plate"]), 6, "overdrive: three cycles")
-	World.flags.erase("overdrive")
+## With per_cell a miner is as fast as the deposit under it is large; other ore under it does not count.
+func _large_miner() -> void:
+	World.deposits.clear()
+	Defs.add_building("t_deep", {"class": "miner", "size": Vector2i(2, 2), "needs_deposit": ["t_ore", "t_fluid"], "capacity": 100, "params": {"rate": 1.0, "per_cell": true}})
+	for x in 3:
+		var c := o + Vector2i(x * 4, 0)
+		for y in x + 1:
+			World.deposits[c + Vector2i(y % 2, y / 2)] = {"item": "t_ore", "quality": 1, "found": true, "quality_known": true}
+	World.deposits[o + Vector2i(8, 0)]["quality"] = 2
+	World.deposits[o + Vector2i(9, 1)] = {"item": "t_fluid", "quality": 2, "found": true, "quality_known": true}
+	var ms: Array = []
+	for x in 3:
+		ms.append(World.place("t_deep", o + Vector2i(x * 4, 0), 0, 0, true))
+	Sim.step(41)
+	for x in 3:
+		equal(int(ms[x].outbuf.get("t_ore", 0)), [4, 8, 16][x], "a large miner on %d cells" % (x + 1))
+	check(m.describe(ms[2]).contains("3 of its 4 cells are on it"), "it says how many cells count: %s" % m.describe(ms[2]))
+	World.deposits.clear()
 	_clear()
 
 

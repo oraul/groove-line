@@ -6,7 +6,7 @@ extends Node
 ## Every built piece has one lane (a bridge has two), see logistics/lane.gd. Items keep GAP cells between
 ## them. Each tick the lanes are worked through from the end of a line to its start, so a whole queue
 ## moves up at once. A full lane simply does not let the next item in; nothing is ever dropped.
-## A belt of speed 1 carries 1 / GAP = 4 items a second.
+## A belt of speed 1 carries 1 / GAP = 2 items a second.
 ##
 ## Saved with each building in Building.data:
 ##   items, items2   the items on it (items2: the lower lane of a bridge)
@@ -29,7 +29,7 @@ const Router := preload("res://src/systems/logistics/router.gd")
 
 const CLASSES := ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift"]
 ## Distance between items, in cells.
-const GAP := 0.25
+const GAP := 0.5
 ## Where the first item waits when it cannot go on, measured back from the end of the lane.
 const REST := 0.125
 const FAR := 99.0

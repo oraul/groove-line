@@ -27,8 +27,10 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 - `src/view/world_view.gd`: class WorldView, the camera and renderer.
 - `src/data/stories.gd` has the texts of events, radio and discoveries, `src/data/chatter.gd` what
   astronauts say and what goes into their stories.
+- `src/data/old_saves.gd`: renames what is gone when an older save is read. Add an id there when you remove one.
 - `src/data/content.gd`: all items, recipes, buildings, milestones, tiers, elevator sections, biomes.
-- `src/view/tokens.gd`: draws every item in code, chosen by `shape`; an instrument or a set has its own id as shape. Two
+- `src/view/tokens.gd`: draws every item in code, chosen by `shape`; an instrument or a set has its own id as shape, and an
+  instrument is what has a row in `src/data/instruments.gd` (ask `Art.is_instrument(id)`). Two
   items that share a shape need clearly different colours (`tests/tokens.gd`).
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
   has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, progress,
@@ -64,7 +66,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose, `data.clearing` = being emptied |
 | pile | core | loose goods on the ground, id `loose_pile`; made by `World.drop_loose`, gone when empty, pushed aside by `World.place` |
 | elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
-| miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
+| miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); params.per_cell = true counts the rate for every deposit cell of that item under it; out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
 | machine | machines | machine = recipe group key; power; ports (one "in" per input, "out" per output; kind pipe for fluids); params.speed (default 1) |
 | generator | power | gen; params.fuel = {item: seconds one unit burns} (empty = needs no fuel, e.g. solar) |
 | battery | power | params.store (energy units) |
@@ -95,7 +97,7 @@ Fixed ids other code relies on. Items: iron_ore, copper_ore, limestone, coal, su
 quartz, crude_oil (fluid), water (fluid), wood, crops, ration, meal, drinking_water (a solid, bottled).
 Buildings: hub, elevator, landing_pad. Flags set by milestones (`World.flags`): scanner (0.2),
 power_grid (2.2), map_canyons (2.7), map_tar (3.3), rescue (3.6), better_meals (4.6), map_frost (5.7),
-map_highlands (6.5), overdrive (7.4). Biome indices: 0 red plains, 1 canyons, 2 tar basin,
+map_highlands (6.5). Biome indices: 0 red plains, 1 canyons, 2 tar basin,
 3 frost flats, 4 crystal highlands.
 
 Power rule: until the flag `power_grid` is set every machine counts as powered. After it, a building
@@ -159,11 +161,17 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
 - progress: `available() -> Array` of milestone ids that can be shown now, `can_buy(id) -> Dictionary`
   `{ok, reason}`, `buy(id) -> bool`, `tier_open(tier: int) -> bool`,
-  `elevator_status() -> Dictionary` `{section: int, name: String, stage: "site" | "build" | "ship" | "done", wants: Dictionary}`.
-  Signals: `milestone_bought(id)`, `section_built(index)`, `shipment_sent(index)`, `game_won()`.
+  `elevator_status() -> Dictionary` `{section: int, name: String, stage: "site" | "build" | "ship" | "done", wants: Dictionary, cabin: int, cabins: int}`
+  (a shipment with `cabins` in its elevator row goes up in that many loads; `wants` is the current one),
+  `orbit_status()` the small request beside it, `{item, n, left, sent}` or `{}`. The elevator's `b.wants` holds both; the
+  tower is served first (progress/orbit.gd). What each instrument plays and says is in `src/data/instruments.gd`.
+  Signals: `milestone_bought(id)`, `section_built(index)`, `shipment_sent(index)` (the last load), `cabin_sent(index, part, parts)`
+  (the loads before it), `small_sent(item, n)`, `game_won()`.
 - explore: `scannable() -> Array` (item ids), `scan(astronaut, item: String)`, `pings: Array` of
   `{cell: Vector2i, item: String, born: float}` for the HUD to point at.
-- audio: `sfx(name: String)`, `play_phrase(section: int)`, `factory_music`.
+- audio: `sfx(name: String)`, `play_phrase(section: int, part = 0, parts = 1)`, `play_own(item)` (an instrument alone) and
+  `play_first(item, machine)` (four notes in the voice of an item, and the tower's answer when it is an instrument); both
+  wait for music under way, `factory_music`.
 - weather: `is_night()`, `is_storm()`, `daylight()`, `storm_strength()` (0..1), `solar_factor()`, `walk_factor()`,
   `sight_factor()`, `cold_at(cell)` (0..1), `time_text()`, `weather_text()`. All cheap. The schedule follows from the
   seed. Tests: `force_storm(after, length)`, `force_meteor(key)`.
@@ -179,8 +187,8 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - machines: signal `made(b, item, n)` when a cycle is finished.
 - firsts: the first instrument and set of each kind. `items() -> Array` (every id that counts), `is_instrument(id)`,
   `day_of(id) -> int` (day it was first made, 0 = never, -1 = before the colony kept count), `made(id)`, `shipped(id)`.
-  Signal: `first_made(id, b)`. An item counts by its shape or because a building of the category "instruments" makes it.
-- audio also has `play_first(item, machine)`, four notes in the voice of an item.
+  Signal: `first_made(id, b)`. An item counts by its shape or because a building of the category "instruments" makes it. Its
+  show is the only one for a first: camera, banner, rings at the bench and the tower, `audio.play_first`.
 - fx: looks only, never the simulation. `burst(cell, kind)`, `shake(strength, seconds)` (nobody else writes
   `view.shake`), `glide_to(cell, seconds)`, `busy()` (a show has the camera: hold back cards), `reduce_motion`.
 - coach: `current()` the step on show, `explainer()` the open explanation.

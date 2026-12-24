@@ -18,7 +18,7 @@ func setup(main: Node) -> void:
 		_belts(main)
 		return
 	var few: bool = main.args.get("only", "") == "instruments"
-	var ids: Array = Defs.items.keys().filter(func(id: String) -> bool: return not few or Tokens.is_instrument(id) and not id.begins_with("tuned_") or Tokens.CASES.has(Tokens.shape_of(id)))
+	var ids: Array = Defs.items.keys().filter(func(id: String) -> bool: return not few or Tokens.is_instrument(id) or Tokens.CASES.has(Tokens.shape_of(id)))
 	var cols := 5 if few else 8
 	var cell := Vector2(720.0 / cols, 190.0 if few else 104.0)
 	var sheet := Control.new()
@@ -45,7 +45,7 @@ func _belts(main: Node) -> void:
 		World.remove(World.buildings[id], false)
 	main.view.reload()
 	Belts.register()
-	var ids: Array = Tokens.INSTRUMENTS + Tokens.CASES.keys()
+	var ids: Array = Tokens.instruments() + Tokens.CASES.keys()
 	ids.erase("instrument")
 	for i in ids.size():
 		var at := World.start_cell + Vector2i((i % 2) * 5 - 5, i / 2 - 6)

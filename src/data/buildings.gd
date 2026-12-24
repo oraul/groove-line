@@ -90,19 +90,19 @@ static func _extraction(all: Dictionary) -> void:
 		"sprite": "machine_barrelLarge", "sprite_scale": 1.6, "capacity": 30, "on_rough": true, "power": 6.0, "build_time": 8.0,
 		"needs_deposit": ORES.duplicate(), "cost": {"steel_plate": 6, "steel_beam": 3, "iron_rod": 6},
 		"ports": [_out(0, 0, 0)], "params": {"rate": 1.0}})
-	_add(all, "miner_3", "Miner Mk3", "extraction", "miner", "A heavy drill, four times as fast as the first miner.", {
+	_add(all, "miner_3", "Miner Mk3", "extraction", "miner", "A heavy drill. The more ore under it, the faster it digs.", {
 		"size": Vector2i(2, 2), "sprite": "rocket_baseB", "sprite_scale": 1.55, "capacity": 50, "on_rough": true, "power": 16.0, "build_time": 16.0,
 		"needs_deposit": ORES.duplicate(), "cost": {"motor": 6, "frame": 4, "steel_plate": 20},
-		"ports": [_out(1, 0, 0)], "params": {"rate": 2.0}})
+		"ports": [_out(1, 0, 0)], "params": {"rate": 1.5, "per_cell": true}})
 	_add(all, "water_pump", "Water pump", "extraction", "miner", "Pumps water from the ground. Lead it on with pipes.", {
 		"sprite": "pipe_ringHighEnd", "tint": Color("8fcfff"), "capacity": 20, "on_rough": true, "power": 2.0, "build_time": 4.0,
 		"needs_deposit": ["water"], "cost": {"iron_plate": 3, "copper_ingot": 3},
-		"ports": [_out(0, 0, 0, "pipe")], "params": {"rate": 0.8}})
-	_add(all, "big_pump", "Deep water pump", "extraction", "miner", "Pumps four times as much water.", {
+		"ports": [_out(0, 0, 0, "pipe")], "params": {"rate": 1.0}})
+	_add(all, "big_pump", "Deep water pump", "extraction", "miner", "A large pump. The more water under it, the faster it pumps.", {
 		"size": Vector2i(2, 2), "sprite": "machine_barrelLarge", "sprite_scale": 2.9, "tint": Color("7fb8ff"),
 		"capacity": 60, "on_rough": true, "power": 10.0, "build_time": 12.0,
 		"needs_deposit": ["water"], "cost": {"steel_plate": 15, "steel_beam": 5, "copper_plate": 15},
-		"ports": [_out(1, 0, 0, "pipe")], "params": {"rate": 3.2}})
+		"ports": [_out(1, 0, 0, "pipe")], "params": {"rate": 1.5, "per_cell": true}})
 	_add(all, "oil_well", "Oil well", "extraction", "miner", "Pumps crude oil from a tar deposit.", {
 		"size": Vector2i(2, 2), "sprite": "rocket_baseA", "sprite_scale": 1.5, "tint": Color("b89a90"),
 		"capacity": 60, "on_rough": true, "power": 12.0, "build_time": 14.0,
@@ -115,12 +115,12 @@ static func _production(all: Dictionary) -> void:
 		"sprite": "machine_generator", "sprite_scale": 1.45, "power": 4.0, "build_time": 4.0, "cost": {"iron_plate": 3},
 		"ports": [_in(0, 0, 2), _out(0, 0, 0)]})
 	_machine(all, "foundry", "Foundry", "smelting", "foundry", "Melts two materials into one stronger metal.", {
-		"size": Vector2i(2, 2), "sprite": "rocket_finsB", "sprite_scale": 1.8, "power": 10.0, "build_time": 10.0, "capacity": 16,
+		"size": Vector2i(2, 2), "sprite": "rocket_finsB", "sprite_scale": 1.8, "power": 16.0, "build_time": 10.0, "capacity": 16,
 		"cost": {"iron_plate": 25, "concrete": 25, "copper_plate": 10},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _out(1, 0, 0)]})
-	_machine(all, "alloy_furnace", "Alloy furnace", "smelting", "foundry", "A foundry that works twice as fast.", {
-		"size": Vector2i(2, 2), "sprite": "rocket_finsA", "sprite_scale": 1.8, "tint": Color("ffd27a"), "power": 24.0, "build_time": 16.0, "capacity": 24,
-		"cost": {"motor": 6, "steel_plate": 30, "concrete": 60}, "params": {"speed": 2.0},
+	_machine(all, "alloy_furnace", "Alloy furnace", "smelting", "foundry", "A foundry that works three times as fast.", {
+		"size": Vector2i(2, 2), "sprite": "rocket_finsA", "sprite_scale": 1.8, "tint": Color("ffd27a"), "power": 28.0, "build_time": 16.0, "capacity": 24,
+		"cost": {"motor": 6, "steel_plate": 30, "concrete": 60}, "params": {"speed": 3.0},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _out(1, 0, 0)]})
 	_machine(all, "workbench", "Workbench", "production", "workbench", "Makes simple parts by hand. Slow, but needs no power.", {
 		"sprite": "desk_computerCorner", "sprite_scale": 1.15, "build_time": 4.0, "cost": {"iron_ingot": 10, "copper_ingot": 4},
@@ -133,11 +133,11 @@ static func _production(all: Dictionary) -> void:
 		"cost": {"steel_plate": 16, "iron_rod": 20, "concrete": 20},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _out(1, 0, 0)]})
 	_machine(all, "refinery", "Refinery", "production", "refinery", "Turns oil into plastic, membranes and fuel.", {
-		"size": Vector2i(2, 2), "sprite": "rocket_sidesB", "sprite_scale": 1.7, "power": 18.0, "build_time": 14.0, "capacity": 20,
+		"size": Vector2i(2, 2), "sprite": "rocket_sidesB", "sprite_scale": 1.7, "power": 30.0, "build_time": 14.0, "capacity": 20,
 		"cost": {"frame": 5, "steel_plate": 25, "copper_plate": 20},
 		"ports": [_in(0, 0, 2, "pipe"), _in(0, 1, 2), _out(1, 0, 0), _out(1, 1, 0, "pipe")]})
-	_machine(all, "manufacturer", "Manufacturer", "production", "manufacturer", "Joins three or four parts into advanced ones.", {
-		"size": Vector2i(3, 2), "sprite": "hangar_largeB", "sprite_scale": 0.97, "power": 32.0, "build_time": 20.0, "capacity": 20,
+	_machine(all, "manufacturer", "Manufacturer", "production", "manufacturer", "Joins three or four parts into one, and builds organs.", {
+		"size": Vector2i(3, 2), "sprite": "hangar_largeB", "sprite_scale": 0.97, "power": 60.0, "build_time": 20.0, "capacity": 20,
 		"cost": {"frame": 12, "steel_plate": 40, "copper_wire": 60, "plastic": 30},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _in(1, 0, 3), _in(1, 1, 1), _out(2, 0, 0)]})
 	_machine(all, "crop_dome", "Crop dome", "production", "crop_dome", "Grows crops from water.", {
@@ -179,7 +179,7 @@ static func _production(all: Dictionary) -> void:
 
 
 static func _instruments(all: Dictionary) -> void:
-	_machine(all, "bell_foundry", "Bell foundry", "instruments", "bell_foundry", "Casts bells, chimes and cymbals.", {
+	_machine(all, "bell_foundry", "Bell foundry", "instruments", "bell_foundry", "Makes bells, chimes, cymbals and xylophones.", {
 		"size": Vector2i(2, 2), "sprite": "rocket_topB", "sprite_scale": 1.9, "tint": Color("ffd890"), "power": 8.0, "build_time": 10.0,
 		"cost": {"iron_plate": 25, "copper_plate": 20, "iron_rod": 15},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _out(1, 0, 0)]})
@@ -187,22 +187,18 @@ static func _instruments(all: Dictionary) -> void:
 		"size": Vector2i(2, 2), "sprite": "rocket_fuelA", "sprite_scale": 2.1, "tint": Color("ff8a80"), "power": 14.0, "build_time": 12.0,
 		"cost": {"frame": 6, "steel_plate": 25, "plastic": 20},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _in(0, 0, 3), _out(1, 0, 0)]})
-	_machine(all, "luthier_bench", "Luthier bench", "instruments", "luthier_bench", "Builds guitars, violins, banjos and pianos.", {
+	_machine(all, "luthier_bench", "Luthier bench", "instruments", "luthier_bench", "Builds guitars, violins, banjos, pianos, harps and accordions.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_smallB", "sprite_scale": 0.95, "tint": Color("d89a60"), "power": 16.0, "build_time": 14.0, "capacity": 20,
 		"cost": {"board": 30, "frame": 8, "steel_plate": 25},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _in(0, 0, 3), _in(0, 1, 1), _out(1, 0, 0)]})
-	_machine(all, "brass_workshop", "Brass workshop", "instruments", "brass_workshop", "Builds trumpets and horns.", {
-		"size": Vector2i(2, 2), "sprite": "hangar_roundB", "sprite_scale": 1.68, "tint": Color("ffe07a"), "power": 20.0, "build_time": 16.0, "capacity": 16,
+	_machine(all, "brass_workshop", "Brass workshop", "instruments", "brass_workshop", "Builds trumpets, French horns and saxophones.", {
+		"size": Vector2i(2, 2), "sprite": "hangar_roundB", "sprite_scale": 1.68, "tint": Color("ffe07a"), "power": 32.0, "build_time": 16.0, "capacity": 16,
 		"cost": {"motor": 8, "brass_ingot": 40, "frame": 10},
-		"ports": [_in(0, 0, 2), _in(0, 1, 2), _out(1, 0, 0)]})
+		"ports": [_in(0, 0, 2), _in(0, 1, 2), _in(0, 0, 3), _out(1, 0, 0)]})
 	_machine(all, "electronics_studio", "Electronics studio", "instruments", "electronics_studio", "Builds electric guitars, electric pianos and synthesizers.", {
-		"size": Vector2i(3, 2), "sprite": "hangar_largeB", "sprite_scale": 0.97, "tint": Color("b8a0ff"), "power": 36.0, "build_time": 22.0, "capacity": 24,
+		"size": Vector2i(3, 2), "sprite": "hangar_largeB", "sprite_scale": 0.97, "tint": Color("b8a0ff"), "power": 80.0, "build_time": 22.0, "capacity": 24,
 		"cost": {"circuit": 30, "motor": 15, "frame": 20, "plastic": 60},
 		"ports": [_in(0, 0, 2), _in(0, 1, 2), _in(1, 0, 3), _in(1, 1, 1), _out(2, 0, 0)]})
-	_machine(all, "tuning_station", "Tuning station", "instruments", "tuning_station", "Tunes a finished instrument.", {
-		"sprite": "gate_simple", "sprite_scale": 1.2, "tint": Color("a0f0e8"), "power": 10.0, "build_time": 10.0, "capacity": 6,
-		"cost": {"motor": 4, "steel_plate": 20, "copper_wire": 30},
-		"ports": [_in(0, 0, 2), _out(0, 0, 0)]})
 	_machine(all, "packing_station", "Packing station", "instruments", "packing_station", "Packs instruments into sets.", {
 		"size": Vector2i(2, 2), "sprite": "structure_closed", "sprite_scale": 1.75, "power": 6.0, "build_time": 10.0, "capacity": 6,
 		"cost": {"iron_plate": 40, "iron_rod": 30, "concrete": 20},
@@ -277,11 +273,11 @@ static func _storage(all: Dictionary) -> void:
 static func _power(all: Dictionary) -> void:
 	_add(all, "coal_generator", "Coal generator", "power", "generator", "Burns coal to make power.", {
 		"size": Vector2i(2, 2), "sprite": "machine_generatorLarge", "sprite_scale": 1.6, "gen": 40.0, "capacity": 20, "build_time": 10.0,
-		"cost": {"iron_plate": 30, "copper_plate": 20, "concrete": 15}, "params": {"fuel": {"coal": 6.0}},
+		"cost": {"iron_plate": 30, "copper_plate": 20, "concrete": 15}, "params": {"fuel": {"coal": 4.0}},
 		"ports": [_in(0, 0, 2)]})
 	_add(all, "fuel_generator", "Fuel generator", "power", "generator", "Burns fuel to make a lot of power.", {
-		"size": Vector2i(2, 2), "sprite": "machine_generatorLarge", "sprite_scale": 1.6, "tint": Color("ff9a88"), "gen": 120.0, "capacity": 40, "build_time": 16.0,
-		"cost": {"frame": 10, "steel_plate": 30, "plastic": 20}, "params": {"fuel": {"fuel": 2.0}},
+		"size": Vector2i(2, 2), "sprite": "machine_generatorLarge", "sprite_scale": 1.6, "tint": Color("ff9a88"), "gen": 200.0, "capacity": 40, "build_time": 16.0,
+		"cost": {"frame": 10, "steel_plate": 30, "plastic": 20}, "params": {"fuel": {"fuel": 3.0}},
 		"ports": [_in(0, 0, 2, "pipe")]})
 	_add(all, "solar_panel", "Solar panel", "power", "generator", "Makes a little power from sunlight. Needs no fuel.", {
 		"sprite": "platform_low", "sprite_scale": 1.0, "tint": Color("6a86e8"), "gen": 15.0, "build_time": 6.0,

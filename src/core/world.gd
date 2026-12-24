@@ -25,6 +25,7 @@ signal world_reset()
 ## Emitted after a saved game has been read in, once every system has had load_state.
 signal world_loaded()
 
+const OldSaves := preload("res://src/data/old_saves.gd")
 const W := 300
 const H := 300
 enum T { GROUND, ROUGH, ROCK, CLIFF, PIT }
@@ -64,7 +65,7 @@ var _next_id: int = 1
 var unlocked_buildings: Dictionary = {}
 var unlocked_recipes: Dictionary = {}
 var milestones_done: Dictionary = {}
-## Free-form switches set by milestones and systems, e.g. "overdrive".
+## Free-form switches set by milestones and systems, e.g. "scanner".
 var flags: Dictionary = {}
 ## Where the colony started; the camera opens here.
 var start_cell := Vector2i(W / 2, H / 2)
@@ -725,6 +726,7 @@ func save_dict() -> Dictionary:
 func load_dict(d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 2:
 		return false
+	d = OldSaves.upgrade(d)
 	reset(int(d["seed"]))
 	tick = int(d["tick"])
 	Sim.time = float(d.get("time", 0.0))

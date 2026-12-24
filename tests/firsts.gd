@@ -190,6 +190,15 @@ func _shipping() -> void:
 	Defs.elevator = [{"name": "A", "cost": {}, "ship": {"t_kazoo": 4, "t_plate": 9}, "phrase": []}]
 	f._on_shipment(0)
 	check(f.shipped("t_kazoo") == 4 and f.shipped("t_plate") == 0, "shipped instruments are counted")
+	Defs.elevator = [{"name": "A", "cost": {}, "ship": {"t_kazoo": 7}, "cabins": 3, "phrase": []}]
+	var progress := Sim.sys("progress")
+	progress.cabin_sent.emit(0, 0, 3)
+	check(f.shipped("t_kazoo") == 6, "each cabin counts when it goes up")
+	progress.cabin_sent.emit(0, 1, 3)
+	progress.shipment_sent.emit(0)
+	check(f.shipped("t_kazoo") == 11, "and all of them make the shipment (%d)" % f.shipped("t_kazoo"))
+	progress.small_sent.emit("bell", 2)
+	check(f.shipped("bell") == 2, "small requests count as well")
 	Defs.elevator = before
 
 

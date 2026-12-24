@@ -19,7 +19,7 @@ func check(cond: bool, what: String) -> void:
 
 func run(_main: Node) -> bool:
 	check(absf(gap(Color("e3a03a"), Color("c9861a")) - 9.8) < 0.3, "the distance of colours is measured right")
-	for shape in Tokens.GOODS + Tokens.INSTRUMENTS + Tokens.CASES.keys():
+	for shape in Tokens.GOODS + Tokens.instruments() + Tokens.CASES.keys():
 		var pen := Tokens.Pen.new(Color.RED)
 		check(Tokens.CASES.has(shape) or pen.has_method("_shape_" + shape), "'%s' has a drawing" % shape)
 		pen.draw(shape)
@@ -40,8 +40,6 @@ func _apart(own: Dictionary, set_name: String) -> void:
 	var items := Content.items()
 	var groups := {}
 	for id in items:
-		if id.begins_with("tuned_"):
-			continue  # told apart by their gold note
 		var shape := "case" if Tokens.CASES.has(items[id]["shape"]) else String(items[id]["shape"])
 		check(shape != "instrument", "the instrument '%s' has a shape of its own" % id)
 		groups.get_or_add(shape, []).append(id)
@@ -56,10 +54,8 @@ func _apart(own: Dictionary, set_name: String) -> void:
 func _names() -> void:
 	Defs.add_item("t_thing", {"shape": "box"})
 	Defs.add_item("t_lute", {"shape": "instrument"})
-	Defs.add_item("tuned_banjo", {"shape": "instrument"})
 	Defs.add_item("t_case", {"shape": "drum_kit"})
 	Defs.add_item("t_crate", {"shape": "orchestra_crate"})
-	check(Tokens.shape_of("tuned_banjo") == "banjo", "a tuned one looks like the plain one")
 	check(Tokens.shape_of("t_lute") == "instrument" and Tokens.is_instrument("t_lute"), "one without a drawing gets the plain one")
 	check(not Tokens.is_instrument("t_thing") and not Tokens.is_instrument("t_case") and Tokens.is_set("t_case"), "a set is not an instrument")
 	check(not Tokens.is_set("t_crate"), "the empty crate is no set")

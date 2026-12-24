@@ -97,7 +97,6 @@
   "train_engine": {"SW": "SE", "NE": "NW"},
   "train_tank": {"SW": "SE", "NW": "=SE", "NE": "SE"},
   "tube_bender": {"SW": "SE", "NE": "NW"},
-  "tuning_station": {"SW": "SE", "NW": "=SE", "NE": "SE"},
   "walkway": {"SW": "SE", "NW": "=SE", "NE": "SE"},
   "wall": {"SW": "SE", "NW": "=SE", "NE": "SE"},
   "wall_corner": {"NW": "SE"},

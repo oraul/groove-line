@@ -100,9 +100,10 @@ func grouped(all: Dictionary) -> Array:
 static func group_of(item: String) -> String:
 	if ["ration", "meal", "drinking_water", "crops"].has(item):
 		return "food"
-	match Defs.items.get(item, {}).get("shape", ""):
-		"instrument": return "instruments"
-		"ore": return "raw"
+	if Art.is_instrument(item):
+		return "instruments"
+	if Defs.items.get(item, {}).get("shape", "") == "ore":
+		return "raw"
 	return "raw" if Defs.items.get(item, {}).has("scan") or item == "wood" else "parts"
 
 

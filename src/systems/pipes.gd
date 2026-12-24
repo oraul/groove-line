@@ -10,7 +10,7 @@ extends Node
 const Shapes := preload("res://src/systems/logistics/shapes.gd")
 const CLASSES := ["pipe", "valve"]
 ## Units a second through one network, unless the pipe's params.flow says otherwise.
-const FLOW := 6.0
+const FLOW := 8.0
 
 
 class Net extends RefCounted:

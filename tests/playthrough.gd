@@ -5,6 +5,8 @@ extends RefCounted
 const Game := preload("res://tests/play/game.gd")
 const SAVE_AT := "power"
 const LAST := "first_shipment"
+## Seconds. Something small goes up between the big shipments.
+const LONGEST_SILENCE := 900.0
 
 
 func run(main: Node) -> bool:
@@ -13,6 +15,11 @@ func run(main: Node) -> bool:
 		return false
 	if g.collapses > 0 or g.deaths > 0:
 		printerr("  FAIL: %d astronauts collapsed and %d died in a colony that did everything right" % [g.collapses, g.deaths])
+		return false
+	var silence := g.longest_silence()
+	print("  longest time without music after section 1: %d:%02d" % [int(silence) / 60, int(silence) % 60])
+	if silence > LONGEST_SILENCE:
+		printerr("  FAIL: too long without music")
 		return false
 	print("  again, with a save and load on the way")
 	main.new_game(1)

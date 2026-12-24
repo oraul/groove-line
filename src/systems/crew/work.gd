@@ -782,13 +782,20 @@ static func solid(item: String) -> bool:
 	return not Defs.items.get(item, {}).get("fluid", false)
 
 
+## What a building waits for by hand. What orbit asks for goes up even while the player holds the parts of the tower back.
+static func _awaited(b: Building) -> Dictionary:
+	if not b.data.get("hold", false):
+		return b.wants.duplicate()
+	var small: String = b.data.get("orbit", "")
+	return {small: int(b.wants[small])} if b.wants.has(small) else {}
+
+
 ## What a building could use soon: {item: n}, leaving out what is already on the way.
 func demand(b: Building) -> Dictionary:
 	var out := {}
-	if not b.built or b.remove_marked or b.data.get("hold", false):
+	if not b.built or b.remove_marked:
 		return out
-	for k in b.wants:
-		out[k] = int(b.wants[k])
+	out = _awaited(b)
 	if b.recipe != "" and Defs.recipes.has(b.recipe):
 		var need: Dictionary = Defs.recipes[b.recipe]["in"]
 		for k in need:
@@ -955,11 +962,12 @@ func _rank() -> void:
 	_missed.clear()
 	var waiting: Array = sites.values()
 	for id in active:
-		if active[id].cls() == "elevator" and not active[id].data.get("hold", false):
+		if active[id].cls() == "elevator":
 			waiting.append(active[id])
 	for b in waiting:
-		for item in b.wants:
-			if int(stock.get(item, 0)) < int(b.wants[item]):
+		var wants := _awaited(b)
+		for item in wants:
+			if int(stock.get(item, 0)) < int(wants[item]):
 				_missed[item] = true
 	var wanted := _missed.duplicate()
 	# What goes into a missing part is wanted too, unless there is enough of it already.
