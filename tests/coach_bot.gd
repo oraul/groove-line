@@ -126,6 +126,9 @@ func _do() -> void:
 	var id: String = step["id"]
 	if step["sheet"] == "build":
 		_build()
+	elif step.get("lift", false):
+		if hud.tool == null or hud.tool_confirm() == 0:
+			fail("it cannot be moved: %s" % ("" if hud.tool == null else hud.tool.status()[0]))
 	elif step["sheet"] == "goals":
 		if id.begins_with("buy:") and not Sim.sys("progress").buy(id.trim_prefix("buy:")):
 			fail("Complete does not work")

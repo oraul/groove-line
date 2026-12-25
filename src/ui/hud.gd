@@ -13,11 +13,15 @@ const Gestures := preload("res://src/ui/gestures.gd")
 const Alerts := preload("res://src/ui/alerts.gd")
 const Card := preload("res://src/ui/card.gd")
 const Dialog := preload("res://src/ui/dialog.gd")
+const MoveTool := preload("res://src/ui/move_tool.gd")
+const CopyTool := preload("res://src/ui/copy_tool.gd")
+const HelpBar := preload("res://src/ui/help_bar.gd")
 const Arrivals := preload("res://src/ui/crew/arrivals.gd")
 const SHEETS := {
 	"build": preload("res://src/ui/build_sheet.gd"), "crew": preload("res://src/ui/crew_sheet.gd"),
 	"scan": preload("res://src/ui/scan_sheet.gd"), "stock": preload("res://src/ui/stock_sheet.gd"), "goals": preload("res://src/ui/goals_sheet.gd"),
 	"arrival": preload("res://src/ui/crew/arrival_sheet.gd"),
+	"production": preload("res://src/ui/production_sheet.gd"),
 }
 
 ## Kept clear for the home indicator.
@@ -306,7 +310,7 @@ func _refresh_status() -> void:
 			h.add_child(Kit.label(p[1], 26, p[2]))
 			_status.add_child(h))
 	for k in _bar:
-		var on: bool = k == sheet_name or (k == "remove" and tool != null and tool.mode.begins_with("remove")) \
+		var on: bool = k == sheet_name or (k == "stock" and sheet_name == "production") or (k == "remove" and tool != null and tool.mode.begins_with("remove")) \
 			or (k == "build" and tool != null and tool.def_id != "")
 		var c: Color = Kit.ACCENT if on else Kit.TEXT
 		_bar[k].get_meta("icon").color = c
@@ -468,7 +472,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 # ---------------------------------------------------------------- sheets
 
-## name: "build", "crew", "stock", "scan", "goals" or "arrival" (while candidates wait).
+## name: "build", "crew", "stock", "production", "scan", "goals" or "arrival" (while candidates wait).
 func open_sheet(what: String) -> void:
 	end_tool()
 	close_sheet()
@@ -516,13 +520,13 @@ func close_sheet() -> void:
 
 # ---------------------------------------------------------------- tools
 
-func _enter_tool() -> void:
+func _enter_tool(kind: GDScript = Tool) -> void:
 	end_tool()
 	close_sheet()
 	clear_selection()
 	# The outline is placed for what the camera shows now.
 	_glide = Vector2(-1, -1)
-	tool = Tool.new()
+	tool = kind.new()
 	tool.hud = self
 	tool.view = view
 	view.overlay_painters.append(tool.paint)
@@ -533,6 +537,24 @@ func _enter_tool() -> void:
 func start_tool(def_id: String) -> void:
 	_enter_tool()
 	tool.start_place(def_id, cell_under(Vector2(size.x * 0.5, size.y * 0.45), int(Defs.buildings[def_id]["params"].get("level", 0))))
+	refresh()
+
+
+## Lifts a building: its outline follows the finger until it is confirmed or cancelled.
+func start_move(b: Building) -> void:
+	var can := MoveTool.Move.can_lift(b)
+	if not can["ok"]:
+		notify(can["reason"])
+		return
+	_enter_tool(MoveTool)
+	tool.start_move(b)
+	refresh()
+
+
+## Places more buildings like `b`, with its recipe and filter.
+func start_copy(b: Building) -> void:
+	_enter_tool(CopyTool)
+	tool.start_copy(b, b.centre())
 	refresh()
 
 
@@ -711,7 +733,20 @@ func _astronaut_near(at: Vector2) -> Object:
 	return crew.astronaut_near(at, 0.8) if crew != null and crew.has_method("astronaut_near") else null
 
 
+## A tap on the building whose card is open helps it, like the button there. While it is being helped, nobody
+## walking past takes the tap.
+func _help_again(pos: Vector2) -> bool:
+	var b := building_under(pos)
+	if b == null or b != card.building:
+		return false
+	if not b.data.has("helped") and _astronaut_near(cell_under(pos)) != null:
+		return false
+	return HelpBar.push(b)
+
+
 func select_at(pos: Vector2) -> void:
+	if _help_again(pos):
+		return
 	# The body of an astronaut is above the cell the feet are on.
 	for down in [0.0, 28.0]:
 		var a := _astronaut_near(cell_under(pos + Vector2(0, down) * view.zoom))

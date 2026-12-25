@@ -6,6 +6,7 @@ extends RefCounted
 
 const Words := preload("res://src/systems/coach/words.gd")
 const Facts := preload("res://src/systems/coach/facts.gd")
+const Move := preload("res://src/systems/logistics/move.gd")
 const NONE := Vector2i(-1, -1)
 ## Seconds a goal waits for one item before the advice is to make more of it.
 const SHORT_FOR := 75.0
@@ -13,6 +14,7 @@ const SHORT_FOR := 75.0
 const BUSY := 0.6
 ## Seconds something has to be out of reach before that is a problem, and between two attempts at a belt.
 const FAR_FOR := 30.0
+const MOVE_AGAIN := 60.0
 const TRIED := 120.0
 ## So many pieces in a machine are worth a store of their own.
 const WAITING := 4
@@ -33,6 +35,7 @@ var _in_bring: bool = false
 ## "building item" -> Sim.time since when the crew cannot carry it there, and when a belt for it was last tried.
 var _far: Dictionary = {}
 var _laid: Dictionary = {}
+var _moved_at: float = -1e9
 ## Building id -> Sim.time since when its belt has been stuck.
 var _stuck: Dictionary = {}
 ## "building item" -> id of the store beside it that a belt brings the item to.
@@ -439,13 +442,41 @@ func _apart(b: Building, item: String) -> bool:
 		_far.erase(key)
 		return false
 	if not _far.has(key) or Sim.time < float(_far[key]):
+		# With none in any store it is not the way that is too long.
+		if f.have(item) < int(Defs.recipes[b.recipe]["in"][item]):
+			return false
 		_far[key] = Sim.time
 	return Sim.time - float(_far[key]) >= FAR_FOR
+
+
+## A machine without any belt or pipe costs nothing to move to where its parts are. {} when it has to stay.
+func _closer(b: Building, item: String) -> Dictionary:
+	var ports: Array = b.ports()
+	for i in ports.size():
+		var line := Sim.sys("pipes" if ports[i]["kind"] == "pipe" else "belts")
+		if line != null and line.port_connected(b, i):
+			return {}
+	if not Move.can_lift(b)["ok"] or absf(Sim.time - _moved_at) < MOVE_AGAIN:
+		return {}
+	var spot := f.better_spot(b)
+	if spot == NONE or not Move.check(b, spot, 0, 0)["ok"]:
+		return {}
+	return make("move:%d" % b.id, "Move the %s closer" % Words.thing(b.def_id),
+		"The crew does not carry the %s that far. Tap the %s, choose Move and put it on the marked spot, which costs nothing." % [Words.many(item), Words.thing(b.def_id)],
+		{"target_cell": spot, "building": b.id, "def_id": b.def_id, "lift": true})
+
+
+## Something was moved: the same is not asked for again right away.
+func moved() -> void:
+	_moved_at = Sim.time
 
 
 ## Goods for `to` come from too far away to be carried: a belt from what digs them, or for other goods a belt to a
 ## store beside it, from which the crew can go on. {} when there is no way or it is being tried.
 func bring(item: String, to: Building, seen: Dictionary) -> Dictionary:
+	var way := _closer(to, item)
+	if not way.is_empty():
+		return way
 	var belts := Facts.unlocked("belt")
 	var key := "%d %s" % [to.id, item]
 	# While the crew lays a belt there is time for something else.
@@ -465,7 +496,7 @@ func bring(item: String, to: Building, seen: Dictionary) -> Dictionary:
 	from.sort_custom(func(x: Building, y: Building) -> bool:
 		return x.centre().distance_squared_to(to.centre()) < y.centre().distance_squared_to(to.centre()))
 	var many := Words.many(item)
-	var why := "The %s is too far from the %s to carry them." % [Words.thing(to.def_id), many]
+	var why := "The crew does not carry the %s as far as the %s." % [many, Words.thing(to.def_id)]
 	var end := to
 	if not ore:
 		end = f.belt_store(item, to.centre())

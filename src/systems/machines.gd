@@ -7,15 +7,20 @@ extends Node
 ##   busy         machines: a cycle is running and its inputs have been consumed
 ##   idle         seconds since work last stopped, counted up to IDLE_SHOW
 ##   working      the visible state; World.building_changed is emitted when it flips
+##   helped       seconds it still runs faster because the player tapped it, see production/help.gd
 ##   share, seen  part of the last minute it worked (0..1), and how many seconds of it have been watched
 ##
 ## Unpowered buildings (b.powered == false) run at LOW_POWER speed; the power system sets that flag.
 
 const Words := preload("res://src/systems/production/words.gd")
 const Marks := preload("res://src/systems/production/marks.gd")
+const Help := preload("res://src/systems/production/help.gd")
 
 ## A cycle has just put `n` of `item` into the outputs of `b`. Do nothing heavy here and change nothing.
 signal made(b: Building, item: String, n: int)
+## A cycle has just taken `n` of `item` out of the inputs of `b`, and a miner has just dug `n` of `item`.
+signal used(b: Building, item: String, n: int)
+signal dug(b: Building, item: String, n: int)
 
 enum State { WORKING, NO_RECIPE, STARVED, BLOCKED, NO_DEPOSIT }
 
@@ -107,6 +112,7 @@ func tick(dt: float) -> void:
 		_refresh()
 	for b in _list:
 		var active := _run_miner(b, dt) if b.cls() == "miner" else _run_machine(b, dt)
+		Help.pass_time(b, dt)
 		_show(b, active, dt)
 
 
@@ -139,10 +145,11 @@ func _run_miner(b: Building, dt: float) -> bool:
 	var room := _miner_capacity(b) - int(b.outbuf.get(item, 0))
 	if room <= 0:
 		return false
-	var prog: float = float(b.data.get("prog", 0.0)) + miner_rate(b) * dt
+	var prog: float = float(b.data.get("prog", 0.0)) + miner_rate(b) * Help.factor(b) * dt
 	var n := mini(int(prog + EPS), room)
 	if n > 0:
 		b.outbuf[item] = int(b.outbuf.get(item, 0)) + n
+		dug.emit(b, item, n)
 		prog = 0.0 if n == room else maxf(0.0, prog - n)
 	b.data["prog"] = prog
 	return true
@@ -156,7 +163,7 @@ func _run_machine(b: Building, dt: float) -> bool:
 		if not _start(b, r):
 			return false
 		b.data["prog"] = 0.0
-	var prog: float = float(b.data["prog"]) + dt * speed_of(b)
+	var prog: float = float(b.data["prog"]) + dt * speed_of(b) * Help.factor(b)
 	var time := maxf(0.05, float(r["time"]))
 	while prog >= time - EPS:
 		for k in r["out"]:
@@ -181,6 +188,7 @@ func _start(b: Building, r: Dictionary) -> bool:
 			b.inbuf[k] = left
 		else:
 			b.inbuf.erase(k)
+		used.emit(b, k, int(r["in"][k]))
 	b.data["busy"] = true
 	return true
 
@@ -233,6 +241,24 @@ func _cells_dug(b: Building) -> Array:
 func speed_of(b: Building) -> float:
 	var s: float = float(b.def["params"].get("speed", 1.0))
 	return s if b.powered else s * LOW_POWER
+
+
+# ---------------------------------------------------------------- a hand from the player
+
+## Whether tapping would do anything: only what is at work can be helped.
+func can_help(b: Building) -> bool:
+	if not b.built or b.remove_marked or not (b.cls() == "miner" or b.cls() == "machine"):
+		return false
+	# A machine fed one item at a time rests between two cycles.
+	return state_of(b) == State.WORKING or (b.cls() == "machine" and b.data.get("working", false))
+
+
+## One tap: the building runs faster for a moment. Returns false when there is nothing to help with.
+func help(b: Building) -> bool:
+	if not can_help(b):
+		return false
+	Help.add(b)
+	return true
 
 
 # ---------------------------------------------------------------- state

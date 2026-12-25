@@ -130,7 +130,7 @@ static func all(early: bool = false) -> Array:
 static func _tiers() -> Dictionary:
 	var of_recipe := {}
 	for m in Defs.milestones.values():
-		for r in m["recipes"]:
+		for r in m.get("recipes", []):
 			of_recipe[r] = mini(int(m["tier"]), int(of_recipe.get(r, 99)))
 	var out := {}
 	for r in Defs.recipes:

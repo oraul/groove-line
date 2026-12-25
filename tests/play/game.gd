@@ -186,14 +186,6 @@ func _concrete() -> void:
 	buy("2.2", 900.0)
 
 
-## A coal miner with a generator of its own beside it.
-func coal_power() -> Building:
-	var coal := mine("coal")
-	if failed:
-		return null
-	return join("coal_generator", "", coal, coal.centre() + (hub.centre() - coal.centre()).limit_length(4.0))
-
-
 ## Coal, a generator and poles that reach everything.
 func _power() -> void:
 	prospect("coal")
@@ -230,9 +222,6 @@ func _steel() -> void:
 	pipe_to("purifier", "drinking_water")
 	buy("2.4", 600.0)
 	buy("2.7", 600.0)
-	lay_out_yard()
-	# While there is room: the drums will need copper plates here.
-	line_of("copper_ore", [["smelter", "copper_ingot"], ["constructor", "copper_plate"]], build("crate", yard.centre()))
 	build("habitat", near_hub(8, 8))
 	build("habitat", near_hub(12, 8))
 	build("canteen", near_hub(-8, 2))
@@ -240,29 +229,15 @@ func _steel() -> void:
 	# More hands by now: everyone does first what suits them.
 	for a in crew.astronauts:
 		crew.roles.choose(a, crew.roles.suggest(a))
+	# The stores round the hub are full of all that steel takes, and everything there is in reach.
 	for i in 2:
-		_steel_line()
-	supply_yard("iron_ingot")
+		build_fed("foundry", hub.centre(), "steel_ingot")
 	coal_power()
 	finish_building("foundries", 900.0)
 	power_up()
 	until("the first steel", 600.0, func() -> bool: return have("steel_ingot", 10))
 	stage("the first steel")
 	buy("3.2", 1200.0)
-
-
-## A foundry with a belt for the iron and one for the coal, and a crate in the yard for the steel. Without room for
-## either belt the crew carries that part.
-func _steel_line() -> void:
-	var made := line_of("iron_ore", [["smelter", "iron_ingot"], ["foundry", "steel_ingot"]], build("crate", yard.centre()))
-	if failed:
-		return
-	var foundry: Building = made[-1]
-	for spot in _miner_spots("coal", "miner", false).slice(0, 12):
-		if not _try_line(spot, [], foundry, "miner").is_empty():
-			return
-	if not _givers("coal").any(func(b: Building) -> bool: return b.centre().distance_to(foundry.centre()) < crew.work.Reach.CELLS - 0.5):
-		line_of("coal", [], build("crate", foundry.centre()))
 
 
 ## The crew brings the elevator parts only while nothing else needs them.
@@ -272,30 +247,33 @@ func hold_elevator(on: bool) -> void:
 			progress.do_action(b, "hold")
 
 
-## Poles for whatever is new.
-func power_up() -> void:
-	if failed:
-		return
-	cover_with_poles(World.of_class("generator")[0])
-	finish_building("more poles", 900.0)
-
-
 func _assembly() -> void:
-	supply_yard("iron_plate")
-	build_fed("constructor", yard.centre(), "steel_plate")
-	build_fed("constructor", yard.centre(), "steel_plate")
+	tidy = true
+	# Cutting plates by hand wastes most of the iron, and there are machines enough for it by now.
+	for b in World.of_class("machine").filter(func(x: Building) -> bool: return x.recipe == "hand_iron_plate"):
+		World.remove(b, true)
+	# Steel takes more ingots and coal than there are lines so far. Without room for one it goes on as it is.
+	extra_line("iron_ore", [["smelter", "iron_ingot"]])
+	# Frames, shells, tone bars and bells all want rods.
+	extra_line("iron_ore", [["smelter", "iron_ingot"], ["constructor", "iron_rod"]])
+	extra_line("coal", [], near_hub(0, -8))
+	build_fed("constructor", hub.centre(), "steel_plate")
+	build_fed("constructor", hub.centre(), "steel_plate")
 	finish_building("steel plate machine", 900.0)
-	build_fed("assembler", yard.centre(), "steel_beam")
-	build_fed("assembler", yard.centre(), "steel_beam")
+	build_fed("assembler", hub.centre(), "steel_beam")
+	build_fed("assembler", hub.centre(), "steel_beam")
 	finish_building("assemblers", 1200.0)
 	power_up()
 	stage("assemblers for beams")
 	buy("3.3", 900.0)
-	build_fed("assembler", yard.centre(), "frame")
+	build_fed("assembler", hub.centre(), "frame")
 	coal_power()
 	finish_building("the frame assembler", 900.0)
 	power_up()
 	buy("3.4", 900.0)
+	# Foundries and generators burn more than one plain miner digs.
+	for b in miners_of("coal"):
+		stronger(b)
 	buy("4.1", 1200.0)
 
 
@@ -303,6 +281,9 @@ func _assembly() -> void:
 func _oil() -> void:
 	buy("4.2", 1800.0)
 	stage("refinery known, digging the well")
+	# The two oldest dig for the ingots that steel is made of.
+	for b in miners_of("iron_ore").slice(0, 2):
+		stronger(b)
 	hold_elevator(false)
 	var well := mine("crude_oil", "oil_well")
 	if failed:
@@ -312,8 +293,8 @@ func _oil() -> void:
 	stage("the well stands")
 	var way := (well.centre() - hub.centre()).normalized()
 	refinery = null
-	# Best in the yard, where the drums will be made. Belts may be in the way close to the base.
-	var places: Array = [yard.centre()] + [16.0, 20.0, 25.0, 30.0].map(func(far: float) -> Vector2: return hub.centre() + way * far)
+	# Belts may be in the way close to the base.
+	var places: Array = [14.0, 20.0, 25.0, 30.0].map(func(far: float) -> Vector2: return hub.centre() + way * far)
 	for at in places:
 		for s in spots("refinery", at, 9).slice(0, 25):
 			var b := place("refinery", s[1], s[2], "plastic")
@@ -326,8 +307,10 @@ func _oil() -> void:
 	if refinery == null:
 		fail("no pipe from the well to the refinery")
 		return
-	if crew.work._drop_off("plastic", refinery.centre(), null, 1, 9.0) == null:
-		build("crate", refinery.centre() + (hub.centre() - refinery.centre()).limit_length(4.0))
+	# For plastic alone, or what is made of it would never get any closer to the hub.
+	var crate := build("crate", refinery.centre() + (hub.centre() - refinery.centre()).limit_length(9.0))
+	if crate != null:
+		World.set_filter(crate, ["plastic"])
 	finish_building("the well, its pipe and the refinery", 1500.0)
 	power_up()
 	until("the first plastic", 600.0, func() -> bool: return have("plastic", 4))
@@ -336,19 +319,29 @@ func _oil() -> void:
 
 
 func _drums() -> void:
-	var mid := yard.centre()
-	supply_yard("copper_plate")
-	finish_building("copper for the yard", 600.0)
-	until("copper plates in the yard", 600.0, func() -> bool:
-		return _givers("copper_plate").any(func(b: Building) -> bool: return b.centre().distance_to(mid) < 9.0))
-	build_fed("refinery", mid, "membrane")
-	build_fed("assembler", mid, "shell")
-	build_fed("drum_workshop", mid, "drum")
-	build_fed("constructor", mid, "plastic_hoop")
-	build_fed("constructor", mid, "copper_disc")
-	build_fed("drum_workshop", mid, "tambourine")
-	build_fed("drum_workshop", mid, "drum")
-	packer = build_fed("packing_station", mid, "drum_kit")
+	# The plastic is made far out, the steel beside the hub: from both sides the parts go towards each other.
+	var membranes := relay("refinery", hub.centre(), "membrane", 2)
+	relay("constructor", hub.centre(), "plastic_hoop", 1)
+	if failed:
+		return
+	for b in World.of_class("machine").filter(func(x: Building) -> bool: return x.recipe == "steel_plate"):
+		bring_out(b, "steel_plate", membranes.centre())
+	finish_building("crates for steel plates", 600.0)
+	until("steel plates on their way", 900.0, func() -> bool: return have("steel_plate", 20))
+	var shells := relay("assembler", membranes.centre(), "shell", 1)
+	relay("constructor", membranes.centre(), "copper_disc", 4)
+	if failed:
+		return
+	var mid := (membranes.centre() + shells.centre()) * 0.5
+	var drums := relay("drum_workshop", mid, "drum", 1, hub.centre())
+	if failed:
+		return
+	# Nothing else brings drums: the frames and cymbals are brought to where these are.
+	packer = build_fed("packing_station", drums.centre(), "drum_kit", 1, "drum")
+	relay("drum_workshop", mid, "tambourine", 0, hub.centre())
+	# A second one for drums if there is still a spot between the shells and the membranes.
+	if can_feed("drum_workshop", mid, "drum"):
+		relay("drum_workshop", mid, "drum", 0, hub.centre())
 	finish_building("drum workshops", 1200.0)
 	power_up()
 	stage("drum workshops stand")
@@ -357,7 +350,7 @@ func _drums() -> void:
 func _second_shipment() -> void:
 	until("elevator section 2", 2400.0, func() -> bool: return progress.section > 1 or progress.stage == "ship")
 	stage("elevator section 2 stands")
-	until("the second shipment", 2400.0, func() -> bool:
+	until("the second shipment", 1500.0, func() -> bool:
 		_enough_kits()
 		return progress.section >= 2)
 	stage("the second shipment is up")
@@ -369,6 +362,11 @@ func _second_shipment() -> void:
 func _enough_kits() -> void:
 	if packer == null or progress.section != 1:
 		return
+	# It may have been moved.
+	var all := World.of_class("machine").filter(func(b: Building) -> bool: return b.recipe == "drum_kit")
+	if all.is_empty():
+		return
+	packer = all[0]
 	var left := 0
 	for k in range(progress.cabin, 3):
 		left += int(progress.load_of(Defs.elevator[1], k).get("drum_kit", 0))

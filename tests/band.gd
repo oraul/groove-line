@@ -221,6 +221,7 @@ func t_gift() -> void:
 	World.stock_add(LUTE, 1)
 	check(band.can_give(a) and band.give_label(a) == "Give a lute", "the last one can be given by hand")
 	check(band.give(a) and World.stock(LUTE) == 0 and a.owns["item"] == LUTE, "it is theirs")
+	check(Sim.sys("stats") == null or int(Sim.sys("stats")._sum.get(LUTE, [0, 0])[1]) == 1, "and counts as used on the production page")
 	check(not band.can_give(a), "one is enough")
 	check(moods(a.name, band.Owners.REASON).size() == 1, "glad about it")
 

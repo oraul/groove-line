@@ -146,6 +146,9 @@ func can_give(a: Object) -> bool:
 func _give(a: Object, item: String, line: String) -> void:
 	a.owns = {"item": item, "day": band.today()}
 	waiting.erase(a.name)
+	var stats := Sim.sys("stats")
+	if stats != null:
+		stats.note_used(item, 1)
 	band.seen_items[item] = true
 	band.told["own"] = true
 	var crew: Object = band.crew()

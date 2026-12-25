@@ -1419,11 +1419,19 @@ func _do_consume(a: Astronaut, s: Dictionary, dt: float) -> void:
 			drop(a)
 			return
 		s["taken"] = true
+		_count_meal(s["item"])
 	# Stepping in is part of it.
 	if _pause(a, s, 2.0 * Mood.break_length(a) - (crew.indoors.STEP if a.inside != 0 else 0.0), dt):
 		crew.nourish(a, s["item"])
 		_also(a, s)
 		_next(a)
+
+
+## For the production page.
+func _count_meal(item: String) -> void:
+	var stats := Sim.sys("stats")
+	if stats != null:
+		stats.note_used(item, 1)
 
 
 ## The other thing they will want before long, while they are here.

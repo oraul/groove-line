@@ -61,6 +61,7 @@ func _ready() -> void:
 	World.unlocks_changed.connect(_soon)
 	World.building_added.connect(func(_b: Building) -> void: _soon())
 	World.building_removed.connect(func(_b: Building) -> void: _soon())
+	World.building_moved.connect(func(_b: Building) -> void: _planner.moved())
 	World.world_loaded.connect(_soon)
 	var explore := Sim.sys("explore")
 	if explore != null and explore.has_signal("deposits_found"):
@@ -354,6 +355,14 @@ func _middle_of_target() -> Vector2:
 func show_me() -> void:
 	var hud := _hud()
 	if hud == null or _step.is_empty():
+		return
+	if _step.get("lift", false) and World.buildings.has(_step["building"]) and hud.tool == null:
+		# The outline is there already: it only has to be confirmed.
+		hud.start_move(World.buildings[_step["building"]])
+		if hud.tool != null:
+			hud.tool.facing = 0
+			hud.tool_move(_middle_of_target())
+			hud.go_to(_middle_of_target())
 		return
 	if _step["sheet"] == "build" and hud.tool == null and Defs.buildings.has(_step["def_id"]) and World.is_unlocked(_step["def_id"]):
 		hud.show_piece(_step["def_id"])
