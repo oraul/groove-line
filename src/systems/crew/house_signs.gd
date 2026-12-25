@@ -199,7 +199,7 @@ func _heads(ci: CanvasItem, view: WorldView, b: Building, who: Array, up: float)
 	var x := mid.x - wide * 0.5 + 5.0 * s
 	for i in n:
 		var a: Astronaut = who[i]
-		Suit.bust(ci, a.look, a.trim, Rect2(x + 1.0 * s, mid.y - 17.0 * s, 28.0 * s, 33.0 * s))
+		Suit.bust(ci, a.look, a.trim, Rect2(x + 1.0 * s, mid.y - 17.0 * s, 28.0 * s, 33.0 * s), Color.WHITE, a)
 		var what: Array = DOING.get(Indoors.doing(a), [])
 		if not what.is_empty():
 			var at := Vector2(x + 28.0 * s, mid.y + 9.0 * s)

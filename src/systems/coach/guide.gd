@@ -354,7 +354,7 @@ func _better_machine() -> Dictionary:
 				if defs.is_empty() or f.built("machine").any(same) or f.site_where(same) != null:
 					continue
 				return p.place(defs[0], "It makes %s much faster than the %s." % [Words.many(item), Words.thing(b.def_id)],
-					f.free_spot(defs[0], Vector2i(b.centre())), {})
+					f.fed_spot(defs[0], Vector2i(b.centre()), rid, r["in"].keys()), {})
 	return {}
 
 

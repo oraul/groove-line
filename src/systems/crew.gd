@@ -6,7 +6,8 @@ extends Node
 ## crew/recruits.gd. Who they were before is in crew/life.gd, what happened to them in crew/diary.gd, who gets on
 ## with whom in crew/bonds.gd, what they do without work in crew/pastime.gd and what they say in crew/talk.gd.
 ## Going into buildings and who has which bed is in crew/indoors.gd, what they do about their needs in words in
-## crew/needs.gd, and where water and food come from in crew/chain.gd.
+## crew/needs.gd, their roles, titles and nicknames in crew/roles.gd, the gear they wear in crew/gear.gd, how far they
+## carry for machines in crew/reach.gd, and where water and food come from in crew/chain.gd.
 ## Dead astronauts stay in `astronauts` with alive = false.
 ##
 ## ARRIVALS: when there is a bed and enough supplies, two `candidates` wait for the player to pick one with
@@ -34,6 +35,8 @@ const Indoors := preload("res://src/systems/crew/indoors.gd")
 const Needs := preload("res://src/systems/crew/needs.gd")
 const Chain := preload("res://src/systems/crew/chain.gd")
 const HouseSigns := preload("res://src/systems/crew/house_signs.gd")
+const Roles := preload("res://src/systems/crew/roles.gd")
+const GearDesk := preload("res://src/systems/crew/gear.gd")
 
 signal astronaut_died(a: Object)
 signal astronaut_arrived(a: Object)
@@ -100,6 +103,8 @@ var indoors: Indoors
 var needs: Needs
 var chain: Chain
 var signs: HouseSigns
+var roles: Roles
+var gear: GearDesk
 ## Chance for everything that is not a matter of life and death, apart from the other so neither disturbs it.
 var fun := RandomNumberGenerator.new()
 var _rng := RandomNumberGenerator.new()
@@ -112,6 +117,8 @@ var _water_said: float = 0.0
 
 
 func _init() -> void:
+	roles = Roles.new(self)
+	gear = GearDesk.new(self)
 	walker = Walker.new(self)
 	work = Work.new(self, walker)
 	painter = Painter.new(self)
@@ -137,7 +144,9 @@ func _ready() -> void:
 	World.building_moved.connect(indoors.moved)
 	World.world_reset.connect(_clear)
 	_clear()
-	astronaut_arrived.connect(func(a: Object) -> void: diary.landed(a))
+	astronaut_arrived.connect(func(a: Object) -> void:
+		diary.landed(a)
+		roles.welcome(a))
 	_listen.call_deferred()
 
 
@@ -179,6 +188,8 @@ func _clear() -> void:
 	bonds.clear()
 	pastime.clear()
 	talk.clear()
+	roles.clear()
+	gear.clear()
 	_rng.seed = World.seed_value * 7919 + 17
 	fun.seed = World.seed_value * 6271 + 5
 	_arrival_in = ARRIVAL_CHECK
@@ -376,9 +387,13 @@ func describe(b: Building) -> String:
 		"canteen": return needs.at_table(b) + note
 		"medbay": return "The hurt walk in by themselves. Patients: %d of %d." % [work.patients_in(b), int(b.def["params"].get("beds", 1))] + note
 		"landing_pad": return _arrival_text()
-		"machine":
+		"storage":
+			return gear.at_locker(b) if gear.is_locker(b) else ""
+		"machine", "miner", "generator":
+			var by_hand: String = work.reach.text(b)
 			if b.recipe == "drinking_water" and health.unclean():
-				return "Boiled water still makes someone sick now and then. A water purifier puts an end to that."
+				by_hand += ("\n" if by_hand != "" else "") + "Boiled water still makes someone sick now and then. A water purifier puts an end to that."
+			return by_hand
 	return ""
 
 
@@ -488,6 +503,7 @@ func tick(dt: float) -> void:
 				mood.tick(astronauts[i], dt * SLOW)
 	if World.tick % SLOW == 0:
 		diary.tick()
+		roles.tick()
 		bonds.tick(dt * SLOW)
 	pastime.tick(dt)
 	work.assign()
@@ -545,7 +561,7 @@ func _needs(a: Astronaut, dt: float) -> void:
 		return
 	var drain := dt / Sim.DAY
 	if World.biome_at(a.cell()) == COLD_BIOME:
-		drain *= COLD_DRAIN
+		drain *= 1.0 + (COLD_DRAIN - 1.0) * a.mod("chill")
 	a.water = maxf(0.0, a.water - drain * a.mod("water") / WATER_DAYS)
 	a.food = maxf(0.0, a.food - drain * a.mod("food") / FOOD_DAYS)
 	if a.water <= 0.0 or a.food <= 0.0:
@@ -632,6 +648,7 @@ func _die(a: Astronaut) -> void:
 	for item in a.carry:
 		World.refund(item, int(a.carry[item]), a.cell())
 	a.carry = {}
+	gear.died(a)
 	a.stuck = false
 	graves.append({"cell": a.cell(), "name": a.name})
 	grief_left = Mood.GRIEF_LASTS * Sim.DAY
@@ -845,6 +862,7 @@ func save_state() -> Dictionary:
 	for g in graves:
 		stones.append({"cell": World.pack(g["cell"]), "name": g["name"]})
 	return {"astronauts": list, "graves": stones, "candidates": candidates.map(_person), "auto_choose": auto_choose,
+		"roles_used": roles.used, "gear_heirs": gear.heirs.duplicate(true),
 		"bubbles": bubbles, "bonds": bonds.save(), "fun": str(fun.state), "next_alert": diary._next_alert,
 		"cheer_left": cheer_left, "grief_left": grief_left, "grief_name": grief_name, "arrival_in": _arrival_in, "since_arrival": _since_arrival,
 		"empty_for": _empty_for, "food_said": _food_said, "water_said": _water_said, "rng": str(_rng.state)}
@@ -857,7 +875,9 @@ func _person(a: Astronaut) -> Dictionary:
 		"toil": a.toil, "cold": a.cold, "care": a.care, "care_left": a.care_left,
 		"look": a.look, "life": a.life.duplicate(), "born": a.born, "trim": a.trim, "arrived": a.arrived, "died": a.died, "cause": a.cause,
 		"farewell": a.farewell.duplicate(true), "story": a.story.duplicate(true), "proud": a.proud.duplicate(), "builds": a.builds,
-		"lands": a.lands.duplicate(), "home": a.home, "mourns": a.mourns, "mourns_left": a.mourns_left}
+		"lands": a.lands.duplicate(), "home": a.home, "mourns": a.mourns, "mourns_left": a.mourns_left,
+		"owns": a.owns.duplicate(), "music": a.music, "sessions": a.sessions,
+		"role": a.role, "gear": a.gear.duplicate(), "gear_lock": a.gear_lock.duplicate(), "hair": a.hair, "nick": a.nick, "nicked": a.nicked}
 
 
 func _load_person(a: Astronaut, e: Dictionary) -> void:
@@ -883,10 +903,27 @@ func _load_person(a: Astronaut, e: Dictionary) -> void:
 	if life_was.has("line"):
 		for k in ["line", "job", "hobby", "instrument"]:
 			a.life[k] = str(life_was.get(k, ""))
+		a.life["favourite"] = str(life_was.get("favourite", life_was.get("instrument", "")))
 		a.life["plays"] = life_was.get("plays", false)
+		Life.settle(a)
+	a.sessions = int(e.get("sessions", 0))
+	a.music = float(e.get("music", Life.first_skill(a)))
+	var owned: Dictionary = e.get("owns", {})
+	if Defs.items.has(owned.get("item", "")):
+		a.owns = {"item": owned["item"], "day": int(owned.get("day", 1))}
 	a.look = e.get("look", a.look)
 	for k in ["born", "trim", "arrived", "died", "builds"]:
 		a.set(k, int(e.get(k, 0)))
+	a.role = e.get("role", "any")
+	# Colonies from before hair had a colour: always the same one for a name.
+	a.hair = int(e.get("hair", absi(hash(a.name)) % Life.Suit.Looks.HAIR.size()))
+	a.nick = e.get("nick", "")
+	a.nicked = e.get("nicked", false)
+	a.gear = {}
+	for slot in e.get("gear", {}):
+		if GearDesk.is_gear(e["gear"][slot]):
+			a.gear[slot] = e["gear"][slot]
+	a.gear_lock = e.get("gear_lock", {}).duplicate()
 	a.home = int(e.get("home", -1))
 	a.cause = e.get("cause", "")
 	a.farewell = e.get("farewell", [])
@@ -928,6 +965,9 @@ func load_state(d: Dictionary) -> void:
 		candidates.append(c)
 	auto_choose = d.get("auto_choose", false)
 	bubbles = d.get("bubbles", true)
+	roles.used = d.get("roles_used", false)
+	gear.heirs = d.get("gear_heirs", {}).duplicate(true)
+	gear.tidy()
 	bonds.restore(d.get("bonds", {}))
 	diary._next_alert = float(d.get("next_alert", 0.0))
 	cheer_left = float(d.get("cheer_left", 0.0))

@@ -3,6 +3,7 @@ extends RefCounted
 ## game can be played from landing to the last shipment without a part that cannot be made yet.
 
 const Content := preload("res://src/data/content.gd")
+const Gear := preload("res://src/data/gear.gd")
 const Tokens := preload("res://src/view/tokens.gd")
 const Instruments := preload("res://src/data/instruments.gd")
 const Progress := preload("res://src/systems/progress.gd")
@@ -22,6 +23,7 @@ const CLASS_PARAMS := {
 	"belt_bridge": [], "underground": ["range"], "belt_lift": [], "pipe": [], "valve": [], "tank": [], "foundation": [],
 	"platform": ["level"], "stairs": [], "walkway": [], "deco": [], "habitat": ["beds"], "canteen": ["stores", "accept"],
 	"medbay": ["beds"], "landing_pad": [], "dish": ["radius"], "radar": ["radius"], "station": [], "track": [], "rover_bay": [],
+	"music_spot": ["players", "radius"],
 }
 ## Most inputs a recipe of a machine group may have.
 const MAX_INPUTS := {"smelter": 1, "workbench": 1, "constructor": 1, "foundry": 2, "assembler": 2, "refinery": 2, "manufacturer": 4}
@@ -97,7 +99,7 @@ func _items() -> void:
 			for f in e.get("params", {}).get("fuel", {}):
 				used[f] = 1
 	for id in ids:
-		check(used.has(id) or id in ["ration", "meal", "drinking_water"], "item '%s' has no use" % id)
+		check(used.has(id) or id in ["ration", "meal", "drinking_water"] or Gear.ALL.has(id), "item '%s' has no use" % id)
 
 
 func _recipes() -> void:

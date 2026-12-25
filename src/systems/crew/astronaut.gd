@@ -4,6 +4,7 @@ extends RefCounted
 const Nav := preload("res://src/systems/crew/nav.gd")
 const Traits := preload("res://src/data/traits.gd")
 const Conditions := preload("res://src/data/conditions.gd")
+const Gear := preload("res://src/data/gear.gd")
 
 const SKILLS := ["building", "hauling", "scouting", "medicine"]
 const SKILL_TOP := 10.0
@@ -39,6 +40,12 @@ var conditions: Array = []
 ## 0..1, and what moves it: [[text, amount]], the strongest first. See mood.gd.
 var mood: float = 0.5
 var mood_why: Array = []
+
+## What they would rather do: "any", "builder", "hauler", "scout" or "medic". See roles.gd.
+var role: String = "any"
+## What they wear, {slot: item id}, and what the player has chosen for a slot, "" for nothing at all. See gear.gd.
+var gear: Dictionary = {}
+var gear_lock: Dictionary = {}
 
 # --- walking ---
 ## The node last reached, and the one being walked to (-1 = standing).
@@ -99,12 +106,22 @@ var care: float = 0.0
 var care_left: float = 0.0
 
 # --- who they are, see life.gd ---
-## {line: a sentence or two, job, instrument, plays: bool}. Empty until life.give().
+## {line: a sentence or two, job, hobby, instrument (the word for it), favourite (its item id), plays: bool}. Empty
+## until life.give().
 var life: Dictionary = {}
+## Their own instrument, {item, day} or {}; how well they play (0..10) and how many evenings they played. See band.gd.
+var owns: Dictionary = {}
+var music: float = 0.0
+var sessions: int = 0
 ## The day of the colony's year they have their birthday on.
 var born: int = 0
 ## Which of Suit.COLORS the trim of their suit has.
 var trim: int = 0
+## Which of Looks.HAIR their hair is.
+var hair: int = 0
+## What the crew calls them, and whether they have been given a nickname already.
+var nick: String = ""
+var nicked: bool = false
 ## Days (1 is the first): 0 when nobody remembers, or for `died` when they live.
 var arrived: int = 0
 var died: int = 0
@@ -137,12 +154,12 @@ var head: Vector2 = Vector2.ZERO
 
 ## The track cell seen without a train while crossing it.
 var clear_node: int = -1
-## Effects of traits and conditions put together; emptied by changed().
+## Effects of traits, conditions and gear put together; emptied by changed().
 var _mods: Dictionary = {}
 var _mods_known: bool = false
 
 
-## A number with everything that traits and conditions do to it.
+## A number with everything that traits, conditions and gear do to it.
 func mod(key: String, base: float = 1.0) -> float:
 	if not _mods_known:
 		_mods_known = true
@@ -151,6 +168,8 @@ func mod(key: String, base: float = 1.0) -> float:
 			_gather(Traits.ALL[id]["effects"])
 		for c in conditions:
 			_gather(Conditions.ALL[c["id"]]["effects"])
+		for slot in gear:
+			_gather(Gear.ALL.get(gear[slot], {}).get("effects", {}))
 	if not _mods.has(key):
 		return base
 	return base + _mods[key] if Traits.ADDED.has(key) else base * _mods[key]
@@ -164,7 +183,7 @@ func _gather(effects: Dictionary) -> void:
 			_mods[k] = float(_mods.get(k, 1.0)) * float(effects[k])
 
 
-## Call after changing `traits` or `conditions`.
+## Call after changing `traits`, `conditions` or `gear`.
 func changed() -> void:
 	_mods_known = false
 

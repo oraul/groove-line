@@ -126,6 +126,9 @@ func _do() -> void:
 	var id: String = step["id"]
 	if step["sheet"] == "build":
 		_build()
+	elif step.get("lift", false):
+		if hud.tool == null or hud.tool_confirm() == 0:
+			fail("it cannot be moved: %s" % ("" if hud.tool == null else hud.tool.status()[0]))
 	elif step["sheet"] == "goals":
 		if id.begins_with("buy:") and not Sim.sys("progress").buy(id.trim_prefix("buy:")):
 			fail("Complete does not work")
@@ -136,7 +139,7 @@ func _do() -> void:
 		Sim.sys("explore").scan(crew.astronauts[0], step["item"])
 	elif step["building"] != 0 and step["item"] != "":
 		_choose()
-	elif id.begins_with("walk:"):
+	elif step["text"].contains("then Go here"):
 		crew.send_to(crew.astronauts[0], step["target_cell"])
 	elif step["text"].contains("Use Remove on") and World.object_at(step["target_cell"]) != null:
 		World.mark_remove(World.object_at(step["target_cell"]))

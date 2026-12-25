@@ -84,7 +84,7 @@ tier 8 section 5.
 | | 1.3 Foundation | Elevator site, first section order |
 | | 1.4 Farming | Crop dome, kitchen, food store |
 | | 1.5 Bell foundry | Bell and chime recipes |
-| | 1.6 Stockroom | Storage container, personal locker |
+| | 1.6 Stockroom | Storage container, gear locker, first gear (carry frame, tool belt) |
 | 2 Groundwork | 2.1 Stone | Limestone mining, concrete |
 | | 2.2 Power | Coal generator, power poles |
 | | 2.3 Speed | Belt Mk2 |
@@ -93,11 +93,11 @@ tier 8 section 5.
 | | 2.6 Cymbals | Cymbal recipe, packing station |
 | | 2.7 Lookout | Satellite dish, radar tower, the canyons open |
 | 3 Steel | 3.1 Foundry | Steel from iron and coal |
-| | 3.2 Assembly | Assembler (2 inputs): beams, frames |
+| | 3.2 Assembly | Assembler (2 inputs): beams, frames, trail boots |
 | | 3.3 Scouting | The tar basin opens |
 | | 3.4 Deep mining | Miner Mk2 |
 | | 3.5 Second level | Raised platforms, support pillars, belt lift |
-| | 3.6 Care | Medical bay, rescue of collapsed astronauts |
+| | 3.6 Care | Medical bay, rescue of collapsed astronauts, medic kit |
 | 4 Fluids | 4.1 Wells | Oil well, valve, deep water pump |
 | | 4.2 Refining | Refinery: plastic |
 | | 4.3 Drums | Membrane, drum workshop: drum, tambourine, drum kit |
@@ -111,7 +111,7 @@ tier 8 section 5.
 | | 5.4 Manufacturing | Manufacturer (4 ports; motors use 3) |
 | | 5.5 Crossings | Belt bridge, underground belt |
 | | 5.6 New voices | Xylophone, harp, accordion |
-| | 5.7 Frost expedition | The frost flats open, deep radar |
+| | 5.7 Frost expedition | The frost flats open, deep radar, warm suit |
 | 6 Brass | 6.1 Alloy | Tin ore, alloy furnace, brass |
 | | 6.2 Tubing | Tube bender, valves |
 | | 6.3 Brass workshop | Trumpet, French horn, saxophone, marching set |
@@ -168,7 +168,7 @@ put a store is a decision: beside the ore, at the end of a belt, or next to the 
 | Storage pallet | 1x1 | 24 things of two kinds, no belts | 1 iron plate | 0.1 |
 | Crate | 1x1 | 80, a belt in and a belt out | 6 iron ingots | 0.3 |
 | Food store | 1x1 | 160, only food, water and crops | 12 iron plates, 6 copper plates | 1.4 |
-| Personal locker | 1x1 | 40 of up to four kinds | 4 iron plates | 1.6 |
+| Gear locker | 1x1 | 30, only gear for the crew | 4 iron plates | 1.6 |
 | Storage container | 1x1 | 300 | 20 iron plates, 10 iron rods | 1.6 |
 | Large warehouse | 3x2 | 2000 | 60 steel beams, 20 frames, 150 concrete | 4.5 |
 
@@ -322,6 +322,74 @@ reasons. Without a bed astronauts sleep on the floor, later and less well.
 Choosing arrivals: two candidates are shown side by side with traits and skills. The game goes on; they wait
 as long as it takes, and the crew panel brings the choice back. "Let anyone come" there skips the choice. The
 first two astronauts are a builder and a carrier with gentle weaknesses. A relief ship brings whoever it can.
+
+### Roles and gear
+
+Looks: two bodies, trim in the suit, and six colours of hair (black, brown, ginger, sand, grey, dark red). A
+newcomer gets what the fewest others have. The hat shows the role, on the map, on cards and in the crew list.
+
+Roles: any, builder (yellow hard hat), hauler (brown cap), scout (green band with an aerial), medic (white cap
+with a cross). A role is a preference and forbids nothing: jobs go to whoever is closest, and work of their own
+kind counts as 0.35 of the way, other work as 1.8 (builder and hauler) or 1.3 (scout and medic), care as 0.25 for
+a medic. Skill makes work feel closer still. So a colony of one does everything whatever the role. Scouts are
+asked first to look at a find; scouts and medics spend their free time near the hub, and medics leave hauls more
+than 25 tiles out to others. The role is set on the card or by tapping the hat in the crew list, which also counts
+them. Everyone has a suggested role from their best skill and traits, shown on the candidate cards. Newcomers get
+it by themselves once the player has given anyone a role. Titles: new here (five days), skilled (skill 5), master
+(8), legendary (10). At 8, or after a moment to be very proud of, the crew gives them a nickname; a tap on the
+Story side goes through six others and none.
+
+Gear: three slots, tool, pack and suit. Gear is made in ordinary machines, never wears out, and lies in the gear
+locker (or any store). While a gear locker stands, those whose role can use a piece walk there and put it on, the
+ones who need it most first. The player can choose a piece or nothing for each slot on the card. Gear of the dead
+goes back to storage, and its next owner remembers them.
+
+| Gear | Slot | Made of | Machine | From | Does | Worn by |
+| --- | --- | --- | --- | --- | --- | --- |
+| Tool belt | Tool | 4 iron plates | Constructor | 1.6 | Builds 40% faster | Any, builder, hauler |
+| Carry frame | Pack | 6 iron rods | Constructor | 1.6 | Carries 3 more | Any, builder, hauler |
+| Trail boots | Suit | 2 steel plates, 4 iron rods | Assembler | 3.2 | Walks 15% faster, 70% on rough ground | Everyone |
+| Medic kit | Tool | 2 copper plates, 4 drinking water | Assembler | 3.6 | Treats and rescues 60% faster | Medic |
+| Warm suit | Suit | 3 membranes, 2 plastic | Assembler | 5.7 | Three times as long in the cold, no extra hunger there | Scout |
+
+Carrying by hand has a reach. Once belts are known, the crew feeds machines, miners and generators only from, and
+empties them only into, stores within 12 tiles. Machines from tier 3 on also get only one trip in and one trip out
+at a time. The card says "Fed by hand" or "Too far to carry. Bring a belt." Building sites, the elevator, food,
+water and what they are made of are carried any distance. The coach suggests spots within reach, and when a machine
+stands too far from its goods it suggests moving it, a belt, or a store beside it.
+
+### Music together
+
+Everyone has one favourite instrument, always one the factory can make. It is on the card of a candidate and of
+everyone in the crew. When storage holds more than two beyond what the elevator and orbit still want, those who love
+that instrument walk over and take one, and it is theirs for good: they carry it on their back and are glad about it.
+The player can also give one by hand from the card, even the last one. Until then the card shows the wish. When
+someone dies, their instrument is laid down at the memorial, or goes back to storage when there is none.
+
+The music circle (with the bell foundry, 1.5) is a lamp to sit around: up to 4 play, others come to listen. The
+bandstand (5.3) has room for 7. On an ordinary evening up to four in ten of the crew come, after a shipment and
+on "Play now" six in ten, only those close by, and it is a job like any other: it takes working time. Thirst,
+hunger, an order, a storm and a collapse come first. Whoever owns nothing rings a bell from storage or claps.
+
+| When | How long |
+| --- | --- |
+| Every second evening | 2 phrases, about 20 seconds |
+| On a birthday of someone who plays | 2 phrases |
+| After a shipment | 4 phrases, with the new tune |
+| "Play now" on the circle's card, every two minutes at most | 4 phrases |
+| The evening after a death | 1 slow phrase by the closest friend |
+| All five families at the bandstand, once in a tier | A concert of 8 phrases for everyone |
+
+Players are happier for a day and a half, listeners for a day, music lovers twice as much. Everyone who was there grows
+closer, rivals who play together most of all, and the whole colony builds and carries 8% faster for two days. Another evening makes
+this last longer, never grow.
+
+What is played follows from who is there: tune, second voice, chords, bass, beat and shine, each on the instrument that
+suits it, on the chords of the elevator music. Skill in music (0 to 10, first notes, shaky, steady, tight) rises with
+each evening, faster beside a friend. Beginners play fewer notes, off the beat, and miss some. The best play the full
+part. Rivals drag. The part of someone who died stays empty for three evenings. Orbit listens in, and once asks for a
+recording. The band is heard only near the circle, never over the elevator, and never when the sound is off.
+
 ## Weather and time
 
 A day lasts four minutes and begins at dawn; the last 30% is night. Nothing about it can be lost or
@@ -429,6 +497,20 @@ rotate, confirm; the tool stays active. Belts, pipes and track: tap the start, t
 previews a route with corners; confirm. Foundations fill the rectangle between two taps. Tapping an
 astronaut opens a card with food, water, job and a Go here button. The view turns in quarter steps.
 Outlines can be placed while paused.
+
+Help: the card of a miner or machine at work has a large Help button, and tapping the building again while its card
+is open does the same. Each tap adds two seconds, six at most, in which that one building works half as fast again.
+It never makes goods without inputs or room. It matters in the first half hour and is lost beside a real factory.
+
+Move and Copy: the card of anything the player built, except belts, pipes and track, offers both. Move lifts the
+outline off the building, which works on where it is until the new place is confirmed; it keeps its direction, recipe,
+filter, contents and the work it has begun, and costs nothing. Cancel leaves it alone. A dish that was moved does not
+clear new land. A music circle cannot be moved while the band is on. Copy places more of the same with the same direction, recipe and filter, at the normal price.
+
+Production: a page behind the Stock screen lists what was made and used each minute over the last two minutes, and
+the balance: red when clearly more is used than made, green the other way round, white when about even. What the crew
+eats, generators burn, astronauts keep as their instrument and the elevator receives counts as used; parts for new buildings and milestones do not. A tap on
+a row lists the buildings behind it and leads to them.
 
 Sides: blue marks show where goods go into a machine, orange marks where they come out. The shapes differ
 too: blue is an arrow head pointing into a notch, orange a whole arrow leaving; round marks are for pipes.

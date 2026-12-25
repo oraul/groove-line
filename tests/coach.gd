@@ -42,6 +42,8 @@ func run(main: Node) -> bool:
 	_urgent()
 	_fresh_game("0.6")
 	_later()
+	_fresh_game("1.4")
+	_far_goods()
 	_fresh_game("0.2")
 	await _explainers(main)
 	await _saving(main)
@@ -65,6 +67,55 @@ func _build(def_id: String, recipe: String = "") -> Building:
 	if b != null and recipe != "":
 		Sim.sys("machines").set_recipe(b, recipe)
 	return b
+
+
+## The crew carries goods to machines only so far: the coach keeps new ones close and moves or joins the others.
+func _far_goods() -> void:
+	var f: Object = coach._facts
+	var p: Object = coach._planner
+	var reach: float = Sim.sys("crew").work.Reach.CELLS
+	World.reveal(World.start_cell, 45)
+	for b in World.of_class("storage"):
+		b.inv.clear()
+	var crate := World.place("crate", f.free_spot("crate", World.start_cell + Vector2i(0, 14)), 0, 0, true)
+	crate.inv = {"iron_ingot": 40, "iron_ore": 30}
+	Sim.sys("machines").set_recipe(World.place("smelter", f.free_spot("smelter", crate.cell), 0, 0, true), "iron_ingot")
+	var far: Vector2i = f.free_spot("constructor", World.start_cell + Vector2i(0, -14))
+	f.refresh()
+	var spot: Vector2i = f.fed_spot("constructor", far, "iron_plate", ["iron_ingot"])
+	var mid := func(c: Vector2i) -> Vector2: return Iso.centre(c, Defs.buildings["constructor"]["size"], 0)
+	check(mid.call(far).distance_to(crate.centre()) > reach and mid.call(spot).distance_to(crate.centre()) <= reach, "a new machine goes where its parts can be carried: %s" % spot)
+	var b := World.place("constructor", far, 0, 0, true)
+	Sim.sys("machines").set_recipe(b, "iron_plate")
+	f.refresh()
+	check(p._feed(b, {}).is_empty(), "no word about the distance at first")
+	Sim.time += p.FAR_FOR + 1.0
+	var s: Dictionary = p._feed(b, {})
+	check(s.get("lift", false) and s["building"] == b.id and mid.call(s["target_cell"]).distance_to(crate.centre()) <= reach, "then it asks to move the machine: %s" % [s])
+	if s.is_empty():
+		return
+	_well_said(s)
+	coach._step = s
+	coach.show_me()
+	check(hud.tool != null and hud.tool.cell == s["target_cell"] and hud.tool.can_confirm(), "Show me holds the outline there")
+	check(hud.tool_confirm() == 1, "one tap moves it")
+	b = World.object_at(s["target_cell"])
+	f.refresh()
+	check(b != null and b.recipe == "iron_plate" and f.can_fetch("iron_ingot", b), "and the crew can feed it")
+	hud.clear_selection()
+	# Full of plates and no store near: a new one beside it.
+	World.remove(crate, false)
+	b.inbuf = {"iron_ingot": 5}
+	b.outbuf = {"iron_plate": 9}
+	f.refresh()
+	for x in f.built("storage").duplicate():
+		if x.centre().distance_to(b.centre()) <= reach:
+			World.remove(x, false)
+	f.refresh()
+	s = p._empty(b, "iron_plate")
+	check(s.get("sheet", "") == "build" and Defs.buildings[s["def_id"]]["class"] == "storage" and Vector2(s["target_cell"]).distance_to(b.centre()) <= reach,
+		"goods that nobody can carry off ask for a store beside them: %s" % [s])
+	_well_said(s)
 
 
 ## Every step has words the card can show, whatever the state.

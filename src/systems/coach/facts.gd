@@ -8,6 +8,10 @@ const NONE := Vector2i(-1, -1)
 const PLAIN := ["belt", "pipe", "track", "foundation", "platform", "walkway", "deco"]
 const SEARCH := 40
 const CLEAR := 2
+## What the crew carries by hand is looked for this close: a little less than they walk for it (crew/reach.gd).
+const NEAR := 11.5
+## So much of something in a store is worth standing beside.
+const ENOUGH := 10
 
 ## class -> {id: Building}, built ones of every class outside PLAIN.
 var by_class: Dictionary = {}
@@ -309,9 +313,13 @@ func shaded_deposit(item: String) -> Vector2i:
 
 
 ## A good free place for a building: near `near`, with some room around it and off the ore.
-func free_spot(def_id: String, near: Vector2i, gap: int = 3) -> Vector2i:
+## `groups`: lists of places; one of each has to be within reach.
+func free_spot(def_id: String, near: Vector2i, gap: int = 3, groups: Array = [], what: String = "") -> Vector2i:
 	var size: Vector2i = Defs.buildings[def_id]["size"]
-	return _find("%s|%s" % [def_id, near], near, func(c: Vector2i) -> bool:
+	return _find("%s|%s|%s|%d" % [def_id, near, what, groups.size()], near, func(c: Vector2i) -> bool:
+		var mid := Iso.centre(c, size, 0)
+		if not groups.all(func(g: Array) -> bool: return g.any(func(at: Vector2) -> bool: return _close(at, mid))):
+			return false
 		if not World.can_place(def_id, c)["ok"]:
 			return false
 		for y in range(-1, size.y + 1):
@@ -320,6 +328,92 @@ func free_spot(def_id: String, near: Vector2i, gap: int = 3) -> Vector2i:
 				if World.object_at(at) != null or World.deposits.has(at):
 					return false
 		return true, gap, 14)
+
+
+# ---------------------------------------------------------------- what the crew carries by hand
+
+## The rule how far goods are carried to and from machines, see crew/reach.gd. Null while there is none.
+static func reach() -> RefCounted:
+	var crew := Sim.sys("crew")
+	return crew.work.reach if crew != null and crew.get("work") != null and crew.work.get("reach") != null else null
+
+
+## Whether what a recipe takes and gives is only carried so far. "" stands for a generator.
+static func short_way(recipe_id: String) -> bool:
+	var r := reach()
+	return r != null and r.belts_known() and not r.keeps_alive(recipe_id)
+
+
+static func _close(a: Vector2, b: Vector2) -> bool:
+	return a.distance_to(b) <= NEAR
+
+
+## Where the crew can fetch an item: stores that hold some, and what digs or makes it and has no belt.
+func givers(item: String) -> Array:
+	return holders(item) + (diggers(item) + makers(item)).filter(func(b: Building) -> bool: return open_port(b, "out", "belt") >= 0)
+
+
+## Stores with some of an item, the fullest first.
+func holders(item: String) -> Array:
+	var out: Array = []
+	for c in World.STORAGE_CLASSES:
+		out.append_array(built(c).filter(func(b: Building) -> bool: return int(b.inv.get(item, 0)) > 0))
+	out.sort_custom(func(x: Building, y: Building) -> bool: return int(x.inv[item]) > int(y.inv[item]))
+	return out
+
+
+func can_fetch(item: String, to: Building) -> bool:
+	return holders(item).any(func(b: Building) -> bool: return _close(b.centre(), to.centre()))
+
+
+## Stores within reach of a building, those with room for `item` only.
+func stores_by(b: Building, item: String) -> Array:
+	return built("storage").filter(func(s: Building) -> bool: return _close(s.centre(), b.centre()) and World.room_in(s, item) > 0)
+
+
+## Where a machine that lacks something would have all it takes in reach of the crew, or NONE.
+func better_spot(b: Building) -> Vector2i:
+	var groups: Array = []
+	var inputs: Array = Defs.recipes[b.recipe]["in"].keys() if Defs.recipes.has(b.recipe) else b.def["params"].get("fuel", {}).keys().slice(0, 1)
+	for i in inputs:
+		if not is_fluid(i):
+			# A few pieces would be gone before long, unless that is all there ever is.
+			var all := holders(i)
+			var good := all.filter(func(g: Building) -> bool: return int(g.inv[i]) >= ENOUGH)
+			groups.append((all if good.is_empty() else good).map(func(g: Building) -> Vector2: return g.centre()))
+	if groups.is_empty() or groups.any(func(g: Array) -> bool: return g.is_empty()):
+		return NONE
+	for g in groups:
+		for at in g.slice(0, 3):
+			var spot := free_spot(b.def_id, Vector2i(at), 3, groups, "move " + b.recipe)
+			if spot != NONE:
+				return spot
+	return NONE
+
+
+## A good free place for something the crew feeds by hand: within reach of all it needs, and if it can be of a store
+## for what it makes. When there is no such place, one beside `near`.
+func fed_spot(def_id: String, near: Vector2i, recipe_id: String, inputs: Array) -> Vector2i:
+	if not short_way(recipe_id):
+		return free_spot(def_id, near)
+	var groups: Array = []
+	var where := func(b: Building) -> Vector2: return b.centre()
+	for i in inputs:
+		var list := [] if is_fluid(i) else givers(i)
+		if not list.is_empty():
+			groups.append(list.map(where))
+	var ends: Array = []
+	for item in Defs.recipes.get(recipe_id, {}).get("out", {}):
+		if not is_fluid(item):
+			ends.append(built("storage").filter(func(s: Building) -> bool: return World.room_in(s, item) > 0).map(where))
+	if groups.is_empty():
+		return free_spot(def_id, near)
+	for wanted in [groups + ends, groups]:
+		for mid in [near] + groups[0].slice(0, 3).map(func(at: Vector2) -> Vector2i: return Vector2i(at)):
+			var spot := free_spot(def_id, mid, 3, wanted, recipe_id)
+			if spot != NONE:
+				return spot
+	return free_spot(def_id, near)
 
 
 func _find(key: String, mid: Vector2i, test: Callable, from: int, to: int) -> Vector2i:

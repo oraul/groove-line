@@ -79,7 +79,7 @@ func _refresh_takes() -> void:
 		var names := Kit.flow()
 		names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if chosen.is_empty():
-			names.add_child(Kit.label("Food and water" if b.def["params"].has("accept") else "Anything", 26))
+			names.add_child(Kit.label("Gear for the crew" if b.def["params"].has("gear") else "Food and water" if b.def["params"].has("accept") else "Anything", 26))
 		for k in chosen:
 			names.add_child(Kit.chip(k, "" if chosen.size() > 2 else Defs.item_name(k)))
 		line.add_child(names)

@@ -6,6 +6,7 @@ extends RefCounted
 ## of a cell. A door never shares a side of a cell with a port. Pieces whose picture is drawn by the owning
 ## system have sprite "".
 
+const Gear := preload("res://src/data/gear.gd")
 const ORES := ["iron_ore", "copper_ore", "limestone", "coal", "sulfur", "bauxite", "tin_ore", "quartz"]
 
 
@@ -338,6 +339,12 @@ static func _structures(all: Dictionary) -> void:
 		"height": "low", "sprite": "desk_computerScreen", "sprite_scale": 1.1, "cost": {"iron_plate": 2, "iron_rod": 1}, "build_time": 1.0})
 	_add(all, "arch", "Arch", "structures", "deco", "A proud gate astronauts can step through.", {
 		"height": "low", "sprite": "gate_complex", "sprite_scale": 1.3, "cost": {"steel_beam": 4, "steel_plate": 4}, "build_time": 4.0})
+	_add(all, "music_circle", "Music circle", "crew", "music_spot", "A lamp to sit around. Up to 4 play, others come to listen.", {
+		"size": Vector2i(2, 2), "height": "low", "sprite": "platform_large", "sprite_scale": 1.05, "tint": Color("e8b890"), "rotatable": false,
+		"cost": {"iron_plate": 8, "iron_rod": 6}, "build_time": 5.0, "params": {"players": 4, "radius": 6}})
+	_add(all, "bandstand", "Bandstand", "crew", "music_spot", "A stage for 7 players, and room for everyone to listen.", {
+		"size": Vector2i(3, 3), "height": "low", "sprite": "platform_large", "sprite_scale": 1.55, "tint": Color("d8a888"), "rotatable": false,
+		"cost": {"board": 20, "steel_beam": 8, "concrete": 30}, "build_time": 12.0, "params": {"players": 7, "radius": 10}})
 	# No milestone brings this one: the crew system unlocks it when someone has died.
 	_add(all, "memorial", "Memorial", "structures", "deco", "A quiet place to remember those we lost.", {
 		"height": "tall", "sprite": "pipe_supportLow", "sprite_scale": 1.0, "tint": Color(0.8, 1.05, 2.2), "rotatable": false, "cost": {"concrete": 6, "iron_plate": 2}, "build_time": 4.0})
@@ -367,8 +374,8 @@ static func _crew(all: Dictionary) -> void:
 		"size": Vector2i(2, 2), "sprite": "hangar_roundB", "sprite_scale": 1.68, "tint": Color("ffb0b8"), "power": 4.0, "build_time": 14.0,
 		"cost": {"steel_plate": 25, "concrete": 30, "copper_plate": 20}, "params": {"beds": 2},
 		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3, "wall": 0.12}})
-	_add(all, "locker", "Personal locker", "crew", "storage", "A small cupboard for the crew. Four kinds of goods.", {
-		"sprite": "monorail_trainBox", "sprite_scale": 0.7, "tint": Color("a8b8ff"), "capacity": 40, "cost": {"iron_plate": 4}, "build_time": 2.0, "params": {"kinds": 4}})
+	_add(all, "locker", "Gear locker", "crew", "storage", "Keeps what astronauts wear: carry frames, tool belts, boots. They come and put it on by themselves.", {
+		"sprite": "monorail_trainBox", "sprite_scale": 0.7, "tint": Color("a8b8ff"), "capacity": 30, "cost": {"iron_plate": 4}, "build_time": 2.0, "params": {"accept": Gear.ids(), "gear": true}})
 	_add(all, "landing_pad", "Landing pad", "crew", "landing_pad", "New astronauts land here.", {
 		"size": Vector2i(2, 2), "height": "low", "sprite": "platform_large", "sprite_scale": 1.05, "rotatable": false, "build_time": 8.0,
 		"cost": {"iron_ingot": 20}})

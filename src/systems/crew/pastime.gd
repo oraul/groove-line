@@ -120,6 +120,9 @@ func choose(a: Astronaut, move: bool) -> void:
 func _stroll(a: Astronaut) -> void:
 	var rng: RandomNumberGenerator = crew.fun
 	var from := a.anchor if a.anchor.x >= 0 else World.start_cell
+	# Those who may be sent out or needed wait at home.
+	if a.role in ["scout", "medic"] and Vector2(from - World.start_cell).length() > crew.Roles.SCOUT_HOME:
+		from = World.start_cell
 	if rng.randf() < 0.3:
 		# Drift back to the hub after a while.
 		a.anchor = Vector2i(-1, -1)

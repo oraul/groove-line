@@ -33,8 +33,8 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
   instrument is what has a row in `src/data/instruments.gd` (ask `Art.is_instrument(id)`). Two
   items that share a shape need clearly different colours (`tests/tokens.gd`).
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
-  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, progress,
-  trains, audio, events, firsts, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
+  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, stats,
+  progress, trains, audio, band, events, firsts, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
   its `view` and `main` properties before it enters the tree.
 - Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
   code. They are the contract.
@@ -63,7 +63,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | Class | Owner | What the def needs |
 | --- | --- | --- |
 | hub | progress | one per colony; holds the landing supplies in `inv`; nothing goes in (`World.accepts` is false), no ports |
-| storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose, `data.clearing` = being emptied |
+| storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose, `data.clearing` = being emptied. The gear locker (id `locker`) has params.gear = true and accepts only gear: astronauts equip themselves there |
 | pile | core | loose goods on the ground, id `loose_pile`; made by `World.drop_loose`, gone when empty, pushed aside by `World.place` |
 | elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
 | miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); params.per_cell = true counts the rate for every deposit cell of that item under it; out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
@@ -89,6 +89,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | canteen | crew | capacity; params.stores = true; params.accept = ["ration", "meal", "drinking_water"] |
 | medbay | crew | params.beds |
 | landing_pad | crew | where new astronauts arrive |
+| music_spot | band | params.players (how many can play), params.radius (cells round it where others sit and listen); height "low" |
 | dish | explore | params.radius: cleared when built |
 | radar | explore | params.radius; power; params.deep = true for deep radar |
 | station, track, rover_bay | trains | see trains task |
@@ -98,7 +99,8 @@ quartz, crude_oil (fluid), water (fluid), wood, crops, ration, meal, drinking_wa
 Buildings: hub, elevator, landing_pad. Flags set by milestones (`World.flags`): scanner (0.2),
 power_grid (2.2), map_canyons (2.7), map_tar (3.3), rescue (3.6), better_meals (4.6), map_frost (5.7),
 map_highlands (6.5). Biome indices: 0 red plains, 1 canyons, 2 tar basin,
-3 frost flats, 4 crystal highlands.
+3 frost flats, 4 crystal highlands. Gear (src/data/gear.gd, each an item with a recipe of the same id): tool_belt,
+medic_kit, carry_frame, trail_boots, warm_suit.
 
 Power rule: until the flag `power_grid` is set every machine counts as powered. After it, a building
 that draws power and is not supplied runs at 30% speed (`b.powered = false`); it never stops dead.
@@ -115,6 +117,10 @@ that draws power and is not supplied runs at 30% speed (`b.powered = false`); it
 - `World.room_in(b, item)`, `filter_of(b)`, `set_filter(b, items)`, `on_belt(b)`. `World.stock()` counts storage, what is
   left in the hub and loose goods. `World.refund(item, n, at)` puts goods in storage and lays the rest down near `at`:
   always pass the cell. `retired: true` in a building def: only stands in old saves.
+- Moving (systems/logistics/move.gd): `check(b, cell, facing, level) -> {ok, reason}`, `apply(b, cell, facing, level) -> Building`.
+  The building is taken out and placed again with its contents and data, so it has a new id: `building_removed`,
+  `building_added`, `building_moved` and `building_changed` fire. `HUD.start_move(b)` and `HUD.start_copy(b)` start the tools.
+  `can_lift(b) -> {ok, reason}` says no for a music circle while the band is on.
 - `view.add_sign(painter)` in `collect_draw` draws above the whole map in full light. Use it for marks the player
   must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
 - `view.work_light = true` lifts the night while the player builds or looks at a building; the HUD sets it every frame, nobody
@@ -154,7 +160,22 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `residents(b) -> Array`, `outlook(a) -> String` what they do about their needs. An order or a job elsewhere brings
   them out. `chain.water()` and `chain.food()` give the supply chain link by link with the first thing that is wrong
   (crew/chain.gd). Stand-ins for astronauts in tests lack these: read them with `a.get("inside")`.
+  Roles (crew/roles.gd, `crew.roles`): `a.role` is "any", "builder", "hauler", "scout" or "medic", a preference that
+  weights the distance to work and never forbids any; `roles.choose(a, role)`, `suggest(a)`, `count_text()`,
+  `title(a)`, `full_name(a)` with the nickname `a.nick` (`a.name` stays the key).
+  Gear (crew/gear.gd, `crew.gear`): `a.gear` is {slot: item id} for "tool", "pack" and "suit", `a.gear_lock` the
+  player's choice for a slot ("" = nothing); `gear.lock(a, slot, item)`, `gear.unlock(a, slot)`. Effects are in
+  `a.mod()`; call `a.changed()` after setting `a.gear` yourself. `a.hair` is an index into Looks.HAIR (crew/looks.gd).
+  Pass the astronaut as `who` to `Suit.draw` or `Suit.bust` to get hair, hat and gear.
   An astronaut also has `life` and `story`. Carrying (crew/work.gd): what a site or the elevator is short of goes first.
+  Jobs from other systems: `work.claim(a, kind, steps) -> bool` gives a job to someone who is free, `work.drop(a)` ends
+  it. A step `{do: "band", what, b or node}` calls `band.work(a, step, dt) -> bool` (true = done) once they are there.
+- band: `a.life["favourite"]` is everyone's favourite instrument (an item the factory can make, see
+  src/data/instruments.gd), `a.owns` is `{item, day}` or `{}`, `a.music` 0..10 how well they play, `a.sessions` how often
+  they did. `about(a, newcomer = false) -> [text, is_wish]`, `can_give(a)`, `give(a) -> bool` hands over the favourite,
+  `playing_text(a)`. `sessions.start(kind, circle = null) -> bool`, `sessions.on()`, `sessions.playing()`, `sessions.guest(a)`.
+  Signals: `session_started(kind)`, `session_ended(kind, done)`. What sounds is written by band/arranger.gd from
+  src/data/band_music.gd; `godot --headless --path . -- --test=band --written` prints it as text.
 - belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir = -1, to_dir = -1) -> Array` of
   `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
   `from_dir` is the direction goods enter the first cell in, `to_dir` the one they must leave the last in (-1 = any);
@@ -165,6 +186,12 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   card: `{text, kind: "good" | "bad" | "wait" | "choose", why, cause: Building or null, sheet, label}` ({} for what it does not
   run; a system may offer a `status` of its own for its buildings), `work_text(b)` what it really made in the last minute
   and what it could, `per_minute(b)`. Signal: `made(b, item, n)` when a cycle is finished.
+  Also `used(b, item, n)` when a cycle takes its inputs and `dug(b, item, n)` for miners. `can_help(b)` and `help(b) -> bool`,
+  one tap by the player: it runs faster for a while (production/help.gd, seconds left in `data.helped`). The tap with its
+  burst and sound is `push(b)` in src/ui/help_bar.gd.
+- stats: what was made and used over the last two minutes, not saved. `rates() -> {item: [made, used]}` per minute,
+  `verdict(made, used)` (-1, 0, 1), `makers(item)` and `users(item)` (they walk all buildings: only on demand),
+  `note_made(item, n)` and `note_used(item, n)` for whoever makes or uses goods outside a machine.
 - storage: `totals()`, `grouped(totals)`, `trend(item)` (-1, 0, 1 over the last minute), `fullest(item)`, `fill(b)` (0..1),
   `trip(b)` (the crew reports every visit), `trips(id)` (visits in the last minute).
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
@@ -181,6 +208,8 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - audio: `sfx(name: String)`, `play_phrase(section: int, part = 0, parts = 1)`, `play_own(item)` (an instrument alone) and
   `play_first(item, machine)` (four notes in the voice of an item, and the tower's answer when it is an instrument); both
   wait for music under way, `factory_music`.
+  `play_session(notes) -> bool`, `stop_session()`, `session_waiting()` and `session_near` (0..1) are for the crew's band;
+  the elevator's music always ends it.
 - weather: `is_night()`, `is_storm()`, `daylight()`, `storm_strength()` (0..1), `solar_factor()`, `walk_factor()`,
   `sight_factor()`, `cold_at(cell)` (0..1), `time_text()`, `weather_text()`. All cheap. The schedule follows from the
   seed. Tests: `force_storm(after, length)`, `force_meteor(key)`.
@@ -199,7 +228,8 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   show is the only one for a first: camera, banner, rings at the bench and the tower, `audio.play_first`.
 - fx: looks only, never the simulation. `burst(cell, kind)`, `shake(strength, seconds)` (nobody else writes
   `view.shake`), `glide_to(cell, seconds)`, `busy()` (a show has the camera: hold back cards), `reduce_motion`.
-- coach: `current()` the step on show, `explainer()` the open explanation.
+- coach: `current()` the step on show, `explainer()` the open explanation. A step with `lift` asks to move `building` to
+  `target_cell`. Machines the crew feeds are only suggested within reach of stores with their inputs (coach/facts.gd).
 
 Crew hauling: until belts are connected, astronauts carry. They take outputs out of any miner or
 machine whose out port has no belt (`belts.port_connected` is false) to storage, and bring inputs from
@@ -209,3 +239,7 @@ for that reason and `work.homeless()` what no store has room for; `work.store_fo
 
 Tests that hand out goods with `World.stock_add` need a store first: `tests/play/depot.gd` (`Depot.put()`), or
 `Depot.give(item, n)` to put them into the hub.
+
+How far they carry (crew/reach.gd): once a belt is unlocked, machines, miners and generators are fed from and emptied
+into stores within 12 cells only, and machines unlocked from tier 3 on get one trip at a time each way. Sites, the
+elevator, food, water and what those are made of have no limit. `crew.describe(b)` says so on the card.

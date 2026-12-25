@@ -13,7 +13,9 @@ extends RefCounted
 ##   treat {who}          look after someone who is lying down
 ##   aid {who}            give food and water to a collapsed astronaut
 ##   lift {who}, admit {b, who}   carry a collapsed astronaut to a medical bay
+##   equip {b, slot, item}  put on a piece of gear from a store, or hand one back (item ""), see gear.gd
 ##   goto {node}, wait {t}        a player's order
+##   band {what, b or node}       something the band system asked for with claim(); see systems/band.gd
 ## Steps for people's own needs happen inside buildings that have a door, see indoors.gd.
 ## What a job will still take or bring is worked out from the steps left, so nothing has to be
 ## released when a job is dropped.
@@ -21,6 +23,8 @@ extends RefCounted
 const Nav := preload("res://src/systems/crew/nav.gd")
 const Astronaut := preload("res://src/systems/crew/astronaut.gd")
 const Mood := preload("res://src/systems/crew/mood.gd")
+const Roles := preload("res://src/systems/crew/roles.gd")
+const Reach := preload("res://src/systems/crew/reach.gd")
 
 const CARRY := 4
 const SHORT_LOAD := 15.0
@@ -80,12 +84,13 @@ const CARE_PRACTICE := 0.4
 ## Classes that never need anything carried to or from them.
 const PASSIVE := ["storage", "hub", "pile", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift",
 	"pipe", "valve", "tank", "foundation", "platform", "stairs", "walkway", "deco", "pole", "switch", "battery",
-	"habitat", "landing_pad", "dish", "radar", "track", "station"]
+	"habitat", "landing_pad", "dish", "radar", "track", "station", "music_spot"]
 const UNCOUNTED := ["ore", "water", "coal", "limestone", "concrete", "plastic", "wire", "cable", "wood", "quartz",
 	"sulfur", "bauxite", "brass", "tubing", "fuel", "steel", "crops"]
 
 var crew: Node
 var walker: RefCounted
+var reach: Reach
 ## Building id -> Building. Kept up to date from World's signals.
 var sites: Dictionary = {}
 var marked: Dictionary = {}
@@ -138,6 +143,7 @@ var _hands: Dictionary = {}
 func _init(owner: Node, walk: RefCounted) -> void:
 	crew = owner
 	walker = walk
+	reach = Reach.new(self)
 
 
 func clear() -> void:
@@ -205,7 +211,7 @@ func _count_promises() -> void:
 				continue
 			match s["do"]:
 				"take": _add(_out, b, s["items"])
-				"consume": _add(_out, b, {s["item"]: 1})
+				"consume", "equip": _add(_out, b, {s["item"]: 1})
 				"give":
 					_add(_in, b, s["items"])
 					if not b.built:
@@ -230,13 +236,15 @@ func available(b: Building, item: String) -> int:
 
 
 ## Nearest storage with something of `item` that nobody else is coming for. One that cannot fill two hands
-## counts as SHORT_LOAD cells further away.
-func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictionary = stores) -> Building:
+## counts as SHORT_LOAD cells further away. `within`: none further away than this from the middle of `user`.
+func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictionary = stores, within: float = Reach.ANYWHERE, user: Building = null) -> Building:
 	var best: Building = null
 	var best_d := 1e12
 	for id in places:
 		var b: Building = places[id]
 		if b.remove_marked or available(b, item) <= 0 or (a != null and _avoided(a, b)):
+			continue
+		if user != null and Reach.gap(b, user) > within:
 			continue
 		var d := Vector2(b.cell - from).length()
 		if available(b, item) < CARRY:
@@ -247,8 +255,8 @@ func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictiona
 
 
 ## The nearest storage that takes `item`, one with room for all `n` before one with less, or null. Storage on a
-## belt only counts when its filter names the item, or whatever is lying about would end up on the belt.
-func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1) -> Building:
+## belt only counts when its filter names the item, or whatever is lying about would end up on the belt. Gear goes to a gear locker first.
+func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1, within: float = Reach.ANYWHERE) -> Building:
 	var best: Building = null
 	var best_d := 1e12
 	for id in stores:
@@ -256,9 +264,11 @@ func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1) -> 
 		if _by_belt.has(id) and not b.data.get("filter", []).has(item) or (a != null and _avoided(a, b)):
 			continue
 		var room := room_for(b, item)
-		if room <= 0:
+		if room <= 0 or b.centre().distance_to(from) > within:
 			continue
 		var d := b.centre().distance_squared_to(from) + (1e9 if room < n else 0.0)
+		if crew.gear.is_gear(item) and not crew.gear.is_locker(b):
+			d += 1e8
 		if d < best_d:
 			best = b; best_d = d
 	return best
@@ -304,6 +314,8 @@ func share(item: String) -> int:
 		most = maxi(ENOUGH_INSTRUMENTS, asked + SPARE_ORDERED)
 	elif _is_set(item):
 		most = maxi(ENOUGH_SETS, asked + SPARE_ORDERED)
+	elif crew.gear.is_gear(item):
+		return crew.gear.enough(item)
 	var part := maxi(_room / maxi(SHARE_PARTS, _kinds), SHARE_LEAST)
 	return maxi(maxi(mini(part, most), mini(asked, ENOUGH)), int(_room_own.get(item, 0)))
 
@@ -371,6 +383,7 @@ func assign() -> void:
 		if personal(a):
 			free.erase(a)
 	_assign_care(free)
+	crew.gear.assign(free)
 	if free.is_empty():
 		return
 	if (World.tick & 1) == 0:
@@ -393,9 +406,17 @@ func _start(a: Astronaut, kind: String, steps: Array) -> void:
 		match s["do"]:
 			"take": _add(_out, b, s["items"])
 			"give": _add(_in, b, s["items"])
-			"consume": _add(_out, b, {s["item"]: 1})
+			"consume", "equip": _add(_out, b, {s["item"]: 1})
 		if not b.built or s["do"] == "dismantle":
 			_hands[b.id] = int(_hands.get(b.id, 0)) + 1
+
+
+## Another system gives someone a job, if they are free just now. drop() releases them again.
+func claim(a: Astronaut, kind: String, steps: Array) -> bool:
+	if not is_free(a):
+		return false
+	_start(a, kind, steps)
+	return true
 
 
 ## Whether what they drank last lasts for a way through all of `places` and home again. If not, they drink next.
@@ -414,8 +435,9 @@ func _has_water_for(a: Astronaut, places: Array) -> bool:
 	return false
 
 
-## The free astronaut closest to a building who can take on something involving all of `places`.
-func _nearest(free: Array, to: Building, places: Array) -> Astronaut:
+## The free astronaut closest to a building who can take on something involving all of `places`. `kind` of work,
+## "build" or "haul": it seems nearer to those whose role it is, see roles.gd.
+func _nearest(free: Array, to: Building, places: Array, kind: String) -> Astronaut:
 	var best: Astronaut = null
 	var best_d := 1e12
 	for a in free:
@@ -426,7 +448,8 @@ func _nearest(free: Array, to: Building, places: Array) -> Astronaut:
 				ok = false
 				break
 		if ok:
-			var d: float = (a.pos - to.centre()).length_squared()
+			var w := Roles.haul_weight(a, to.centre()) if kind == "haul" else Roles.weight(a, kind)
+			var d: float = (a.pos - to.centre()).length_squared() * w * w
 			if d < best_d and _has_water_for(a, places):
 				best = a; best_d = d
 	return best
@@ -522,7 +545,7 @@ func _assign_care(free: Array) -> void:
 		var helper: Astronaut = null
 		var best := 1e12
 		for a in free:
-			var d: float = (a.pos - v.pos).length() / pow(crew.care_speed(a), 2.0) * (0.5 if crew.bonds.are_friends(a, v) else 1.0)
+			var d: float = (a.pos - v.pos).length() / pow(crew.care_speed(a), 2.0) * (0.5 if crew.bonds.are_friends(a, v) else 1.0) * Roles.weight(a, "care")
 			if d < best and int(a.avoid.get(v.name, 0)) <= World.tick:
 				helper = a; best = d
 		if helper != null:
@@ -637,7 +660,7 @@ func _assign_sites(free: Array) -> void:
 			continue
 		seen += 1
 		var b: Building = sites[id]
-		if _nearest(free, b, [b]) == null:
+		if _nearest(free, b, [b], "build") == null:
 			# Nobody can get there for the moment; do not let it hold up the others.
 			_site_wait[id] = World.tick + 20
 		elif b.wants.is_empty():
@@ -645,8 +668,12 @@ func _assign_sites(free: Array) -> void:
 		elif _supply_site(b, free) == 0:
 			# Nothing in storage for it now; look again in two seconds or so.
 			_site_wait[id] = World.tick + 15 + id % 10
-	# Sites that have all their parts: everyone takes the closest, and rather one nobody works on yet.
-	for a in free.duplicate():
+	# Sites that have all their parts: everyone takes the closest, and rather one nobody works on yet. Builders
+	# choose first.
+	var order := free.duplicate()
+	if not complete.is_empty():
+		order = free.filter(func(a: Astronaut) -> bool: return a.role == "builder") + free.filter(func(a: Astronaut) -> bool: return a.role != "builder")
+	for a in order:
 		var best: Building = null
 		var best_d := 1e12
 		for b in complete:
@@ -676,7 +703,7 @@ func _supply_site(b: Building, free: Array) -> int:
 		return 1
 	if src == null:
 		return 0
-	var a := _nearest(free, src, [src, b])
+	var a := _nearest(free, src, [src, b], "build")
 	if a == null:
 		return 1
 	var items := {}
@@ -741,7 +768,7 @@ func _assign_dismantling(free: Array) -> void:
 			continue
 		if int(_hands.get(id, 0)) > 0:
 			continue
-		var a := _nearest(free, b, [b])
+		var a := _nearest(free, b, [b], "build")
 		if a != null:
 			_start(a, "dismantle", [{"do": "dismantle", "b": b}])
 			free.erase(a)
@@ -920,7 +947,7 @@ func _assign_clearing(free: Array) -> void:
 			var n := available(b, item)
 			if n <= 0:
 				continue
-			var a := _nearest(free, b, [b])
+			var a := _nearest(free, b, [b], "haul")
 			if a == null:
 				break
 			n = mini(n, a.hands(CARRY))
@@ -1039,6 +1066,8 @@ func _rank_of(b: Building, wanted: Dictionary, stock: Dictionary) -> int:
 
 ## With `now` a few pieces are worth the way as well.
 func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
+	if reach.served(b, _out):
+		return false
 	for item in b.outbuf:
 		if not solid(item):
 			continue
@@ -1052,10 +1081,11 @@ func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
 				continue
 		if not hand_emptied(b):
 			return false
-		var a := _nearest(free, b, [b])
+		var a := _nearest(free, b, [b], "haul")
 		if a == null:
 			return false
 		n = mini(n, a.hands(CARRY))
+		var far := reach.to_empty(b, item)
 		var dest: Building = null
 		var best_d := 1e12
 		for id in active:
@@ -1065,15 +1095,18 @@ func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
 			if _missed.has(item) and c.cls() == "machine" and not _makes_missed(c):
 				continue
 			var d := (c.centre() - b.centre()).length_squared()
+			if Reach.CLASSES.has(c.cls()) and (d > far * far or reach.served(c, _in)):
+				continue
 			if d < best_d and int(demand(c).get(item, 0)) >= n and hand_fed(c):
 				dest = c; best_d = d
 		if dest == null:
 			if World.stock(item) >= share(item):
 				_plenty[item] = World.tick
 				continue
-			dest = _drop_off(item, b.centre(), a, n)
+			dest = _drop_off(item, b.centre(), a, n, far)
 			if dest == null:
-				_homeless[item] = World.tick
+				if far == Reach.ANYWHERE or _drop_off(item, b.centre(), a, n) == null:
+					_homeless[item] = World.tick
 				continue
 			_homeless.erase(item)
 			n = mini(n, room_for(dest, item))
@@ -1086,8 +1119,9 @@ func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
 
 func _haul_to(b: Building, free: Array) -> void:
 	var need := demand(b)
-	if need.is_empty() or not hand_fed(b):
+	if need.is_empty() or not hand_fed(b) or reach.served(b, _in):
 		return
+	var far := reach.to_feed(b)
 	# Bring first what it has least of.
 	var pick := ""
 	var src: Building = null
@@ -1100,12 +1134,12 @@ func _haul_to(b: Building, free: Array) -> void:
 		if _missed.has(item) and b.cls() == "machine" and not _makes_missed(b):
 			continue
 		if has < least:
-			var s := _source(item, b.cell)
+			var s := _source(item, b.cell, null, stores, far, b)
 			if s != null:
 				pick = item; src = s; least = has
 	if src == null:
 		return
-	var a := _nearest(free, src, [src, b])
+	var a := _nearest(free, src, [src, b], "haul")
 	if a == null:
 		return
 	var n := mini(mini(int(need[pick]), available(src, pick)), a.hands(CARRY))
@@ -1171,6 +1205,12 @@ func act(a: Astronaut, dt: float) -> void:
 		return
 	if verb == "nap":
 		_nap(a, s, dt)
+		return
+	if verb == "band" and s.has("node"):
+		a.job_text = _describe_step(a, s)
+		match _go(a, s, {s["node"]: true}):
+			-1: drop(a)
+			1: _do_band(a, s, dt)
 		return
 	if verb == "treat":
 		# Only while they still lie there.
@@ -1297,6 +1337,15 @@ func _do_take(a: Astronaut, s: Dictionary, dt: float) -> void:
 		drop(a)
 
 
+func _do_equip(a: Astronaut, s: Dictionary, dt: float) -> void:
+	if not _pause(a, s, crew.gear.PUT_ON, dt):
+		return
+	if crew.gear.put_on(a, s):
+		_next(a)
+	else:
+		drop(a)
+
+
 ## Storage counts how often somebody comes.
 static func _note_trip(b: Building) -> void:
 	if World.STORAGE_CLASSES.has(b.cls()):
@@ -1370,11 +1419,19 @@ func _do_consume(a: Astronaut, s: Dictionary, dt: float) -> void:
 			drop(a)
 			return
 		s["taken"] = true
+		_count_meal(s["item"])
 	# Stepping in is part of it.
 	if _pause(a, s, 2.0 * Mood.break_length(a) - (crew.indoors.STEP if a.inside != 0 else 0.0), dt):
 		crew.nourish(a, s["item"])
 		_also(a, s)
 		_next(a)
+
+
+## For the production page.
+func _count_meal(item: String) -> void:
+	var stats := Sim.sys("stats")
+	if stats != null:
+		stats.note_used(item, 1)
 
 
 ## The other thing they will want before long, while they are here.
@@ -1457,6 +1514,12 @@ func _do_aid(a: Astronaut, s: Dictionary, dt: float) -> void:
 	_next(a)
 
 
+func _do_band(a: Astronaut, s: Dictionary, dt: float) -> void:
+	var band := Sim.sys("band")
+	if band == null or band.work(a, s, dt):
+		_next(a)
+
+
 func _do_lift(a: Astronaut, s: Dictionary, dt: float) -> void:
 	if _pause(a, s, 0.8, dt):
 		s["who"].carried_by = a
@@ -1491,10 +1554,12 @@ func _describe_step(a: Astronaut, s: Dictionary) -> String:
 			return "Carrying %s to the %s" % [amounts(s["items"]), what] if not s["items"].is_empty() else "Unloading"
 		"work": return "Building " + what
 		"dismantle": return "Taking down " + what
+		"equip": return "Handing back gear" if s["item"] == "" else "Fetching " + Defs.item_name(s["item"]).to_lower()
 		"consume", "sleep", "rest": return crew.needs.step_text(a, s)
 		"treat": return "Looking after " + s["who"].name
 		"aid", "lift": return "Rescuing " + s["who"].name
 		"admit": return "Carrying %s to the %s" % [s["who"].name, what]
+		"band": return Sim.sys("band").words(a, s) if Sim.sys("band") != null else ""
 	return ""
 
 

@@ -310,7 +310,13 @@ func _power(b: Building, many: int) -> Dictionary:
 	var hint := "Without power they run at a third of their speed"
 	if gens.is_empty():
 		for id in Facts.unlocked("generator"):
-			var s := p.ensure(id, slow, f.free_spot(id, f.home()))
+			var fuel: Array = Defs.buildings[id]["params"].get("fuel", {}).keys()
+			# Its fuel first: it has to stand where the crew can carry it.
+			if not fuel.is_empty() and f.givers(fuel[0]).is_empty():
+				var find := p.source(fuel[0])
+				if Planner.usable(find):
+					return _turn(find, "unpowered", title, slow)
+			var s := p.ensure(id, slow, f.fed_spot(id, f.home(), "", fuel.slice(0, 1)))
 			return _turn(s, "unpowered", title, slow)
 		return _make("unpowered", title, slow)
 	for g in gens:
@@ -318,6 +324,10 @@ func _power(b: Building, many: int) -> Dictionary:
 		if not fuels.is_empty() and not fuels.keys().any(func(k: String) -> bool: return int(g.inv.get(k, 0)) > 0 or f.is_supplied(k)):
 			var fuel: String = fuels.keys()[0]
 			return _turn(p.source(fuel), "unpowered", title, "The %s has run out of %s." % [Words.thing(g.def_id), Words.many(fuel)])
+		if not fuels.is_empty() and not fuels.keys().any(func(k: String) -> bool: return int(g.inv.get(k, 0)) > 0 or f.can_fetch(k, g)):
+			var way := p.bring(fuels.keys()[0], g, {})
+			if Planner.usable(way):
+				return _turn(way, "unpowered", title, "The %s has run out of %s." % [Words.thing(g.def_id), Words.many(fuels.keys()[0])])
 	var poles := Facts.unlocked("pole")
 	var power := Sim.sys("power")
 	if power != null and power.has_method("summary"):
