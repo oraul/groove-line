@@ -9,6 +9,7 @@ extends Node
 ##   busy() -> bool             a show has the camera
 ##   holds_win() -> bool        the last show is still running, so the win is announced later
 ##   reduce_motion, set_reduce_motion(on)   no camera moves, shakes or bobbing; stored on the device
+##   save_battery, set_save_battery(on)     draws every second frame only; stored on the device
 ##
 ## Real time drives it (not Sim ticks). Without a screen it does nothing unless a test sets `forced`.
 
@@ -27,6 +28,8 @@ const CONFIG := "user://fx.cfg"
 const MAX_SHAKE := 16.0
 
 var reduce_motion: bool = false
+var save_battery: bool = false
+var _odd: bool = false
 ## Tests: run without a screen, and by Sim.step instead of by real time.
 var forced: bool = false
 var config_path: String = CONFIG
@@ -59,6 +62,7 @@ func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(config_path) == OK:
 		reduce_motion = bool(cfg.get_value("fx", "reduce_motion", false))
+		save_battery = bool(cfg.get_value("fx", "save_battery", false))
 	World.building_added.connect(_on_added)
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
@@ -173,10 +177,22 @@ func set_reduce_motion(on: bool) -> void:
 		stop_shake()
 		ceremony.abort()
 		_glide_to = Vector2(-1, -1)
+	_store()
+
+
+func set_save_battery(on: bool) -> void:
+	save_battery = on
+	if not on:
+		RenderingServer.render_loop_enabled = true
+	_store()
+
+
+func _store() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("fx", "reduce_motion", on)
+	cfg.set_value("fx", "reduce_motion", reduce_motion)
+	cfg.set_value("fx", "save_battery", save_battery)
 	if cfg.save(config_path) != OK:
-		push_warning("The motion setting could not be stored.")
+		push_warning("The settings could not be stored.")
 
 
 # ---------------------------------------------------------------- time
@@ -184,6 +200,10 @@ func set_reduce_motion(on: bool) -> void:
 func _process(delta: float) -> void:
 	if _headless or forced:
 		return
+	if save_battery:
+		# Half the pictures are half the work for the phone; the game itself runs on as before.
+		_odd = not _odd
+		RenderingServer.render_loop_enabled = _odd
 	_advance(minf(delta, 0.1))
 
 

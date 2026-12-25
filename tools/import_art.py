@@ -8,10 +8,15 @@ Files are named after the piece and the side its front faces: smelter_SE.png, sm
 "Water still lower left.jpg". Sides: SE = lower right, SW = lower left, NW = upper left, NE = upper right.
 The piece is an id from src/data/buildings.gd, the name the game shows for it, or a name in art/sizes.json.
 
-What happens to each picture: the plain background goes (white, or any one light colour; a picture that is
-already transparent stays as it is), the soft shadow becomes a see-through one, the base is measured and scaled
-to the footprint, and the piece is set on a 512x512 frame with its ground centre at (256, 315.5). The result goes to
-art/src. Views named in art/mirror.json are made from others. A building with all four views is entered in
+A machine that moves has more pictures of the same views: smelter_w1_SE.png, smelter_w2_SE.png and so on are shown
+in turn while it works, smelter_off_SE.png while it stands idle. Give the still picture in the same run: the others
+are then set exactly like it and do not jump.
+
+What happens to each picture: the plain background goes, the base is measured and scaled to the footprint, and the piece is set on a 512x512 frame with its ground centre at (256, 315.5). The result goes to
+art/src. The best background is one flat screen colour, pure green, or pure magenta for a piece with green on it:
+soft edges, glass and pale enamel all come out clean, and the tool lays a soft shadow under the piece itself. A white
+or other light background works for strongly coloured pieces (its soft shadow becomes a see-through one), and a
+picture that is already transparent stays as it is. Views named in art/mirror.json are made from others. A building with all four views is entered in
 art/map.json, so the game uses it. Then the atlas is built again.
 
 Options:
@@ -26,7 +31,8 @@ art/offsets.json corrects single pictures ("smelter_SW") or all views of a piece
   scale      times the size worked out from the base
   squash     times the height, for pictures drawn from a little too high (the tool prints a value to try)
   fill       share of the footprint the base covers (0.94)
-  shadow     false: no shadow
+  round      true: the base is round, not a diamond, and fills less of its tiles
+  shadow     false: no shadow; a number: how dark the one the tool lays under a piece is (0.42)
   holes      true: also cut out background seen through gaps in the piece
   tolerance  how far from the background colour still counts as background (0.04)
 
@@ -57,6 +63,7 @@ CENTRE = (256.0, 315.5)
 TILE = 130.0
 FILL = 0.94
 WORK = 1536          # pictures larger than this are reduced first; nothing in the game is near that size
+SHADOW_OWN = 0.42    # the shadow laid under a piece that came without one
 SHADOW_MOST = 0.3    # darker ones would dim the belts and the blue and orange marks beside the piece
 # Highest point above the ground centre, by footprint cells, before a piece hides too much behind it.
 TALLEST = {1: 100, 2: 110, 4: 160, 6: 170, 9: 200}
@@ -114,8 +121,10 @@ def pieces(art):
 
 
 def parse_name(stem, known):
-    """'smelter lower right (1)' -> ('smelter', 'SE'). The view is None when the name has none."""
+    """'smelter lower right (1)' -> ('smelter', 'SE', ''). The view is None when the name has none.
+    The last part is '_w2' for the second working picture and '_off' for the idle one."""
     s = slug(re.sub(r'\(\d+\)$', '', stem.strip()))
+    kind = ''
     view = None
     for v, words in SIDES.items():
         for w in words:
@@ -124,9 +133,12 @@ def parse_name(stem, known):
                 break
         if view:
             break
+    m = re.search(r'_(w\d+|off)$', s)
+    if m and not any(s in (n.lower(), slug(d.get('name', n))) for n, d in known.items()):
+        kind, s = '_' + m[1], s[:m.start()]
     for name, d in known.items():
         if s in (name.lower(), slug(d.get('name', name))):
-            return name, view
+            return name, view, kind
     raise Trouble('no piece is called "%s"; see the ids in art/PROMPTS.md' % s)
 
 
@@ -176,8 +188,23 @@ def spread(col, mask, r):
     return np.where(ok[..., None], c / np.maximum(w, 1e-6)[..., None], col), ok
 
 
+def cut_screen(c, key, back_key):
+    """A piece in front of a flat screen colour. `key` says how much of that colour a pixel has more than the
+    piece could: (colour without the screen's tint, cover)."""
+    top = min(0.30, back_key * 0.6)
+    cover = 1.0 - np.clip((key - 0.08) / (top - 0.08), 0.0, 1.0)
+    # Marks in a corner and stray specks: only what hangs together with the body of the piece stays.
+    piece = cover > 0.5
+    body = flood(piece, shrink(piece, max(6, c.shape[1] // 40)))
+    if body.mean() < 0.01:
+        raise Trouble('nothing left after taking the background away')
+    cover = np.where(blur(body.astype(np.float64), 3) > 0, cover, 0.0)
+    return cover
+
+
 def cut_out(im, opt):
-    """Picture -> (colour, cover of the piece, strength of the shadow), all 0..1."""
+    """Picture -> (colour, cover of the piece, strength of the shadow), all 0..1. The shadow is None for a
+    picture without one, which gets a shadow laid under it."""
     if im.mode in ('RGBA', 'LA', 'PA') or 'transparency' in im.info:
         rgba = np.asarray(im.convert('RGBA'), dtype=np.float64) / 255.0
         if (rgba[..., 3] < 0.05).mean() > 0.05:
@@ -193,8 +220,24 @@ def cut_out(im, opt):
     back = np.median(border, axis=0)
     if (np.abs(border - back).max(axis=1) > 0.12).mean() > 0.12:
         raise Trouble('the background is not plain, or the piece touches the edge of the picture; make it again')
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    if back[1] - max(back[0], back[2]) > 0.15:
+        key = g - np.maximum(r, b)
+        cover = cut_screen(c, key, back[1] - max(back[0], back[2]))
+        col = c.copy()
+        # The screen also tints the piece a little: its edges, and faintly everything that faces it.
+        col[..., 1] = np.clip(np.where(key > 0.02, np.maximum(r, b), g) - 0.02, 0.0, 1.0)
+        col[..., 0] = np.clip(r + 0.008, 0.0, 1.0)
+        return col, cover, None
+    if min(back[0], back[2]) - back[1] > 0.15:
+        key = np.minimum(r, b) - g
+        cover = cut_screen(c, key, min(back[0], back[2]) - back[1])
+        col = c.copy()
+        col[..., 0] = np.where(key > 0.02, r - key, r)
+        col[..., 2] = np.where(key > 0.02, b - key, b)
+        return col, cover, None
     if back.min() < 0.55:
-        raise Trouble('the background is dark; ask for a plain white one')
+        raise Trouble('the background is dark; ask for a plain green one')
     tol = float(opt.get('tolerance', 0.04))
     ratio = c / back
     light = ratio.mean(axis=2)
@@ -286,15 +329,22 @@ def highest(d):
     return d.get('tall') or (LOW if d['height_class'] != 'tall' else TALLEST.get(d['tiles'][0] * d['tiles'][1], 200))
 
 
-def place(col, cover, shadow, d, view, opt, say):
-    """Scales and moves a cut-out piece onto its frame."""
+def place(col, cover, shadow, d, view, opt, say, like=None):
+    """Scales and moves a cut-out piece onto its frame. `like` is the measured base of another picture of the same
+    view, to set this one exactly as that. Returns the frame and the base."""
+    own = shadow is None
+    if own:
+        shadow = np.zeros_like(cover)
+    base = None
     solid = np.argwhere(cover > 0.5)
     (y0, x0), (y1, x1) = solid.min(axis=0), solid.max(axis=0) + 1
     squash = float(opt.get('squash', 1.0))
     if 'tiles' in d:
         fw, fh = footprint(d, view)
         fill = float(opt.get('fill', d.get('fill', 1.0 if d.get('height_class') == 'floor' else FILL)))
-        base = measure_base(cover, fw, fh)
+        if opt.get('round'):
+            fill *= 0.72
+        base = like or measure_base(cover, fw, fh)
         target = (fw + fh) * 0.5 * TILE * fill
         k = target / base['width']
         at = (base['x'], base['bottom'])
@@ -303,7 +353,11 @@ def place(col, cover, shadow, d, view, opt, say):
         yy, xx = np.ogrid[:cover.shape[0], :cover.shape[1]]
         far = np.abs(xx + 0.5 - at[0]) / (base['width'] * 0.5) + np.abs(yy + 0.5 - (at[1] - base['width'] * 0.25)) / (base['width'] * 0.25)
         shadow = shadow * np.clip((1.4 - far) / 0.35, 0.0, 1.0)
-        if d.get('fit', 'base') == 'base':
+        if own and opt.get('shadow', True) and d.get('height_class') != 'floor':
+            # Darkest under the piece, gone a little way outside its footprint.
+            dark = SHADOW_OWN if opt.get('shadow', True) is True else float(opt['shadow'])
+            shadow = dark * np.clip((1.3 - far) / 0.3, 0.0, 1.0) ** 1.5
+        if d.get('fit', 'base') == 'base' and not like:
             if abs(base['deep'] * squash - 1.0) > 0.12:
                 say('the base looks %s than a 2:1 view; try "squash": %.2f in art/offsets.json, or make it again' % (
                     'taller' if base['deep'] > 1 else 'flatter', 1.0 / base['deep']))
@@ -342,7 +396,7 @@ def place(col, cover, shadow, d, view, opt, say):
     limit = highest(d)
     if limit and tall > limit * 1.08:
         say('%d px tall; it will hide what stands behind it (aim for %d)' % (tall, limit))
-    return frame
+    return frame, base
 
 
 # ---------------------------------------------------------------- a look before it goes in
@@ -430,31 +484,46 @@ def run(args):
     done = {}
     bad = 0
     own_views = False
-    for f in files:
+    bases = {}
+    whole = {}
+
+    def still_first(f):
         try:
-            name, view = parse_name(os.path.splitext(f)[0], known)
-            d = known[name]
+            return (parse_name(os.path.splitext(f)[0], known)[2], f)
+        except Trouble:
+            return ('', f)
+    for f in sorted(files, key=still_first):
+        try:
+            piece, view, kind = parse_name(os.path.splitext(f)[0], known)
+            d = known[piece]
+            name = piece + kind
+            whole[name] = piece
             if d.get('building') and not d['sprite']:
                 raise Trouble('%s is drawn in code and takes no picture' % name)
             if d.get('single'):
                 view = None
-            elif view is None and set(mirror.get(name, {}).values()) == {'=SE'}:
+            elif view is None and set(mirror.get(piece, {}).values()) == {'=SE'}:
                 view = 'SE'
             if view is None and not d.get('single'):
                 raise Trouble('the name does not say which side the front faces, such as %s_lower_right.png' % name)
             if (name, view or 'SE') in done:
                 raise Trouble('there is already a picture for this view')
-            opt = dict(offsets.get(name, {}))
-            opt.update(offsets.get('%s_%s' % (name, view or 'SE'), {}))
+            opt = dict(offsets.get(piece, {}))
+            opt.update(offsets.get('%s_%s' % (piece, view or 'SE'), {}))
             if args.no_shadow or d.get('shadow') is False:
                 opt['shadow'] = False
             print('%s -> %s %s' % (f, name, view or 'all views'))
             im = Image.open(os.path.join(args.input, f))
             im.thumbnail((WORK, WORK), Image.LANCZOS)
-            frame = place(*cut_out(im, opt), d, view or 'SE', opt, lambda s: print('    ' + s))
+            frame, base = place(*cut_out(im, opt), d, view or 'SE', opt, lambda s: print('    ' + s),
+                                bases.get((piece, view)) if kind else None)
+            if not kind:
+                bases[(piece, view)] = base
+            elif (piece, view) not in bases:
+                print('    set by its own base; give %s_%s in the same run so that it cannot jump' % (piece, view))
             if view:
                 done[(name, view)] = frame
-                if mirror.get(name, {}).pop(view, None):
+                if not kind and mirror.get(piece, {}).pop(view, None):
                     print('    used instead of a mirrored view from now on')
                     own_views = True
             else:
@@ -471,7 +540,7 @@ def run(args):
         p = os.path.join(src, '%s_%s.png' % (name, view))
         return done.get((name, view)) or (Image.open(p).convert('RGBA') if os.path.exists(p) else None)
     for name in sorted({n for n, _ in done}):
-        for view, f in views_from_mirror(name, mirror.get(name, {}), find):
+        for view, f in views_from_mirror(name, mirror.get(whole[name], {}), find):
             done[(name, view)] = f
     if args.preview:
         if done:
@@ -489,7 +558,7 @@ def run(args):
         missing = [v for v in VIEWS if find(name, v) is None]
         if missing:
             print('%s still needs %s; the game keeps its placeholder until then' % (name, ', '.join(missing)))
-        elif not args.no_map:
+        elif not args.no_map and whole[name] == name:
             d = known[name]
             if d.get('building') and name not in table['buildings']:
                 turn = d.get('turn', 0)

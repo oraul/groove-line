@@ -54,8 +54,8 @@ Motifs that come back on every scale:
 | Glass, growing | `#d3e8c4` | `#a3cda0` | `#6b9a78` | Domes only |
 | Black lacquer | `#4a3c38` | `#2a1c17` | `#1b120f` | Mk3 trim, openings |
 
-No pure white, no pure grey, no pure black. The importer finds the background and its shadow by their lack of colour, so
-grey and white parts can be eaten.
+No pure white, no pure grey, no pure black. Pictures are made in front of a flat green screen (magenta for a piece
+with green on it), which the importer takes away; nothing on a piece may be as green as that.
 
 ### Tiers
 
@@ -85,7 +85,6 @@ What follows from it:
   pictures showed to be weak. The outline of a piece must be cream above and walnut below; brass lies inside it.
 - Every machine has a cream area of at least a third of its top. That also carries it through the night, when brass drops
   to 1.3 on red and cream stays at 2.4.
-- Every machine has a walnut base plate. On the frost flats it is what is seen first; in the tar basin the cream roof is.
 - Teal is a small surprise, never what makes a shape readable.
 - Copper `#c4703f` is the colour of the ground (1.1). Copper things get a cream band or a walnut foot.
 - Rocks have no brass, walnut or cream. Whatever has those colours was built by somebody.
@@ -118,9 +117,9 @@ One tile is a diamond of 130 by 65 px at zoom 1. On a phone the game is mostly s
 - Why those heights: 65 px of height hide one tile straight behind. At 100 a 1x1 machine leaves the head of an astronaut and
   the mark behind it in sight. Only the towers may go higher (radar 150, refinery 175, power tower 158).
 - The base covers 94% of the footprint, so a thin line of ground stays between neighbours. Floor tiles cover 100%.
-- **Base plate**: every machine stands on a thin square walnut plate, 5 to 6 px thick. It is part of the design, and it is
-  what the importer measures. A 3x2 piece has a plate of three by two. Round pieces stand on a square plate too: a round
-  base alone would come out about 40% too big.
+- **No base plate**: a machine stands straight on the ground or on a foundation, which is a picture of its own. The
+  importer measures the lowest part of the piece instead. A round base alone comes out about 40% too big: give such a
+  piece `"round": true` in `art/offsets.json`.
 - Big shapes: 60% one main shape, 30% a second, 10% detail. Corners round like a bar of soap. Nothing thinner than 4 px.
 - **Front**: the front faces the lower right in the first picture. What is made leaves there, so the exit arch is there and
   close to the ground.
@@ -269,13 +268,12 @@ black, so windows and roofs carry the scene.
 | --- | --- |
 | The design changes between views | Make `SE` first and attach it as reference for the others; ask only for the turn. Two views are enough for most pieces, as the importer mirrors the rest. If the back will not match, make it plainer: a plain back never looks wrong |
 | Four views that agree | Ask for "a turntable sheet with four views of the same object, front to the lower right, lower left, upper left, upper right" in one picture, cut it up, and use it as the reference if it is too small to use itself |
-| The angle is not 2:1 | Attach the smelter as the reference for angle. The importer measures the plate and tells how far off it is. Up to about 15% `"squash"` puts it right; beyond that make it again |
+| The angle is not 2:1 | Attach the smelter as the reference for angle. The importer measures the base and tells how far off it is. Up to about 15% `"squash"` puts it right; beyond that make it again |
 | Real perspective, with lines meeting in the distance | Reject it. Add "orthographic, no perspective" at the end of the view sentence |
-| Each picture at another scale | Does not matter: the plate is measured. That is why every machine needs one |
-| No transparent background, or a painted checkerboard | Always ask for flat white. The importer cuts it out. Reject checkerboards |
-| An off-white or shaded background | Fine up to a light vignette. Dark or patterned: make it again |
-| Cream parts that melt into the white | Look at the preview for bites in the edge. Lower `"tolerance"` to 0.02 for that picture, or ask for "a thin dark walnut trim along every outer edge" |
-| Gaps that stay white | `"holes": true` for that picture |
+| Each picture at another scale | Does not matter: the base is measured. Pieces have no plate under them (foundations are pictures of their own), so a round base needs `"round": true` in `art/offsets.json` |
+| No transparent background, or a painted checkerboard | Always ask for a flat pure green background. The importer cuts it out. Reject checkerboards |
+| A shaded or patterned background, a shadow on it, a green glow on the piece | Make it again, and keep "no shadow, neutral white light" in the prompt |
+| A blurred back edge | Make it again with "everything in sharp focus, no depth of field" |
 | Text, logos, extra little objects | Make it again; do not repair by hand |
 | Too much fine detail | Add "simple, few large shapes, like a wooden toy" to the first sentence |
 | The front points the other way | Mirror the file and name it for the side it really shows |
@@ -291,7 +289,7 @@ Look at `--preview`. All must be yes.
 
 1. Can you name the instrument, and guess what the machine does?
 2. In the blurred small one: main shape, light top, which way it faces?
-3. Does the plate fill the outlined tiles, with its near corner in the near corner?
+3. Does the base fill the outlined tiles, with its near corner in the near corner?
 4. Is the light from the upper left (except in mirrored views)?
 5. No higher than the table above, with no warning from the importer?
 6. Is the edge clean: no white rim, no bites, no leftover specks?

@@ -9,8 +9,9 @@ const HatIcon := preload("res://src/ui/crew/hat_icon.gd")
 const Roles := preload("res://src/systems/crew/roles.gd")
 const Traits := preload("res://src/data/traits.gd")
 
-## Two astronauts take more room than other sheets have: the top is just below the folded coach card.
-const TOP := 232.0
+## Two astronauts take more room than other sheets have: the top is just below the line with the weather, and
+## the guide's card makes way for it.
+const TOP := 126.0
 
 var _cost: HFlowContainer
 var _note: Label

@@ -196,7 +196,7 @@ func _give_off(view: WorldView, b: Building, look: String, top: float) -> void:
 						randf_range(1.6, 2.4), Vector2(20, 68), dark, Vector2(0, 0.35))
 			"wisp":
 				if randf() < 0.3:
-					pool.add(Pictures.CLOUD, foot + Vector2(randf_range(-3, 3), top + 6.0), Vector2(randf_range(4, 14), randf_range(-46, -32)),
+					pool.add(Pictures.CLOUD, foot + Vector2(randf_range(-3, 3), top + 16.0), Vector2(randf_range(4, 14), randf_range(-46, -32)),
 						randf_range(1.6, 2.3), Vector2(11, 46), WISP, Vector2(0, 0.35))
 			"steam":
 				if randf() < 0.22:

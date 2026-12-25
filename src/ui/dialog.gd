@@ -156,6 +156,7 @@ func menu() -> void:
 		_switch(col, "Factory music", audio.factory_music, func() -> void: audio.set_factory_music(not audio.factory_music))
 	if fx != null:
 		_switch(col, "Reduce motion", fx.reduce_motion, func() -> void: fx.set_reduce_motion(not fx.reduce_motion))
+		_switch(col, "Save battery", fx.save_battery, func() -> void: fx.set_save_battery(not fx.save_battery))
 	if crew != null and crew.get("bubbles") != null:
 		_switch(col, "Speech bubbles", crew.bubbles, func() -> void: crew.bubbles = not crew.bubbles)
 	col.add_child(Kit.button("New colony", _ask_new.bind(1)))

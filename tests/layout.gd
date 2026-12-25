@@ -20,7 +20,8 @@ func run(main: Node) -> bool:
 			await main.get_tree().process_frame
 			Sim.sys("fx")._advance(1.0 / 60.0)
 		var parts := _parts(main.hud)
-		if parts.size() < 5:
+		# The choice between two astronauts takes the room of the guide's card.
+		if parts.size() < (4 if what == "arrival" else 5):
 			fails += 1
 			printerr("  FAIL: with %s open only %s is on the screen" % [what, parts.keys()])
 		if what == "section" and not parts.has("the title"):

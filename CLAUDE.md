@@ -14,6 +14,8 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
   `func setup(main: Node) -> void`. Look at the PNG with the Read tool. Anything visual must be checked
   this way before it is called done. Write screenshots to your scratch folder, never into the repo.
 - After adding a script with `class_name`, run `godot --headless --path . --import` once.
+- `tools/import_art.py FOLDER` brings finished pictures into the game (green screen out, fitted to the tiles, working
+  and idle pictures, atlas). `art/PROMPTS.md` has the prompt for every piece.
 - `tools/export.sh` builds the web version into `docs/`, which GitHub Pages serves. Run it and commit `docs/` only when publishing a new playable build.
 - GDScript warnings that are treated as errors will stop a script from loading: after every change run
   a test and read the output for "SCRIPT ERROR" or "Parse Error".
@@ -227,7 +229,8 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   Signal: `first_made(id, b)`. An item counts by its shape or because a building of the category "instruments" makes it. Its
   show is the only one for a first: camera, banner, rings at the bench and the tower, `audio.play_first`.
 - fx: looks only, never the simulation. `burst(cell, kind)`, `shake(strength, seconds)` (nobody else writes
-  `view.shake`), `glide_to(cell, seconds)`, `busy()` (a show has the camera: hold back cards), `reduce_motion`.
+  `view.shake`), `glide_to(cell, seconds)`, `busy()` (a show has the camera: hold back cards), `reduce_motion`,
+  `save_battery` (draws every second frame; nobody else writes `RenderingServer.render_loop_enabled`).
 - coach: `current()` the step on show, `explainer()` the open explanation. A step with `lift` asks to move `building` to
   `target_cell`. Machines the crew feeds are only suggested within reach of stores with their inputs (coach/facts.gd).
 
