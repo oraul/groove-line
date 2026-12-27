@@ -501,10 +501,26 @@ func output_item(b: Building, kind: String = "") -> String:
 			return k
 	var c := b.cls()
 	if STORAGE_CLASSES.has(c) or c == "tank":
+		# What the player did not choose for a store stays off the belts; the crew carries it away.
+		var only: Array = b.data.get("filter", [])
 		for k in b.inv:
-			if int(b.inv[k]) > 0 and (kind == "" or is_fluid(k) == (kind == "pipe")):
+			if int(b.inv[k]) > 0 and (kind == "" or is_fluid(k) == (kind == "pipe")) and (only.is_empty() or only.has(k)):
 				return k
 	return ""
+
+
+## The goods in a store that the player's choice of items leaves out. They lie there from before the choice.
+func strays(b: Building) -> Array:
+	var only: Array = b.data.get("filter", [])
+	if only.is_empty() or b.cls() != "storage":
+		return []
+	return b.inv.keys().filter(func(k: String) -> bool: return not only.has(k) and int(b.inv[k]) > 0)
+
+
+## Whether goods may be brought to a store by hand. `data.take_only` is the player saying no: belts still fill it
+## and everyone may still take from it.
+func brings_to(b: Building) -> bool:
+	return not b.data.get("take_only", false)
 
 
 ## Takes up to n of an item out of a building's output buffer or store. Returns how many came out.
@@ -562,10 +578,10 @@ func stock_take(cost: Dictionary) -> bool:
 
 
 ## Puts items into storage, the nearest to `near` first when it is given. Storage that belts use comes last, so
-## nothing strange ends up on them. Returns how many did not fit.
+## nothing strange ends up on them, and storage the player keeps for taking only is left out. Returns how many did not fit.
 func stock_add(item: String, n: int, near: Vector2i = NOWHERE) -> int:
 	var left := n
-	var places: Array = _storages().filter(func(b: Building) -> bool: return room_in(b, item) > 0)
+	var places: Array = _storages().filter(func(b: Building) -> bool: return room_in(b, item) > 0 and (brings_to(b) or b.cls() != "storage"))
 	if places.size() > 1:
 		var rank := {}
 		for b in places:

@@ -27,6 +27,8 @@ func run(main: Node) -> bool:
 	_belts()
 	_loose()
 	_clear_out()
+	_strays()
+	_take_only()
 	_full_hands()
 	_orders()
 	_limits()
@@ -162,7 +164,12 @@ func _belts() -> void:
 	check(int(box.inv["t_a"]) == 6, "a passing belt takes nothing from a store")
 	World.remove(World.object_at(O + Vector2i(4, -1)), false)
 	Sim.step(40)
-	check(int(box.inv.get("t_a", 0)) < 6, "a belt that starts there does")
+	check(int(box.inv["t_a"]) == 6 and World.object_at(O + Vector2i(4, 0)).data.get("items", []).is_empty(),
+		"nor does one that starts there take what the store's choice leaves out")
+	World.set_filter(box, [])
+	Sim.step(40)
+	var away: Building = World.object_at(O + Vector2i(4, 0))
+	check(not away.data.get("items", []).is_empty(), "a belt that starts there takes what the store may hold")
 
 	# The crew leaves a store on a belt alone, unless it is set to something.
 	fresh()
@@ -218,6 +225,45 @@ func _clear_out() -> void:
 	check(until(func() -> bool: return int(fresh_box.inv.get("t_a", 0)) == 12, 20.0), "into the other one")
 	storage.do_action(old, "clear")
 	check(World.accepts(old, "t_a"), "and it opens again")
+
+
+## Choosing items for a store that already holds others: those go to another store and never onto a belt.
+func _strays() -> void:
+	fresh(2)
+	var line := put("t_box", 5, 3)
+	World.insert(line, "t_a", 6)
+	World.insert(line, "t_b", 6)
+	var other := put("t_box", -5, 3)
+	World.set_filter(line, ["t_a"])
+	check(World.strays(line) == ["t_b"], "what the choice leaves out counts as stray: %s" % [World.strays(line)])
+	check(World.output_item(line, "belt") == "t_a", "a belt gets only what was chosen")
+	check(storage.describe(line).contains("did not choose"), "the card says the rest is on its way out")
+	check(until(func() -> bool: return not line.inv.has("t_b"), 90.0), "the crew takes the rest out: %s" % line.inv)
+	check(until(func() -> bool: return int(other.inv.get("t_b", 0)) == 6, 30.0) and int(line.inv.get("t_a", 0)) == 6,
+		"into another store, and the chosen goods stay: %s, %s" % [other.inv, line.inv])
+	World.take(line, "t_a", 6)
+	World.set_filter(line, ["t_b"])
+	World.insert(other, "t_a", 1)
+	World.set_filter(other, ["t_a"])
+	check(World.output_item(other, "belt") == "t_a" and World.strays(line).is_empty(), "nothing is stray in an empty store")
+
+
+## A store the player keeps for taking only: nobody brings anything, by hand or as change, but all may take.
+func _take_only() -> void:
+	fresh(1)
+	var shut := put("t_box", 3, 3)
+	var label: String = storage.actions(shut)[-1]["label"]
+	check(label == "Stop crew deliveries", "the card offers it: %s" % label)
+	storage.do_action(shut, "bring")
+	check(not World.brings_to(shut) and storage.describe(shut).contains("only takes"), "and says so afterwards")
+	check(crew.work.store_for("t_a", Vector2(O)) == null, "the crew has nowhere to bring goods")
+	check(World.stock_add("t_a", 3, O) == 3, "and nothing handed back goes in")
+	check(World.insert(shut, "t_a", 4) == 4, "a belt still fills it")
+	var far := put("t_box", -6, 3)
+	check(crew.work.store_for("t_a", Vector2(O)) == far, "the open store further away is used")
+	storage.do_action(shut, "bring")
+	Sim.step(1)
+	check(World.brings_to(shut) and crew.work.store_for("t_a", Vector2(O)) == shut, "and it opens again")
 
 
 ## Whoever holds goods no store takes gets no carrying job; they lay the goods down and go on.

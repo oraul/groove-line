@@ -173,8 +173,13 @@ func _describe_storage(b: Building) -> String:
 	var work: Object = crew.get("work") if crew != null else null
 	if b.data.get("clearing", false):
 		out.append(_moving(b) if not b.inv.is_empty() else "Empty and closed. Remove it, or let goods in again.")
+	elif not World.brings_to(b):
+		out.append("The crew only takes goods from here. Belts can still fill it.")
 	elif World.on_belt(b) and b.data.get("filter", []).is_empty():
 		out.append("Belts use this one, so the crew brings nothing. Choose items below to let them.")
+	if not World.strays(b).is_empty() and not b.data.get("clearing", false):
+		var stuck: bool = work != null and World.strays(b).any(func(k: String) -> bool: return work.homeless().has(k))
+		out.append("No other store has room for what you did not choose. Build more storage." if stuck else "The crew is taking out what you did not choose.")
 	if fill(b) >= 1.0 and not b.data.get("clearing", false):
 		var top: String = Painter.top_items(b.inv, 1)[0]
 		out.append("Full of %s. Build more storage or use %s." % [Words.many(top), Words.them(top)])
@@ -199,11 +204,23 @@ func actions(b: Building) -> Array:
 		return []
 	if b.data.get("clearing", false):
 		return [{"id": "clear", "label": "Let goods in again" if b.cls() == "storage" else "Leave the rest here"}]
-	return [] if b.inv.is_empty() else [{"id": "clear", "label": "Take everything out"}]
+	var out: Array = [] if b.inv.is_empty() else [{"id": "clear", "label": "Take everything out"}]
+	if b.cls() == "storage":
+		out.append({"id": "bring", "label": "Allow crew deliveries" if not World.brings_to(b) else "Stop crew deliveries"})
+	return out
 
 
 func do_action(b: Building, id: String) -> void:
-	if id != "clear" or b.cls() not in ["storage", "hub"]:
+	if b.cls() not in ["storage", "hub"]:
+		return
+	if id == "bring" and b.cls() == "storage":
+		if World.brings_to(b):
+			b.data["take_only"] = true
+		else:
+			b.data.erase("take_only")
+		World.building_changed.emit(b)
+		return
+	if id != "clear":
 		return
 	if b.data.get("clearing", false):
 		b.data.erase("clearing")

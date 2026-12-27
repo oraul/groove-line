@@ -98,6 +98,8 @@ var active: Dictionary = {}
 var stores: Dictionary = {}
 ## Those among the stores that are to be emptied: loose goods on the ground, and what the player wants cleared.
 var clearing: Dictionary = {}
+## Stores that hold goods the player's choice of items leaves out.
+var stray: Dictionary = {}
 var canteens: Dictionary = {}
 var medbays: Dictionary = {}
 var bed_homes: Dictionary = {}
@@ -147,7 +149,7 @@ func _init(owner: Node, walk: RefCounted) -> void:
 
 
 func clear() -> void:
-	for d in [sites, marked, active, stores, clearing, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands,
+	for d in [sites, marked, active, stores, clearing, stray, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands,
 			_by_belt, _room_own, _asked, _plenty, _homeless, _raw, _holding]:
 		d.clear()
 	_ready_to_index = false
@@ -172,6 +174,8 @@ func index(b: Building) -> void:
 		stores[b.id] = b
 		if c == "pile" or b.data.get("clearing", false):
 			clearing[b.id] = b
+		elif not World.strays(b).is_empty():
+			stray[b.id] = b
 		_ranked = -RANK_EVERY
 	if c == "canteen":
 		canteens[b.id] = b
@@ -184,7 +188,7 @@ func index(b: Building) -> void:
 
 
 func forget(b: Building) -> void:
-	for d in [sites, marked, active, stores, clearing, canteens, medbays, bed_homes]:
+	for d in [sites, marked, active, stores, clearing, stray, canteens, medbays, bed_homes]:
 		d.erase(b.id)
 
 
@@ -262,6 +266,8 @@ func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1, wit
 	for id in stores:
 		var b: Building = stores[id]
 		if _by_belt.has(id) and not b.data.get("filter", []).has(item) or (a != null and _avoided(a, b)):
+			continue
+		if b.cls() == "storage" and not World.brings_to(b):
 			continue
 		var room := room_for(b, item)
 		if room <= 0 or b.centre().distance_to(from) > within:
@@ -911,7 +917,7 @@ func _assign_hauls(free: Array) -> void:
 	if World.tick - _ranked >= RANK_EVERY or World.tick < _ranked:
 		_ranked = World.tick
 		_rank()
-	if not clearing.is_empty():
+	if not clearing.is_empty() or not stray.is_empty():
 		_assign_clearing(free)
 	var left := HAULS_PER_PASS
 	for r in _ranks.size():
@@ -939,11 +945,14 @@ func _assign_clearing(free: Array) -> void:
 			busy += 1
 	if busy * 2 >= crew.living():
 		return
-	for id in clearing:
+	for id in stray.keys():
+		if World.strays(stray[id]).is_empty():
+			stray.erase(id)
+	for id in clearing.keys() + stray.keys():
 		if free.is_empty():
 			return
-		var b: Building = clearing[id]
-		for item in b.inv:
+		var b: Building = clearing[id] if clearing.has(id) else stray[id]
+		for item in (b.inv.keys() if clearing.has(id) else World.strays(b)):
 			var n := available(b, item)
 			if n <= 0:
 				continue
@@ -978,7 +987,7 @@ func _survey() -> void:
 			_by_belt[id] = true
 			if b.data.get("filter", []).is_empty():
 				continue
-		if b.remove_marked or b.data.get("clearing", false):
+		if b.remove_marked or b.data.get("clearing", false) or not World.brings_to(b):
 			continue
 		var cap := int(b.def.get("capacity", 0))
 		if only.is_empty():
