@@ -169,6 +169,13 @@ func _describe_hub(b: Building) -> String:
 
 func _describe_storage(b: Building) -> String:
 	var out: Array = []
+	if World.crushes(b):
+		var n := int(b.data.get("crushed", 0))
+		out.append("Lead a belt into it. The crew never brings anything here.")
+		out.append("Nothing crushed yet." if n == 0 else "1 item crushed so far." if n == 1 else "%d items crushed so far." % n)
+		if not b.data.get("filter", []).is_empty():
+			out.append("It takes only what you chose; other goods stop on the belt.")
+		return "\n".join(out)
 	var crew := Sim.sys("crew")
 	var work: Object = crew.get("work") if crew != null else null
 	if b.data.get("clearing", false):
@@ -201,6 +208,8 @@ func _moving(b: Building) -> String:
 
 func actions(b: Building) -> Array:
 	if not b.built or b.remove_marked or b.cls() not in ["storage", "hub"]:
+		return []
+	if b.cls() == "storage" and World.crushes(b):
 		return []
 	if b.data.get("clearing", false):
 		return [{"id": "clear", "label": "Let goods in again" if b.cls() == "storage" else "Leave the rest here"}]

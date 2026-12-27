@@ -481,6 +481,9 @@ func insert(b: Building, item: String, n: int = 1) -> int:
 				b.delivered[item] = int(b.delivered.get(item, 0)) + 1
 		elif Defs.recipes.has(b.recipe) and Defs.recipes[b.recipe]["in"].has(item) and not STORAGE_CLASSES.has(b.cls()):
 			b.inbuf[item] = int(b.inbuf.get(item, 0)) + 1
+		elif crushes(b):
+			b.data["crushed"] = int(b.data.get("crushed", 0)) + 1
+			b.data["crush_at"] = tick
 		else:
 			b.inv[item] = int(b.inv.get(item, 0)) + 1
 		took += 1
@@ -520,7 +523,13 @@ func strays(b: Building) -> Array:
 ## Whether goods may be brought to a store by hand. `data.take_only` is the player saying no: belts still fill it
 ## and everyone may still take from it.
 func brings_to(b: Building) -> bool:
-	return not b.data.get("take_only", false)
+	return not b.data.get("take_only", false) and not crushes(b)
+
+
+## A crusher: a store that destroys what a belt brings. Nothing is ever in it, and nobody brings anything by hand.
+## `data.crushed` counts what went in.
+func crushes(b: Building) -> bool:
+	return b.def["params"].get("crush", false)
 
 
 ## Takes up to n of an item out of a building's output buffer or store. Returns how many came out.
@@ -770,7 +779,11 @@ func load_dict(d: Dictionary) -> bool:
 	_next_id = int(d["next_id"])
 	for k in d["ub"]: unlocked_buildings[k] = true
 	for k in d["ur"]: unlocked_recipes[k] = true
-	for k in d["md"]: milestones_done[k] = true
+	for k in d["md"]:
+		milestones_done[k] = true
+		# A piece added to a milestone later is there for colonies that passed it long ago.
+		for id in Defs.milestones.get(k, {}).get("buildings", []):
+			unlocked_buildings[id] = true
 	flags = d.get("flags", {})
 	var systems: Dictionary = d.get("systems", {})
 	for s in Sim.systems:

@@ -42,7 +42,7 @@ func show_store(b: Building) -> void:
 	var n := b.count(b.inv)
 	var is_storage := b.cls() == "storage"
 	Kit.sync(_level, [b.id, n], func() -> void:
-		if is_storage:
+		if is_storage and not World.crushes(b):
 			var line := Kit.row(14)
 			var bar := Fill.new(Storage.fill(b))
 			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL

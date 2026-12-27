@@ -32,7 +32,7 @@ static func milestones() -> Dictionary:
 		"0.2": _m("First machines", "Find ore with the scanner, mine it and smelt it.", {"iron_ore": 10},
 			["miner", "smelter"], ["iron_ingot", "copper_ingot"], ["scanner"]),
 		"0.3": _m("Moving goods", "Let belts carry goods into crates.", {"iron_ingot": 10},
-			["belt", "crate"]),
+			["belt", "crate", "crusher"]),
 		"0.4": _m("Survival", "Pump water and pipe it to a still before the packed supplies run out.", {"iron_ingot": 15, "copper_ingot": 5},
 			["water_pump", "pipe", "still", "canteen"], ["drinking_water"]),
 		"0.5": _m("Shelter", "Build more beds and welcome a new astronaut.", {"iron_ingot": 25, "copper_ingot": 10},

@@ -29,6 +29,7 @@ func run(main: Node) -> bool:
 	_clear_out()
 	_strays()
 	_take_only()
+	_crusher()
 	_full_hands()
 	_orders()
 	_limits()
@@ -264,6 +265,27 @@ func _take_only() -> void:
 	storage.do_action(shut, "bring")
 	Sim.step(1)
 	check(World.brings_to(shut) and crew.work.store_for("t_a", Vector2(O)) == shut, "and it opens again")
+
+
+## A crusher destroys what a belt brings; the crew brings nothing and nothing handed back ends up in it.
+func _crusher() -> void:
+	fresh(1)
+	Defs.add_building("t_crusher", {"name": "Crusher", "class": "storage", "height": "low", "capacity": 1, "params": {"crush": true},
+		"ports": [{"cell": Vector2i.ZERO, "dir": 2, "io": "in", "kind": "belt"}]})
+	var src := put("t_mine", 0, 0)
+	put("t_belt", 1, 0)
+	put("t_belt", 2, 0)
+	var jaws := put("t_crusher", 3, 0)
+	src.outbuf = {"t_a": 9}
+	Sim.step(120)
+	check(int(jaws.data.get("crushed", 0)) == 9 and jaws.inv.is_empty() and src.outbuf.is_empty(), "a belt empties into it: %s" % jaws.data)
+	check(World.stock("t_a") == 0, "what went in is gone")
+	check(crew.work.store_for("t_a", Vector2(O)) == null and World.stock_add("t_a", 2, O) == 2, "nobody brings anything by hand")
+	check(storage.actions(jaws).is_empty() and storage.describe(jaws).contains("9 items crushed"), "its card counts: %s" % storage.describe(jaws))
+	World.set_filter(jaws, ["t_b"])
+	src.outbuf = {"t_a": 3}
+	Sim.step(80)
+	check(int(jaws.data["crushed"]) == 9, "with items chosen it takes only those")
 
 
 ## Whoever holds goods no store takes gets no carrying job; they lay the goods down and go on.
