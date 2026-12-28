@@ -10,8 +10,10 @@ var _tiers: HBoxContainer
 var _tier_scroll: ScrollContainer
 var _list: VBoxContainer
 var _scroll: ScrollContainer
-## [cost box, cost, buy button or null, reason label or null, id]
+## [cost box, cost, start button or null, note label or null, id, box for what storage has of the rest or null]
 var _open_cards: Array = []
+## How many milestones were done at the last look: the collected one is reached while the sheet is open.
+var _done: int = -1
 
 
 func _init(h: Control) -> void:
@@ -61,10 +63,22 @@ func show_elevator(on: bool) -> void:
 	refresh()
 
 
-func refresh() -> void:
-	if tier < 0:
-		tier = current_tier()
+## Id of the milestone whose parts are being brought to the hub, or "".
+static func collecting() -> String:
 	var progress := Sim.sys("progress")
+	var id: Variant = progress.get("collecting") if progress != null else null
+	return id if id is String else ""
+
+
+func refresh() -> void:
+	var progress := Sim.sys("progress")
+	var now := collecting()
+	var done := World.milestones_done.size()
+	if tier < 0:
+		tier = int(Defs.milestones[now]["tier"]) if now != "" else current_tier()
+	elif _done >= 0 and _done != done and milestones_of(tier).all(func(m: String) -> bool: return World.milestones_done.has(m)):
+		tier = current_tier()
+	_done = done
 	var lift: Dictionary = progress.elevator_status() if progress != null and progress.has_method("elevator_status") else {}
 	_switch.visible = not lift.is_empty()
 	if lift.is_empty():
@@ -81,12 +95,28 @@ func refresh() -> void:
 		_show_tier()
 	var have: Dictionary = hud.stock_totals()
 	for c in _open_cards:
+		if c[4] != "" and c[4] == now:
+			_fill_collected(c, progress, have)
+			continue
 		hud.fill_cost(c[0], c[1], have, true)
 		if c[2] != null:
+			c[2].disabled = not progress.can_collect(c[4]).get("ok", false)
 			var r: Dictionary = progress.can_buy(c[4])
-			c[2].disabled = not r.get("ok", false)
-			c[3].text = "" if r.get("ok", false) else str(r.get("reason", ""))
+			c[3].text = str(r.get("reason", "")) if not r.get("ok", false) else ("" if c[1].is_empty() else "Storage has all of it.")
 			c[3].visible = c[3].text != ""
+
+
+## What has come to the hub of each part, and what storage has of those that are still missing.
+func _fill_collected(c: Array, progress: Object, have: Dictionary) -> void:
+	var got: Dictionary = progress.delivered(c[4])
+	var left: Dictionary = progress.missing(c[4])
+	var parts: Array = c[1].keys().map(func(k: String) -> Array:
+		return [k, "%d/%d" % [int(got.get(k, 0)), int(c[1][k])], Kit.TEXT if left.has(k) else Kit.GOOD])
+	var rest: Array = left.keys().map(func(k: String) -> Array: return [k, str(int(have.get(k, 0))), Kit.TEXT if int(have.get(k, 0)) > 0 else Kit.DIM])
+	for e in [[c[0], parts], [c[5], rest]]:
+		Kit.sync(e[0], e[1], func() -> void:
+			for p in e[1]:
+				e[0].add_child(Kit.chip(p[0], p[1], p[2])))
 
 
 func _show_tier() -> void:
@@ -108,10 +138,14 @@ func _show_tier() -> void:
 			if t == tier:
 				_show_tab.call_deferred(b))
 	var ids := milestones_of(tier)
+	var now := collecting()
+	if ids.has(now):
+		ids.erase(now)
+		ids.push_front(now)
 	var can: Array = progress.available() if progress != null and progress.has_method("available") else []
 	var states: Array = []
 	for id in ids:
-		states.append("done" if World.milestones_done.has(id) else ("open" if can.has(id) else ("view" if progress == null else "later")))
+		states.append("done" if World.milestones_done.has(id) else "now" if id == now else ("open" if can.has(id) else ("view" if progress == null else "later")))
 	Kit.sync(_list, ["tier", ids, states], func() -> void:
 		_open_cards.clear()
 		if tier < Defs.tiers.size() and not open[tier]:
@@ -138,10 +172,12 @@ func _milestone_card(id: String, state: String) -> void:
 	var col := Kit.column(8)
 	p.add_child(col)
 	var top := Kit.row(10)
-	top.add_child(Kit.label(id, 28, Kit.ACCENT if state == "open" else Kit.DIM))
+	top.add_child(Kit.label(id, 28, Kit.ACCENT if state in ["open", "now"] else Kit.DIM))
 	top.add_child(Kit.label(m["name"], 28, Kit.TEXT, true))
 	if state == "done":
 		top.add_child(Kit.Icon.new("check", 40, Kit.GOOD))
+	elif state == "now":
+		top.add_child(Kit.label("Collecting", 26, Kit.ACCENT))
 	elif state == "later":
 		top.add_child(Kit.Icon.new("lock", 32, Kit.FAINT))
 	col.add_child(top)
@@ -159,6 +195,9 @@ func _milestone_card(id: String, state: String) -> void:
 			names.append(n)
 	if not names.is_empty():
 		col.add_child(Kit.label("Unlocks " + ", ".join(names), 26, Kit.TEXT, true))
+	if state == "now":
+		_collected_card(col, id, m.get("cost", {}))
+		return
 	var line := Kit.row(12)
 	var cost := Kit.flow()
 	cost.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -167,20 +206,49 @@ func _milestone_card(id: String, state: String) -> void:
 	var buy: Button = null
 	var why: Label = null
 	if state == "open":
-		buy = Kit.button("Complete", _buy.bind(id), "Primary")
+		buy = Kit.button("Start", _start.bind(id), "Primary")
 		buy.custom_minimum_size.x = 170
 		line.add_child(buy)
 		why = Kit.label("", 26, Kit.DIM, true)
 		col.add_child(why)
-	_open_cards.append([cost, m.get("cost", {}), buy, why, id])
+	_open_cards.append([cost, m.get("cost", {}), buy, why, id, null])
 
 
-func _buy(id: String) -> void:
+## The milestone being collected: what is at the hub, what storage has of the rest, and a way to stop.
+func _collected_card(col: Control, id: String, cost: Dictionary) -> void:
+	var boxes: Array = []
+	for text in ["At the hub", "In storage"]:
+		var line := Kit.row(12)
+		var l := Kit.label(text, 26, Kit.DIM)
+		l.custom_minimum_size.x = 140
+		l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		line.add_child(l)
+		boxes.append(Kit.flow())
+		line.add_child(boxes[-1])
+		col.add_child(line)
+	var last := Kit.row(12)
+	last.add_child(Kit.label("The crew carries the parts to the hub. If you stop or start another one, they go back to storage.", 26, Kit.DIM, true))
+	var stop := Kit.button("Stop", _stop)
+	stop.custom_minimum_size.x = 170
+	stop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	last.add_child(stop)
+	col.add_child(last)
+	_open_cards.append([boxes[0], cost, null, null, id, boxes[1]])
+
+
+func _start(id: String) -> void:
 	var progress := Sim.sys("progress")
-	if progress != null and progress.buy(id):
+	if progress != null and progress.collect(id):
 		hud.forget_stock()
-		if current_tier() != tier and milestones_of(tier).all(func(m: String) -> bool: return World.milestones_done.has(m)):
-			tier = current_tier()
+		_scroll.scroll_vertical = 0
+	refresh()
+
+
+func _stop() -> void:
+	var progress := Sim.sys("progress")
+	if progress != null:
+		progress.stop_collecting()
+		hud.forget_stock()
 	refresh()
 
 
@@ -215,7 +283,7 @@ func _show_elevator(s: Dictionary) -> void:
 			col.add_child(Kit.label("Needed: %s." % ", ".join(names), 26, Kit.TEXT, true))
 			var cost := Kit.flow()
 			col.add_child(cost)
-			_open_cards.append([cost, s.get("wants", {}), null, null, ""])
+			_open_cards.append([cost, s.get("wants", {}), null, null, "", null])
 		_list.add_child(p)
 		if not orbit.is_empty():
 			_orbit_card(orbit))
@@ -237,5 +305,5 @@ func _orbit_card(orbit: Dictionary) -> void:
 	col.add_child(Kit.label("A few pieces go up in a small cabin that plays its own notes. It never holds up the tower.", 26, Kit.DIM, true))
 	var cost := Kit.flow()
 	col.add_child(cost)
-	_open_cards.append([cost, {orbit["item"]: orbit["left"]}, null, null, ""])
+	_open_cards.append([cost, {orbit["item"]: orbit["left"]}, null, null, "", null])
 	_list.add_child(p)

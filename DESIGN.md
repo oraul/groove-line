@@ -19,7 +19,7 @@ Each finished section adds a visible piece to the tower. When a set ships, the e
 phrase on those instruments; each later shipment adds its instruments. The last shipment (tier 8) is
 the full orchestra and plays the complete piece. That is the end of the game; play continues after.
 
-Making music is the main job: about a third of all machine work in the game goes into what is sent up.
+Making music is the main job: more than a quarter of all machine work in the game goes into what is sent up.
 
 - A shipment goes up in three cabins. The first two each play a part of the phrase, the last one all of it.
 - Between these, from the first section on, orbit asks for a handful of one instrument the colony makes, a different
@@ -66,7 +66,15 @@ hop it but wait for a passing train. Trains never crash; they wait.
 
 A milestone that opens a new land also lights up its nearest deposit there and points to it.
 
-Milestones are bought with parts from colony storage. Inside a tier any order, except tier 0
+One milestone at a time is worked on. The player starts it in Goals, the crew carries its parts from storage to the
+hub, and it is reached by itself when the last one is there. The hub has room for any amount of them and takes nothing
+else; what lies there is not stock. Stopping, or starting another one, gives it all back to storage. Building sites come
+first, and enough water and food stays with the crew. The hub has no belt side: the carrying is what the crew is for.
+
+What milestones cost grows with the tiers, so that there are 1 to 3 minutes between two of them in tier 0, about 3 to 6 in
+tier 1, 6 to 10 in tier 2 and more later. Water and food come early and stay cheap.
+
+Inside a tier any order, except tier 0
 which runs in order as the tutorial. Tiers 1 and 2 open when tier 0 is complete. Tiers 3 and 4 need
 elevator section 1 built and shipped; tier 5 needs section 2; tier 6 section 3; tier 7 section 4;
 tier 8 section 5.

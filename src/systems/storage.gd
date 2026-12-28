@@ -37,7 +37,7 @@ func _after_load() -> void:
 	for hub in World.of_class("hub"):
 		var at := belt_into(hub)
 		if at != World.NOWHERE:
-			World.say("stock", "The hub takes no more goods. Lead its belts into storage.", at)
+			World.say("stock", "Belts can no longer run into the hub. Lead them into storage.", at)
 			return
 
 
@@ -161,7 +161,7 @@ func describe(b: Building) -> String:
 func _describe_hub(b: Building) -> String:
 	var out: Array = []
 	if belt_into(b) != World.NOWHERE:
-		out.append("A belt ends here, but the hub takes no goods. Lead it into storage.")
+		out.append("A belt ends here, but belts cannot run into the hub. Lead it into storage.")
 	if b.data.get("clearing", false):
 		out.append(_moving(b))
 	return "\n".join(out)

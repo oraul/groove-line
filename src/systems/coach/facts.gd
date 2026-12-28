@@ -117,6 +117,21 @@ func can_pay(cost: Dictionary) -> bool:
 	return true
 
 
+## Whether a building can be placed now without waiting for ever: storage has its parts, or the hub collects the same
+## ones and all that is short is being made. Building sites are served before the hub, so nobody has to save up then.
+func can_order(cost: Dictionary) -> bool:
+	var progress := Sim.sys("progress")
+	if can_pay(cost) or progress == null or progress.collecting == "":
+		return can_pay(cost)
+	var hub_asks: Dictionary = progress.missing(progress.collecting)
+	return all_made(cost) and cost.keys().any(func(k: String) -> bool: return have(k) < int(cost[k]) and hub_asks.has(k))
+
+
+## Whether each part is in storage or being made.
+func all_made(cost: Dictionary) -> bool:
+	return cost.keys().all(func(k: String) -> bool: return have(k) >= int(cost[k]) or not makers(k).is_empty() or not diggers(k).is_empty())
+
+
 func built(cls: String) -> Array:
 	var all: Array = by_class.get(cls, {}).values()
 	# A crusher holds nothing: it is never a store to lead goods to.
@@ -243,7 +258,7 @@ func recipe_for(item: String) -> String:
 			var fit := 1
 			if float(def.get("power", 0.0)) > 0.0:
 				fit += 1
-			if can_pay(def["cost"]):
+			if can_order(def["cost"]):
 				fit += 4
 			if has_built(def_id):
 				fit += 3

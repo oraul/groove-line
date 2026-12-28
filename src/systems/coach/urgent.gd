@@ -273,6 +273,13 @@ func _storage(out: Array) -> void:
 				s["text"] = "Most of what is stored is %s. Use Remove on the marked %s; its parts pay for new storage." % [Words.many(most), Words.thing(b.def_id)]
 				s["target_cell"] = Vector2i(b.centre())
 				break
+		# A small store can be marked out while its parts are still being made: the crew takes them straight there.
+		var small: Array = Facts.stores_for(item).filter(func(id: String) -> bool: return f.all_made(Defs.buildings[id]["cost"]))
+		if s["target_cell"] == NONE and not small.is_empty():
+			s["text"] = "Every store is full or takes other goods. Open Build and place a %s on the marked spot." % Words.thing(small[0])
+			s["sheet"] = "build"
+			s["def_id"] = small[0]
+			s["target_cell"] = f.free_spot(small[0], near)
 	s["hint"] = "Also waiting: %s" % Words.shorten(waiting.slice(1).map(Words.many)) if waiting.size() > 1 else ""
 	out.append(s)
 

@@ -5,6 +5,8 @@ var refinery: Building
 var packer: Building
 ## When music went up: [seconds, what].
 var music: Array = []
+## Milestone id -> when it was reached.
+var reached: Dictionary = {}
 var section_one: float = -1.0
 var coal_store: Building
 
@@ -17,6 +19,7 @@ func _init(m: Node) -> void:
 	progress.section_built.connect(func(i: int) -> void:
 		if i == 0:
 			section_one = Sim.time)
+	progress.milestone_bought.connect(func(id: String) -> void: reached[id] = Sim.time)
 	progress.cabin_sent.connect(func(i: int, part: int, parts: int) -> void: _music("shipment %d, cabin %d of %d" % [i + 1, part + 1, parts]))
 	progress.shipment_sent.connect(func(i: int) -> void: _music("shipment %d complete" % (i + 1)))
 	progress.small_sent.connect(func(item: String, n: int) -> void: _music("small cabin: %d %s" % [n, item]))
@@ -26,6 +29,17 @@ func _music(what: String) -> void:
 	music.append([Sim.time, what])
 	if not quiet:
 		print("  %7s  * %s" % [clock(), what])
+
+
+## When each milestone was reached and how long after the one before.
+func timeline() -> String:
+	var out: Array = []
+	var last := 0.0
+	for id in reached:
+		var t: float = reached[id]
+		out.append("%s %d:%02d (+%d:%02d)" % [id, int(t) / 60, int(t) % 60, int(t - last) / 60, int(t - last) % 60])
+		last = t
+	return ", ".join(out)
 
 
 ## The longest time without music since the first section stood, in seconds.
@@ -204,6 +218,8 @@ func _power() -> void:
 
 
 func _first_shipment() -> void:
+	# A machine out of reach of its parts is moved from here on, as anyone would who sees it stand still.
+	tidy = true
 	until("elevator section 1", 1200.0, func() -> bool: return section_one >= 0.0)
 	stage("elevator section 1 stands")
 	for b in World.of_class("machine"):

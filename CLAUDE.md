@@ -64,7 +64,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 
 | Class | Owner | What the def needs |
 | --- | --- | --- |
-| hub | progress | one per colony; holds the landing supplies in `inv`; nothing goes in (`World.accepts` is false), no ports |
+| hub | progress | one per colony; holds the landing supplies in `inv`; takes only the parts of the milestone that is collected (`wants`, any amount), kept apart in `delivered`: no stock, nobody eats or takes it. No ports: belts cannot run in, the crew brings it |
 | storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose (what else lies in it is stray: `World.strays(b)`, never given to a belt, carried away by the crew), `data.clearing` = being emptied, `data.take_only` = the crew brings nothing (`World.brings_to(b)`). The crusher (id `crusher`) has params.crush = true: what a belt brings is destroyed and counted in `data.crushed`, nothing is ever in it (`World.crushes(b)`) The gear locker (id `locker`) has params.gear = true and accepts only gear: astronauts equip themselves there |
 | pile | core | loose goods on the ground, id `loose_pile`; made by `World.drop_loose`, gone when empty, pushed aside by `World.place` |
 | elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
@@ -208,8 +208,11 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   src/data/ticket_offers.gd. `count`, `total`, `value(item)`, `next_cost()`, `progress()`, `owned(id) -> int`, `offers()`,
   `can_buy(id) -> {ok, reason}`, `buy(id) -> bool`, `add(n)`. Signals: `changed`, `earned(n)`. The page is the sheet "tickets".
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
-- progress: `available() -> Array` of milestone ids that can be shown now, `can_buy(id) -> Dictionary`
-  `{ok, reason}`, `buy(id) -> bool`, `tier_open(tier: int) -> bool`,
+- progress: `available() -> Array` of milestone ids that can be shown now, `tier_open(tier: int) -> bool`. One milestone at a
+  time is collected at the hub: `collecting` its id or "", `can_collect(id) -> {ok, reason}`, `collect(id) -> bool` starts it (one
+  without a cost is reached at once, another one under way is stopped first), `stop_collecting()` gives back what came,
+  `delivered(id)` and `missing(id)` -> {item: n}. It is reached by itself when all is there. `can_buy(id) -> {ok, reason}` tells
+  whether the hub and storage together cover it, `buy(id) -> bool` reaches it at once out of both: for tests and scenarios,
   `elevator_status() -> Dictionary` `{section: int, name: String, stage: "site" | "build" | "ship" | "done", wants: Dictionary, cabin: int, cabins: int}`
   (a shipment with `cabins` in its elevator row goes up in that many loads; `wants` is the current one),
   `orbit_status()` the small request beside it, `{item, n, left, sent}` or `{}`. The elevator's `b.wants` holds both; the
@@ -244,6 +247,10 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `save_battery` (draws every second frame; nobody else writes `RenderingServer.render_loop_enabled`).
 - coach: `current()` the step on show, `explainer()` the open explanation. A step with `lift` asks to move `building` to
   `target_cell`. Machines the crew feeds are only suggested within reach of stores with their inputs (coach/facts.gd).
+
+The hub is served like the elevator, sites come first: `work.to_spare(item)` is what may go to the hub, without what sites lack
+and water and food for two days and the next newcomer. While those run short, their machines are served first as well.
+Nothing is piled up for a milestone that is not started.
 
 Crew hauling: until belts are connected, astronauts carry. They take outputs out of any miner or
 machine whose out port has no belt (`belts.port_connected` is false) to storage, and bring inputs from

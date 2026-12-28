@@ -477,7 +477,8 @@ func insert(b: Building, item: String, n: int = 1) -> int:
 			b.wants[item] = int(b.wants[item]) - 1
 			if int(b.wants[item]) <= 0:
 				b.wants.erase(item)
-			if b.built:
+			# What the hub asked for a milestone is not stock: it is kept apart from the landing supplies.
+			if b.built and b.cls() != "hub":
 				b.inv[item] = int(b.inv.get(item, 0)) + 1
 			else:
 				b.delivered[item] = int(b.delivered.get(item, 0)) + 1

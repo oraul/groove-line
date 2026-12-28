@@ -23,8 +23,8 @@ func setup(main: Node) -> void:
 			if s["target_cell"].x >= 0:
 				main.view.set_focus(Vector2(s["target_cell"]))
 			break
-		if s["id"].begins_with("buy:"):
-			if not progress.buy(s["id"].trim_prefix("buy:")):
+		if s["id"].begins_with("start:"):
+			if not progress.buy(s["id"].trim_prefix("start:")):
 				break
 		elif not s["ends"].is_empty():
 			for r in Sim.sys("belts").plan_route(s["def_id"], s["ends"][0], s["ends"][1], 0):
