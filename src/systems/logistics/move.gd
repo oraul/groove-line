@@ -30,6 +30,12 @@ static func can_lift(b: Building) -> Dictionary:
 	return World.can_remove(b)
 
 
+## " It will need a new cable." for a building that has one, else "".
+static func cable_note(b: Building) -> String:
+	var power := Sim.sys("power")
+	return " It will need a new cable." if power != null and power.has_method("has_cable") and World.flags.get("power_grid", false) and power.has_cable(b) else ""
+
+
 ## Whether a building fits somewhere else. The place it leaves counts as free. Returns {ok, reason}.
 static func check(b: Building, cell: Vector2i, facing: int, level: int) -> Dictionary:
 	var lift := can_lift(b)

@@ -7,17 +7,29 @@ extends RefCounted
 ##                    piece of a new line also joins the open end of another one beside it.
 ##   cable to thing   worked out anew each time: an end with room takes what it touches, a junction box, a generator, a
 ##                    battery or something that uses power. data.tie are the sides it looks at first (bits as well), then the way it faces.
-##   box              joins every cable end, box, generator, battery and user that touches it.
+##   box              joins every cable end, box, generator, battery and user that touches it. One that is planned in the
+##                    place of a cable that has power keeps that line going until it stands: data.keeps is what the cable was
+##                    joined to and which it was. If the plan is dropped the cable is put back.
 ## Generators and batteries join all cables that end at them. What only uses power passes nothing on.
 
+const Swap := preload("res://src/systems/logistics/swap.gd")
 const NONE := Vector2i(-1, -1)
 ## Cells looked at for a way before giving up.
 const SEARCH := 30000
+## Beyond so many pairs of machine and cable not every piece counts when machines are sorted by how far off they are.
+const PAIRS := 6000
 
 ## Every piece of cable: id -> [direction] of what it is joined to, plans included.
 var shape: Dictionary = {}
 var _fresh: Array[Building] = []
 var _planned: Dictionary = {}
+var _waiting: Array = []
+var _sorted: bool = false
+## All buildings that matters() says yes to. Looked up again after a save was read in.
+var _all: Dictionary = {}
+var _indexed: bool = false
+## Cable id -> [sides, tie, facing, directions, what is there]: worked out again when one of the first three or what stands beside it changes.
+var _links_of: Dictionary = {}
 
 
 static func is_cable(b: Building) -> bool:
@@ -133,7 +145,9 @@ func line_of(b: Building) -> Array:
 
 ## A new piece joins the line it was laid with.
 func added(b: Building) -> void:
-	_planned = {}
+	_changed_beside(b)
+	if _indexed:
+		_all[b.id] = b
 	if not is_cable(b):
 		return
 	_fresh.append(b)
@@ -153,7 +167,9 @@ func added(b: Building) -> void:
 
 ## The pieces beside one that is gone have an open end there now. Something put in its place is joined first.
 func removed(b: Building) -> void:
-	_planned = {}
+	_changed_beside(b)
+	_all.erase(b.id)
+	_links_of.erase(b.id)
 	shape.erase(b.id)
 	if not is_cable(b):
 		return
@@ -179,8 +195,54 @@ func _heal() -> void:
 
 func reset() -> void:
 	_fresh.clear()
-	_planned = {}
 	shape.clear()
+	_all.clear()
+	stale()
+
+
+## Cables beside a building that came or went look again at what they are joined to.
+func _changed_beside(b: Building) -> void:
+	_planned = {}
+	_sorted = false
+	for c in b.cells():
+		for d in Iso.DIRS:
+			var k := cable_at(c + d)
+			if k != null:
+				_links_of.erase(k.id)
+
+
+## All buildings the grid has to do with: id -> Building.
+func all() -> Dictionary:
+	if not _indexed:
+		_indexed = true
+		_all.clear()
+		for id in World.buildings:
+			if matters(World.buildings[id]):
+				_all[id] = World.buildings[id]
+	return _all
+
+
+## What a piece of cable is joined to, cables and things alike; null for a side that has gone missing.
+func _beside(b: Building) -> Array:
+	var sides := _sides(b)
+	var tie := int(b.data.get("tie", 0))
+	var known: Array = _links_of.get(b.id, [])
+	if not known.is_empty() and known[0] == sides and known[1] == tie and known[2] == b.facing:
+		return known[4]
+	var dirs: Array = []
+	var there: Array = []
+	for d in 4:
+		if (sides >> d) & 1:
+			dirs.append(d)
+			var n := cable_at(b.cell + Iso.DIRS[d])
+			if n != null:
+				there.append(n)
+	for e in _things(b):
+		dirs.append(e[0])
+		there.append(e[1])
+	shape[b.id] = dirs
+	_links_of[b.id] = [sides, tie, b.facing, dirs, there]
+	return there
 
 
 # ---------------------------------------------------------------- networks
@@ -207,46 +269,62 @@ static func _round(b: Building) -> Array:
 	return out
 
 
-## Works out the networks: {nets: Array, of: {building id: net}}, each net {gens, batteries, consumers, poles, cables:
-## Array, gen, use, need: float}. With `plans` blueprints count as if they stood.
+## The sides a planned box keeps going, -1 for all of them.
+static func _kept(b: Building) -> int:
+	return int(b.data["keeps"]["sides"]) if not b.built and b.data.has("keeps") else -1
+
+
+## Whether a planned box in the place of a cable passes power to a building beside it: only where the cable did.
+static func _passes(box: Building, to: Building) -> bool:
+	var sides := _kept(box)
+	return sides < 0 or range(4).any(func(d: int) -> bool: return (sides >> d) & 1 and to.cells().has(box.cell + Iso.DIRS[d]))
+
+
+## Works out the networks: {nets: Array, of: {building id: net}, users: Array, cut: {id: true}}, each net {gens, batteries,
+## consumers, poles, cables: Array, gen, use, need: float}. `cut` are the users that have a cable, but a switch box that is
+## off lies between them and the rest. With `plans` blueprints count as if they stood.
 func networks(plans: bool = false) -> Dictionary:
 	_heal()
 	var nodes: Array[Building] = []
 	var users: Array[Building] = []
 	var parent := {}
-	for id in World.buildings:
-		var b: Building = World.buildings[id]
-		if is_cable(b):
-			var dirs: Array = []
-			for d in 4:
-				if (_sides(b) >> d) & 1:
-					dirs.append(d)
-			for e in _things(b):
-				dirs.append(e[0])
-			shape[b.id] = dirs
-		if not b.built and not plans or not matters(b):
+	var off := {}      # ids of what a closed switch touches
+	var part := false  # whether some planned box only keeps an old line going
+	for b: Building in all().values():
+		var cable := is_cable(b)
+		if cable:
+			_beside(b)
+		var stands := b.built or plans
+		if not stands and _kept(b) >= 0:
+			stands = true
+			part = true
+		if not stands:
 			continue
-		if is_consumer(b):
+		if cable or is_box(b) or is_source(b):
+			if cable or is_on(b):
+				nodes.append(b)
+				parent[b.id] = b.id
+			else:
+				for t in _round(b):
+					off[t.id] = true
+		else:
 			users.append(b)
-		elif is_on(b):
-			nodes.append(b)
-			parent[b.id] = b.id
 	var fed := {}   # user id -> [ids of what feeds it]
 	for b in nodes:
-		var beside: Array = []
+		var beside: Array
 		if is_cable(b):
-			for d in 4:
-				if (_sides(b) >> d) & 1:
-					beside.append(cable_at(b.cell + Iso.DIRS[d]))
-			for e in _things(b):
-				beside.append(e[1])
+			beside = _beside(b)
 		elif is_box(b):
 			beside = _round(b)
+		else:
+			continue
 		for n: Building in beside:
-			if n == null:
+			if part and (not _passes(b, n) or not _passes(n, b)):
 				continue
 			if parent.has(n.id):
 				_unite(parent, b.id, n.id)
+			elif is_box(n) and not is_on(n) and (n.built or plans):
+				off[b.id] = true
 			elif is_consumer(n) and (n.built or plans):
 				if not fed.has(n.id):
 					fed[n.id] = []
@@ -261,17 +339,24 @@ func networks(plans: bool = false) -> Dictionary:
 			nets.append(at[root])
 		of[b.id] = at[root]
 		at[root][{"cable": "cables", "generator": "gens", "battery": "batteries"}.get(b.cls(), "poles")].append(b)
+		if off.has(b.id):
+			at[root]["off"] = true
+	var cut := {}
 	for b in users:
 		var best := {}
+		var closed := off.has(b.id)
 		for id in fed.get(b.id, []):
 			# Reached by several networks, it uses one with a generator.
 			var net: Dictionary = of[id]
+			closed = closed or net.has("off")
 			if best.is_empty() or _worth(net) > _worth(best):
 				best = net
 		if not best.is_empty():
 			of[b.id] = best
 			best["consumers"].append(b)
-	return {"nets": nets, "of": of, "users": users}
+		if closed and (best.is_empty() or best["gens"].is_empty()):
+			cut[b.id] = true
+	return {"nets": nets, "of": of, "users": users, "cut": cut}
 
 
 static func _worth(net: Dictionary) -> int:
@@ -288,26 +373,44 @@ func planned() -> Dictionary:
 ## Something changed that may join or part networks.
 func stale() -> void:
 	_planned = {}
+	_sorted = false
+	_links_of.clear()
+
+
+## A save was read in.
+func reread() -> void:
+	_indexed = false
+	stale()
 
 
 # ---------------------------------------------------------------- the way for a new cable
 
-## What uses power and is on no network with a generator, plans included, those nearest to such a network first.
+## What uses power and is on no network with a generator, plans included, those nearest to such a network first. What a
+## closed switch cuts off is left out: the player wants it so.
 func unserved() -> Array:
+	if _sorted:
+		return _waiting.duplicate()
 	var g := planned()
 	var roots: Array = []
 	for net in g["nets"]:
 		if not net["gens"].is_empty():
 			roots.append_array(net["gens"] + net["poles"] + net["cables"])
+	var dark: Array = g["users"].filter(func(b: Building) -> bool:
+		return not g["cut"].has(b.id) and (not g["of"].has(b.id) or g["of"][b.id]["gens"].is_empty()))
+	var points := PackedVector2Array()
+	for i in range(0, roots.size(), 1 + roots.size() * dark.size() / PAIRS):
+		points.append(roots[i].centre())
 	var list: Array = []
-	for b: Building in g["users"]:
-		if not g["of"].has(b.id) or g["of"][b.id]["gens"].is_empty():
-			var near := 1e9
-			for r: Building in roots:
-				near = minf(near, absf(r.centre().x - b.centre().x) + absf(r.centre().y - b.centre().y))
-			list.append([near, b])
+	for b: Building in dark:
+		var near := 1e9
+		var mid := b.centre()
+		for r in points:
+			near = minf(near, absf(r.x - mid.x) + absf(r.y - mid.y))
+		list.append([near, b])
 	list.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0] or (x[0] == y[0] and x[1].id < y[1].id))
-	return list.map(func(e: Array) -> Building: return e[1])
+	_waiting = list.map(func(e: Array) -> Building: return e[1])
+	_sorted = true
+	return _waiting.duplicate()
 
 
 ## Generators that are not on the network with the most users, plans included, though there is such a network.
@@ -330,7 +433,27 @@ func apart() -> Array:
 ##   box    a piece of cable there has to become a junction box first, NONE otherwise. Then `from` is the same cell
 ##   path   the cells of the cable, from there to the building
 ##   to     a cell of the building
-func way_to(b: Building, cable: String, only: Array = []) -> Dictionary:
+func way_to(b: Building, _cable: String, only: Array = []) -> Dictionary:
+	var s := seek(b, only)
+	if s == null:
+		return {}
+	s.go(SEARCH)
+	return s.way
+
+
+## The same as a search that can be done a little at a time, see seeker.gd. null when there is nothing to join.
+func seek(b: Building, only: Array = [], most: int = SEARCH) -> RefCounted:
+	var on := to_join(b, only)
+	if on.is_empty():
+		return null
+	# Not preloaded: it looks at this script in turn.
+	var s: RefCounted = load("res://src/systems/power/seeker.gd").new()
+	s.start(b, on, most)
+	return s
+
+
+## Ids of all a new cable from a building may lead to.
+func to_join(b: Building, only: Array = []) -> Dictionary:
 	var g := planned()
 	var mine: Dictionary = g["of"].get(b.id, {})
 	if only.is_empty():
@@ -342,70 +465,7 @@ func way_to(b: Building, cable: String, only: Array = []) -> Dictionary:
 		for k in ["gens", "batteries", "poles", "cables"]:
 			for n: Building in net[k]:
 				on[n.id] = true
-	if on.is_empty():
-		return {}
-	# A cable that runs past needs a box and nothing else.
-	for c in b.cells():
-		for d in Iso.DIRS:
-			var k := cable_at(c + d)
-			if k != null and on.has(k.id) and World.object_at(k.cell) == null:
-				return {"from": NONE, "box": k.cell, "path": [], "to": b.cell}
-	for ore in [false, true]:
-		var way := _search(b, cable, on, ore)
-		if not way.is_empty():
-			return way
-	return {}
-
-
-func _search(b: Building, cable: String, on: Dictionary, ore: bool) -> Dictionary:
-	var came := {}
-	var queue: Array[Vector2i] = []
-	for c in b.cells():
-		for d in Iso.DIRS:
-			var n: Vector2i = c + d
-			if not came.has(n) and _may_lie(n, cable, ore):
-				came[n] = NONE
-				queue.append(n)
-	var i := 0
-	while i < queue.size() and i < SEARCH:
-		var c := queue[i]
-		i += 1
-		var from := _start_beside(c, on)
-		if not from.is_empty():
-			var path: Array = []
-			var at := c
-			while at != NONE:
-				path.append(at)
-				at = came[at]
-			return {"from": from[0], "box": from[1], "path": path, "to": b.cell}
-		# Straight on first, for few corners.
-		var ahead: Vector2i = c - came[c] if came[c] != NONE else Vector2i.ZERO
-		for d in ([ahead] if ahead != Vector2i.ZERO else []) + Iso.DIRS:
-			var n: Vector2i = c + d
-			if not came.has(n) and _may_lie(n, cable, ore):
-				came[n] = c
-				queue.append(n)
-	return {}
-
-
-static func _may_lie(c: Vector2i, cable: String, ore: bool) -> bool:
-	return (ore or not World.deposits.get(c, {}).get("found", false)) and World.can_place(cable, c)["ok"]
-
-
-## What a cable that ends on `c` can be joined to: [cell, cell for a box or NONE], or [].
-func _start_beside(c: Vector2i, on: Dictionary) -> Array:
-	var split: Array = []
-	for d in Iso.DIRS:
-		var t := thing_at(c + d)
-		if t != null and on.has(t.id):
-			return [t.cell, NONE]
-		var k := cable_at(c + d)
-		if k != null and on.has(k.id):
-			if is_open(k):
-				return [k.cell, NONE]
-			if World.object_at(k.cell) == null:
-				split = [k.cell, k.cell]
-	return split
+	return on
 
 
 ## Entries for World.place out of a path of cells, as from belts.plan_route.
@@ -448,3 +508,51 @@ static func lay(line: Array, instant: bool = false) -> Array:
 				_join(b, end, side)
 		out.append(b)
 	return out
+
+
+# ---------------------------------------------------------------- boxes in the place of cables
+
+## Puts a box into a piece of cable. Storage pays and it stands at once, or, when parts are missing, the crew builds it and
+## the line goes on meanwhile. Returns the box, or null when it cannot be there. `free`: it costs nothing.
+static func put_box(c: Vector2i, box: String, free: bool = false) -> Building:
+	var old := cable_at(c)
+	if old == null:
+		var there := World.object_at(c)
+		return there if there != null and is_box(there) else null
+	if free:
+		World.remove(old, false)
+		return World.place(box, c, 0, 0, true)
+	if not Swap.check(box, old)["ok"]:
+		return null
+	if not old.built or Swap.short_of([[box, old]]) == "":
+		var made: Array = Swap.apply([[box, old]])
+		return null if made.is_empty() else made[0]
+	var sides := _sides(old)
+	for e in _things(old):
+		sides |= 1 << int(e[0])
+	var keeps := {"sides": sides, "cable": old.def_id}
+	World.remove(old, false)
+	var b := World.place(box, c)
+	if b != null:
+		b.data["keeps"] = keeps
+	return b
+
+
+## The cable is back where a planned box was given up.
+func put_back(c: Vector2i, keeps: Dictionary) -> void:
+	if not Defs.buildings.has(keeps["cable"]) or not World.can_place(keeps["cable"], c)["ok"]:
+		return
+	var b := World.place(keeps["cable"], c, 0, 0, true)
+	_fresh.erase(b)
+	# It joins what it was joined to, whatever has come near since.
+	for d in 4:
+		var n := cable_at(c + Iso.DIRS[d]) if (_sides(b) >> d) & 1 else null
+		if n != null:
+			n.data["sides"] = _sides(n) & ~(1 << ((d + 2) & 3))
+	b.data["sides"] = 0
+	b.data["tie"] = int(keeps["sides"])
+	for d in 4:
+		var n := cable_at(c + Iso.DIRS[d])
+		if n != null and (int(keeps["sides"]) >> d) & 1 and _links(n) < 2:
+			_join(b, n, d)
+	stale()

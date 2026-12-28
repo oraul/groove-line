@@ -5,10 +5,12 @@ extends "res://src/ui/tool.gd"
 const Move := preload("res://src/systems/logistics/move.gd")
 
 var moving: Building
+var _note: String = ""
 
 
 func start_move(b: Building) -> void:
 	moving = b
+	_note = Move.cable_note(b)
 	def_id = b.def_id
 	def = b.def
 	mode = "piece"
@@ -69,8 +71,8 @@ func status() -> Array:
 	if not _is_there():
 		return ["This one is gone.", "bad"]
 	if _unmoved():
-		return ["Drag it to its new place.", "info"]
-	return ["It fits here. Confirm to move it.", "ok"] if ok else [reason, "bad"]
+		return ["Drag it to its new place." + _note, "info"]
+	return ["It fits here. Confirm to move it." + _note, "ok"] if ok else [reason, "bad"]
 
 
 func paint(ci: CanvasItem) -> void:

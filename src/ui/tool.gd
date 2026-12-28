@@ -44,6 +44,8 @@ var preview: Array = []
 ## start is chosen, start_port belongs to the cell under the finger.
 var start_port: Dictionary = {}
 var end_port: Dictionary = {}
+## Cable: the piece of another cable it ends on, which becomes a junction box when the line is laid, or NONE.
+var split := NONE
 ## Pieces that stay in place but become something better or a splitter: [[definition id, Building], ...].
 var swaps: Array = []
 ## The player has put the outline somewhere: from then on a tap on it confirms.
@@ -116,6 +118,7 @@ func _clear_points() -> void:
 	from = NONE
 	to = NONE
 	preview = []
+	split = NONE
 	swaps = []
 	blocked = []
 	start_port = {}
@@ -234,6 +237,7 @@ func refresh() -> void:
 				_try_swap([[def_id, old]])
 		"route":
 			preview = []
+			split = NONE
 			swaps = []
 			_snap_ends()
 			if from != NONE and to != NONE:
@@ -313,6 +317,10 @@ func price() -> Dictionary:
 		return out
 	for k in def["cost"]:
 		out[k] = int(def["cost"][k]) * count()
+	if split != NONE:
+		var box: Dictionary = Defs.buildings[_box_id()]["cost"]
+		for k in box:
+			out[k] = int(out.get(k, 0)) + int(box[k])
 	return out
 
 
@@ -408,11 +416,28 @@ func is_cable() -> bool:
 	return def.get("class", "") == "cable"
 
 
+## The junction box that is put into a cable where another one ends on it, "" while there is none.
+static func _box_id() -> String:
+	for id in World.unlocked_buildings:
+		var d: Dictionary = Defs.buildings.get(id, {})
+		if d.get("class", "") == "pole" and not d.get("retired", false):
+			return id
+	return ""
+
+
+## Whether a line can end on a cell by splitting the cable that is there.
+func _can_split(c: Vector2i) -> bool:
+	var b := thing_on(c)
+	return b != null and Grid.is_cable(b) and not Grid.is_open(b) and _box_id() != "" and Swap.check(_box_id(), b)["ok"]
+
+
 ## Why no cable can start or end on a cell, or "".
 func _no_cable_at(c: Vector2i) -> String:
 	var b := thing_on(c)
 	if b == null:
 		return World.can_place(def_id, c, 0, 0)["reason"]
+	if c == to and to != from and Grid.is_cable(b) and not Grid.is_open(b) and _box_id() != "":
+		return Swap.check(_box_id(), b)["reason"]
 	return "Cables cannot branch. Put a junction box here." if Grid.is_cable(b) and not Grid.is_open(b) else ""
 
 
@@ -457,7 +482,8 @@ func is_reversed() -> bool:
 
 func _plan_route() -> void:
 	if is_cable():
-		preview = [] if thing_on(from) != null and thing_on(from) == thing_on(to) else _plan(from, to)
+		preview = [] if thing_on(from) != null and thing_on(from) == thing_on(to) or _no_cable_at(from) != "" or _no_cable_at(to) != "" else _plan(from, to)
+		split = to if not preview.is_empty() and _can_split(to) else NONE
 		return
 	var a := [from, start_port]
 	var b := [to, end_port]
@@ -534,7 +560,7 @@ func _route_text() -> String:
 ## "the smelter", or "" where a cable ends in open ground.
 func _end_name(c: Vector2i) -> String:
 	var b := thing_on(c)
-	return "" if b == null else "the end of the other cable" if Grid.is_cable(b) else "the " + Words.lower_first(b.def["name"])
+	return "" if b == null else "a new junction box" if c == split else "the end of the other cable" if Grid.is_cable(b) else "the " + Words.lower_first(b.def["name"])
 
 
 func _corner_path(a: Vector2i, b: Vector2i, x_first: bool) -> Array[Vector2i]:
@@ -629,7 +655,9 @@ func confirm() -> int:
 			if not swaps.is_empty():
 				return _swap_all()
 			if is_cable():
-				made = Grid.lay(preview)
+				if split != NONE:
+					made.append(Grid.put_box(split, _box_id()))
+				made.append_array(Grid.lay(preview))
 			else:
 				for p in preview:
 					made.append(World.place(p["def_id"], p["cell"], int(p["facing"]), int(p["level"])))
@@ -977,6 +1005,9 @@ func _paint_cable(ci: CanvasItem) -> void:
 	if int(preview[0].get("tie", -1)) >= 0:
 		line.push_front(line[0] + Vector2(Iso.DIRS[int(preview[0]["tie"])]) * 0.6)
 	CablePainter.ghost(ci, view, line, view.clock)
+	if split != NONE:
+		_diamond(ci, Vector2(split), 0, OK, 0.42)
+		CablePainter.box(ci, view.cell_pos(Vector2(split)), Defs.buildings[_box_id()], 1.0, true, true, Color(0.72, 1.0, 0.75, 0.9))
 	for c in [from, to]:
 		var b := thing_on(c)
 		if b != null:

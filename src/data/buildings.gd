@@ -292,7 +292,7 @@ static func _power(all: Dictionary) -> void:
 		"cost": {"sulfur": 20, "circuit": 5, "plastic": 20, "copper_wire": 40}, "params": {"store": 3000.0}})
 	_add(all, "cable", "Cable", "power", "cable", "Brings power from one end to the other. It runs in the ground, under belts and pipes, and never crosses another cable.", {
 		"on_rough": true, "height": "buried", "rotatable": false, "cost": {"copper_ingot": 1}, "build_time": 0.4})
-	_add(all, "power_pole", "Junction box", "power", "pole", "Joins cables. The only place where a cable can split into several.", {
+	_add(all, "power_pole", "Junction box", "power", "pole", "Joins cables. The only place where a cable can split into several. A machine right beside it needs no cable.", {
 		"on_rough": true, "height": "low", "rotatable": false, "build_time": 1.5,
 		"cost": {"iron_rod": 2, "copper_plate": 2}})
 	# Kept for old saves, where it joins cables like any junction box.

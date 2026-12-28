@@ -8,10 +8,16 @@ extends Node
 ## ends each. A cable splits only at a junction box and never crosses another. All cables and boxes that hang together,
 ## with the generators and batteries they end at, are one network, and what its generators make is added up. What uses
 ## power and passes it on to nothing else is a consumer. The rules of joining are in power/grid.gd. `def.power` and
-## `def.gen` are watts. Networks are worked out again only when a piece appears, disappears or is switched.
+## `def.gen` are watts. Networks are worked out again only when a piece appears, disappears or is switched, and at most
+## once every PERIOD while the crew finishes one piece of cable after another.
 ##
-## For others: way_to(b), unserved(), apart() and lay(line) find and lay the cable a building lacks (coach, tests); net_line(b) says
-## how the network of a building does; is_end(b) whether a piece of cable can be laid on from.
+## For others: way_to(b), unserved(), apart() and lay(line) find and lay the cable a building lacks (coach, tests); seek(b) is
+## way_to() a little at a time; `changes` counts up whenever what a cable could lead to is another, and freed_in(rect, since)
+## tells whether room was made somewhere; switched_off(b) whether only a closed switch keeps power from a building; net_line(b)
+## says how the network of a building does; is_end(b) whether a piece of cable can be laid on from.
+##
+## CONNECT POWER. can_connect(b) tells whether the card offers it, plan_connect(list) thinks out the cables for some
+## buildings as a power/plan.gd, and connect_up(plan) lays them. The preview is src/ui/connect_tool.gd.
 ##
 ## BALANCE, once every PERIOD seconds. Fuel is burned only while something needs it, free generators go
 ## first. Batteries fill from what is left over and drain when generators fall short. If demand still
@@ -23,6 +29,7 @@ extends Node
 ##
 ## State kept in Building.data:
 ##   sides, tie   cables: what they are joined to, see power/grid.gd
+##   keeps        planned boxes: the cable they take the place of, see power/grid.gd
 ##   fuel, burn   generators: the fuel now burning and the seconds left of that unit
 ##   running      generators: burning since the last balance
 ##   charge       batteries: energy stored (power units x seconds)
@@ -40,6 +47,12 @@ const EPS := 1e-6
 const Grid := preload("res://src/systems/power/grid.gd")
 const Painter := preload("res://src/systems/power/painter.gd")
 const OldPoles := preload("res://src/systems/power/old_poles.gd")
+const Plan := preload("res://src/systems/power/plan.gd")
+## Places where room was made that are kept in mind.
+const FREED_KEPT := 60
+## Cells looked at and cables laid for an old save: at once, and then in every tick or frame.
+const OLD_AT_ONCE := [1200, 30]
+const OLD_A_STEP := [300, 5]
 const NONE := Vector2i(-1, -1)
 
 var grid := Grid.new()
@@ -49,6 +62,18 @@ var _net_of: Dictionary = {}
 var _consumers: Array = []
 var _known: Dictionary = {}
 var _dirty := true
+## Only pieces of cable were finished: that can wait until PERIOD after the last time.
+var _later := false
+var _rebuilt_at := -1e9
+## Counts up when a cable, box, generator or battery comes, goes or is switched.
+var changes: int = 0
+## [[number of the change, Rect2i], ...] where something went or ground was uncovered.
+var _freed: Array = []
+var _freed_n: int = 0
+## Cables are being thought out for a save from the time of the power poles.
+var _job: OldPoles = null
+## What is left of that in the save that was read in.
+var _laying: Dictionary = {}
 var _since := 0.0
 var _last_alert := -1e9
 var _was_on := false
@@ -69,6 +94,7 @@ func _ready() -> void:
 	World.building_moved.connect(_on_moved)
 	World.world_reset.connect(_on_reset)
 	World.world_loaded.connect(_on_loaded)
+	World.revealed.connect(_on_revealed)
 	_listen.call_deferred()
 
 
@@ -87,11 +113,18 @@ func _on_milestone(id: String) -> void:
 
 func _on_reset() -> void:
 	_dirty = true
+	_later = false
+	_rebuilt_at = -1e9
 	_since = 0.0
 	_last_alert = -1e9
 	_was_on = false
 	_grace = 0.0
 	_old_save = false
+	if _job != null:
+		_job.drop()
+	_job = null
+	changes += 1
+	_freed.clear()
 	_known.clear(); _nets.clear(); _net_of.clear(); _consumers.clear()
 	grid.reset()
 
@@ -100,46 +133,125 @@ func _on_added(b: Building) -> void:
 	if Grid.matters(b):
 		grid.added(b)
 		_dirty = true
+		if not Grid.is_consumer(b):
+			changes += 1
 
 
 func _on_changed(b: Building) -> void:
-	if b.built and not _known.has(b.id) and Grid.matters(b):
+	if not b.built or _known.has(b.id) or not Grid.matters(b):
+		return
+	if b.data.has("keeps"):
+		# The box stands: the cable that was there comes back.
+		var was: Dictionary = Defs.buildings.get(b.data["keeps"]["cable"], {}).get("cost", {})
+		b.data.erase("keeps")
+		for k in was:
+			World.refund(k, int(was[k]), b.cell)
+	if Grid.is_cable(b) or Grid.is_box(b):
+		_later = true
+	else:
 		_dirty = true
 
 
 func _on_removed(b: Building) -> void:
-	if Grid.matters(b):
-		grid.removed(b)
-		_dirty = true
+	_made_room(Rect2i(b.cell, Iso.footprint(b.size(), b.facing)))
+	if not Grid.matters(b):
+		return
+	grid.removed(b)
+	_dirty = true
+	if not Grid.is_consumer(b):
+		changes += 1
+	if not b.built and b.data.has("keeps"):
+		# After everybody has heard that the plan is gone.
+		grid.put_back.call_deferred(b.cell, b.data["keeps"])
 
 
 func _on_moved(b: Building) -> void:
+	_made_room(Rect2i(b.cell, Iso.footprint(b.size(), b.facing)).grow(maxi(b.size().x, b.size().y)))
 	if Grid.matters(b):
+		b.data.erase("keeps")
 		grid.stale()
 		_dirty = true
+		changes += 1
+
+
+func _on_revealed(cells: Array) -> void:
+	var r := Rect2i(cells[0], Vector2i.ONE)
+	for c: Vector2i in cells:
+		r = r.expand(c)
+	_made_room(r.grow(1))
+
+
+func _made_room(r: Rect2i) -> void:
+	_freed_n += 1
+	_freed.append([_freed_n, r])
+	if _freed.size() > FREED_KEPT:
+		_freed.pop_front()
+
+
+## A number for freed_in().
+func freed_mark() -> int:
+	return _freed_n
+
+
+## Whether anything went, or ground was uncovered, in or beside `r` since freed_mark() gave `since`.
+func freed_in(r: Rect2i, since: int) -> bool:
+	if since == _freed_n:
+		return false
+	if _freed.is_empty() or _freed[0][0] > since + 1:
+		return true
+	var near := r.grow(2)
+	return _freed.any(func(e: Array) -> bool: return e[0] > since and near.intersects(e[1]))
 
 
 ## A colony from the time of the power poles gets its cables laid for it, once.
 func _on_loaded() -> void:
 	_dirty = true
-	grid.stale()
+	changes += 1
+	grid.reread()
 	if not _old_save:
 		return
 	_old_save = false
 	if not World.flags.get("power_grid", false):
 		return
-	var left: int = OldPoles.replace(self)
-	if left < 0:
+	_job = OldPoles.new()
+	if not _laying.is_empty():
+		_job.go_on(_laying)
+		_laying = {}
+	elif not _job.start():
+		_job = null
 		return
+	if _work_on_job(OLD_AT_ONCE):
+		return
+	World.say("power", "Laying cables for your power network.", World.start_cell)
+
+
+## Thinks out more of the cables of an old save, and lays all of them once that is done. Until then everything has power.
+func _work_on_job(most: Array) -> bool:
+	if _job.laid < 0 and not _job.go(most[0]) or not _job.lay(most[1]):
+		return false
+	var left: int = _job.left(self)
+	_job = null
 	var text := "Power runs through cables in the ground now. Yours have been laid for you."
 	if left > 0:
 		_grace = GRACE
-		text += " %d %s still without one. Everything has power for another %d minutes." % [left, "building is" if left == 1 else "buildings are", int(GRACE / 60.0)]
+		text += " %s could not be reached. Use Connect power on %s. Everything has power for another %d minutes." % [
+			"1 machine" if left == 1 else "%d machines" % left, "it" if left == 1 else "them", int(GRACE / 60.0)]
 	World.say("power", text, World.start_cell)
+	return true
+
+
+## The game may be paused.
+func _process(_delta: float) -> void:
+	if _job != null:
+		_work_on_job(OLD_A_STEP)
 
 
 func save_state() -> Dictionary:
-	return {"since": _since, "last_alert": maxf(_last_alert, -1000.0), "grace": _grace, "cables": true}
+	var out := {"since": _since, "last_alert": maxf(_last_alert, -1000.0), "grace": _grace, "cables": _job == null}
+	if _job != null and _job.laid >= 0:
+		# Some of the cables lie already: it goes on from there.
+		out["laying"] = _job.rest()
+	return out
 
 
 func load_state(d: Dictionary) -> void:
@@ -147,21 +259,23 @@ func load_state(d: Dictionary) -> void:
 	_last_alert = float(d.get("last_alert", -1000.0))
 	_grace = float(d.get("grace", 0.0))
 	_old_save = not d.get("cables", false)
+	_laying = d.get("laying", {})
 	_dirty = true
 
 
 func grid_active() -> bool:
-	return bool(World.flags.get("power_grid", false)) and _grace <= 0.0
+	return bool(World.flags.get("power_grid", false)) and _grace <= 0.0 and _job == null
 
 
 # ---------------------------------------------------------------- networks
 
 func _rebuild() -> void:
 	_dirty = false
+	_later = false
+	_rebuilt_at = Sim.time
 	_known.clear()
-	for id in World.buildings:
-		var b: Building = World.buildings[id]
-		if b.built and Grid.matters(b):
+	for b: Building in grid.all().values():
+		if b.built:
 			_known[b.id] = true
 	var made: Dictionary = grid.networks()
 	_nets = made["nets"]
@@ -189,14 +303,118 @@ func way_to(b: Building, cable: String = "cable") -> Dictionary:
 	return grid.way_to(b, cable)
 
 
+## The same as a search that can be done a little at a time, see power/seeker.gd. null when there is nothing to join.
+func seek(b: Building, most: int) -> RefCounted:
+	return grid.seek(b, [], most)
+
+
+## Whether a building has a cable, and only a switch box that is off keeps power from it.
+func switched_off(b: Building) -> bool:
+	return grid.planned()["cut"].has(b.id)
+
+
 ## Lays a line of cable from belts.plan_route(). Returns the pieces.
 func lay(line: Array, instant: bool = false) -> Array:
 	return Grid.lay(line, instant)
 
 
+# ---------------------------------------------------------------- connect power
+
+## Cells looked at for one building before "Connect power" gives up.
+const CONNECT_SEARCH := 12000
+
+
+## The first unlocked building of a class, "" when there is none yet.
+static func _piece(cls: String) -> String:
+	for id in World.unlocked_buildings:
+		var def: Dictionary = Defs.buildings.get(id, {})
+		if def.get("class", "") == cls and not def.get("retired", false):
+			return id
+	return ""
+
+
+## Whether a building could do with a cable: it stands, uses power and is on no network that has a generator. Or it is a
+## generator or battery that serves nobody, though somebody is there to serve.
+func can_connect(b: Building) -> bool:
+	if not b.built or b.remove_marked or not Grid.matters(b) or not World.flags.get("power_grid", false) or _job != null or _piece("cable") == "":
+		return false
+	if Grid.is_consumer(b):
+		return unserved().has(b)
+	return Grid.is_source(b) and grid.planned()["of"].get(b.id, {}).get("consumers", []).is_empty() and not grid.planned()["users"].is_empty()
+
+
+## The buildings that "Connect all" is for.
+func _dark() -> Array:
+	return unserved().filter(func(b: Building) -> bool: return b.built and not b.remove_marked)
+
+
+## Thinks out the cables for some buildings, one after another. Returns {plan, cable, box, failed: [Building], reason}: the reason
+## is why the first of `failed` cannot be reached.
+func plan_connect(list: Array) -> Dictionary:
+	var out := {"plan": Plan.new(), "cable": _piece("cable"), "box": _piece("pole"), "failed": [], "reason": "", "names": list}
+	for b: Building in list:
+		if World.buildings.get(b.id) != b:
+			continue
+		var why := _plan_one(out["plan"], b, out["box"] != "")
+		if why != "":
+			out["failed"].append(b)
+			if out["reason"] == "":
+				out["reason"] = why
+	return out
+
+
+## "" when a building is joined in the plan, else what is in the way.
+func _plan_one(plan: Plan, b: Building, split: bool) -> String:
+	if plan.served.has(b.id):
+		return ""
+	var on := grid.to_join(b)
+	var name := Words.lower_first(b.def["name"])
+	if Grid.is_source(b):
+		var nets: Array = grid.planned()["nets"].filter(func(n: Dictionary) -> bool: return not n["consumers"].is_empty())
+		on = {} if nets.is_empty() else grid.to_join(b, nets)
+		if on.is_empty():
+			return _plan_to_user(plan, b, split)
+	if on.is_empty():
+		return "There is no power plant yet. Build one first."
+	if plan.join(b, on, CONNECT_SEARCH, split):
+		return ""
+	match plan.seeker.why:
+		"here":
+			return "The %s is closed in. A cable needs a free cell beside it." % name
+		"there":
+			return "The power plant is closed in. A cable needs a free cell beside it."
+	return "No way for a cable to the %s. Cables cannot cross each other or run under machines." % name
+
+
+## A generator that nobody has a cable to yet: from the nearest machine that waits for one.
+func _plan_to_user(plan: Plan, b: Building, split: bool) -> String:
+	var list := _dark()
+	list.sort_custom(func(x: Building, y: Building) -> bool: return x.centre().distance_squared_to(b.centre()) < y.centre().distance_squared_to(b.centre()))
+	var on := grid.to_join(b, [grid.planned()["of"][b.id]])
+	for u: Building in list.slice(0, 4):
+		if plan.join(u, on, CONNECT_SEARCH, split):
+			plan.served[u.id] = true
+			return ""
+	if list.is_empty():
+		return "No machine waits for power."
+	return "No way for a cable to the machines. Cables cannot cross each other or run under machines."
+
+
+## Lays what plan_connect() thought out. What storage lacks the crew brings later. Returns the pieces.
+func connect_up(way: Dictionary) -> Array:
+	var out: Array = []
+	for i in way["plan"].steps.size():
+		out += way["plan"].lay(i, way["cable"], way["box"])
+	return out
+
+
 # ---------------------------------------------------------------- balance
 
 func tick(dt: float) -> void:
+	if _job != null:
+		_work_on_job(OLD_A_STEP)
+	if _later and Sim.time - _rebuilt_at >= PERIOD - EPS:
+		_dirty = true
 	if _grace > 0.0:
 		_use_grace(dt)
 	if not grid_active():
@@ -432,7 +650,7 @@ func describe(b: Building) -> String:
 	_catch_up()
 	var lines: Array = []
 	if Grid.is_consumer(b):
-		lines = ["Uses %s." % Words.watts(b.def["power"]) if _net_of.has(b.id) else "Uses %s. No cable reaches this." % Words.watts(b.def["power"])]
+		lines = ["Uses %s.%s" % [Words.watts(b.def["power"]), _how_fed(b)]]
 	elif Grid.is_source(b):
 		lines = [_about_source(b)]
 	elif not Grid.is_on(b):
@@ -441,6 +659,25 @@ func describe(b: Building) -> String:
 	if _grace > 0.0 and not Grid.is_cable(b):
 		lines.append("The first supply lasts another %d:%02d." % [int(_grace) / 60, int(_grace) % 60])
 	return "\n".join(lines.filter(func(l: String) -> bool: return l != ""))
+
+
+## " No cable reaches this." and the like, or "" when a cable does.
+func _how_fed(b: Building) -> String:
+	if switched_off(b):
+		return " Its switch box is off."
+	if _net_of.has(b.id):
+		return " The junction box beside it gives it power, no cable needed." if not has_cable(b) else ""
+	return " A cable is on its way." if grid.planned()["of"].has(b.id) else " No cable reaches this."
+
+
+## Whether a cable ends at a building, plans included.
+func has_cable(b: Building) -> bool:
+	for c in b.cells():
+		for d in Iso.DIRS:
+			var k := Grid.cable_at(c + d)
+			if k != null and grid._beside(k).has(b):
+				return true
+	return false
 
 
 func _about_source(b: Building) -> String:
@@ -473,20 +710,14 @@ func net_line(b: Building) -> String:
 	for g in net["gens"]:
 		made += watts_of(g)
 	var asked := 0.0
-	var most := 0.0
 	for c in net["consumers"]:
 		asked += _demand(c)
-		most += float(c.def["power"])
-	var plants: int = net["gens"].size()
-	var s := "Whole network: %s %s %s, %d %s %s %s." % ["1 power plant" if plants == 1 else "%d power plants" % plants, "makes" if plants == 1 else "make",
-		Words.watts(made), users, "machine" if users == 1 else "machines", "uses" if users == 1 else "use", Words.watts(asked)]
-	if most > asked + EPS:
-		s = s.trim_suffix(".") + " now and %s at full work." % Words.watts(most)
 	if asked <= made + EPS:
-		return s + " That is enough."
+		return "Power: %s of %s used." % [Words.number(asked), Words.watts(made)]
+	var s := "Power: needs %s, has %s." % [Words.watts(asked), Words.watts(made)]
 	if net["batteries"].any(func(bat: Building) -> bool: return charge_of(bat) > EPS):
-		return s + " The batteries give the rest."
-	return s + " Not enough: %s short." % Words.watts(asked - made)
+		s += " The batteries give the rest."
+	return s
 
 
 ## The state for the card, as machines.status().
@@ -514,6 +745,9 @@ func actions(b: Building) -> Array:
 	if Grid.is_cable(b) and not b.remove_marked:
 		var n: int = grid.line_of(b).size()
 		return [] if n < 2 else [{"id": "remove_line", "label": "Remove all %d pieces" % n}]
+	if can_connect(b):
+		var many := _dark().size()
+		return [{"id": "connect", "label": "Connect power"}] + ([{"id": "connect_all", "label": "Connect all (%d)" % many}] if many > 1 else [])
 	if b.cls() != "switch" or not b.built:
 		return []
 	return [{"id": "toggle", "label": "Switch off" if Grid.is_on(b) else "Switch on"}]
@@ -524,6 +758,8 @@ func do_action(b: Building, id: String) -> void:
 		for piece in grid.line_of(b):
 			if not piece.remove_marked:
 				World.mark_remove(piece)
+	if id.begins_with("connect") and Sim.main != null and Sim.main.hud != null:
+		Sim.main.hud.start_connect(([b] if Grid.is_source(b) else []) + _dark() if id == "connect_all" else [b])
 	if id == "toggle" and b.cls() == "switch":
 		set_on(b, not Grid.is_on(b))
 
@@ -534,6 +770,7 @@ func set_on(b: Building, on: bool) -> void:
 	b.data["on"] = on
 	grid.stale()
 	_dirty = true
+	changes += 1
 	World.building_changed.emit(b)
 
 

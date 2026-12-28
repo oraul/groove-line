@@ -298,7 +298,7 @@ func _machines(out: Array, step: Dictionary) -> void:
 	if grid:
 		for cls in ["machine", "miner", "radar", "medbay", "station"]:
 			for b in f.built(cls):
-				if not b.powered and float(b.def.get("power", 0.0)) > 0.0:
+				if not b.powered and float(b.def.get("power", 0.0)) > 0.0 and not _switched_off(b):
 					many += 1
 					if dark == null:
 						dark = b
@@ -311,6 +311,12 @@ func _machines(out: Array, step: Dictionary) -> void:
 		out.append(s)
 	if dark != null:
 		out.append(_power(dark, many))
+
+
+## The player turned it off.
+static func _switched_off(b: Building) -> bool:
+	var power := Sim.sys("power")
+	return power != null and power.has_method("switched_off") and power.switched_off(b)
 
 
 func _power(b: Building, many: int) -> Dictionary:
