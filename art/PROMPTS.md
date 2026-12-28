@@ -47,16 +47,6 @@ A piece with a round base comes out too large: give it `"round": true` in `art/o
 Views: `SE` lower right, `SW` lower left, `NW` upper left, `NE` upper right: the side of the screen the front faces.
 "Left" and "right" in the port lists are as seen by someone looking at the front.
 
-### A machine that uses power
-
-Every piece that draws power shows where its wire goes in. Add this sentence to its prompt, for the front and the
-back picture alike, so the socket looks the same on every machine:
-
-> On the left side wall, halfway up, one small round power socket: a dark iron ring with a cream ceramic insulator
-> knob in the middle and a brass rim.
-
-The game runs the wire to that side of the machine and draws the lit point on it.
-
 ## Priority 1: the first 15 minutes
 
 Twelve kinds of piece set the look. Do these before anything else, in this order.
