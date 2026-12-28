@@ -236,6 +236,8 @@ func _refresh_building() -> void:
 				if String(a["id"]).begins_with("recipe:"):
 					continue
 				list.append([a["id"], a["label"], "", _do_action.bind(s["obj"], b, a["id"])])
+	if b.cls() == "music_spot" and b.built and Sim.sys("band") != null:
+		list.append(["_songbook", "Songbook", "", hud.show_songbook])
 	_set_buttons(list, _offers)
 	_help.show_for(b)
 	list = []

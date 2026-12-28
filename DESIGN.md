@@ -390,6 +390,14 @@ each evening, faster beside a friend. Beginners play fewer notes, off the beat, 
 part. Rivals drag. The part of someone who died stays empty for three evenings. Orbit listens in, and once asks for a
 recording. The band is heard only near the circle, never over the elevator, and never when the sound is off.
 
+The songbook (menu, or the card of a music circle) lists the tunes of the game and the songs the player writes. A song is
+a grid of 16 steps, half a beat each, or 32 with a ticket part: 11 rows for the melody, 7 for the bass, 4 drums, all
+from one scale, so nothing sounds wrong. Up to three melody notes and one bass note go together. A note rings until the
+next one, two beats at most. The band plays all tunes and songs in turn, a new song first, or the one chosen at the
+circle. It adds nothing of its own to a song: a line without a fitting instrument stays silent, and players who share a
+line take turns. Beginners come in late and leave out notes, but never play a wrong one. The workshop lends an
+instrument for a line that nobody can play. Free are two slots, the Sunny scale and the melody; tickets open the rest.
+
 ## Weather and time
 
 A day lasts four minutes and begins at dawn; the last 30% is night. Nothing about it can be lost or

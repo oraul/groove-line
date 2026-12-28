@@ -178,6 +178,14 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `playing_text(a)`. `sessions.start(kind, circle = null) -> bool`, `sessions.on()`, `sessions.playing()`, `sessions.guest(a)`.
   Signals: `session_started(kind)`, `session_ended(kind, done)`. What sounds is written by band/arranger.gd from
   src/data/band_music.gd; `godot --headless --path . -- --test=band --written` prints it as text.
+  `tunes()` the tunes of the game (-1 evening, else elevator entries), `tune_name(id)`, `can_play(id)`; a circle's `data.tune` is
+  one of these, or absent / `IN_TURN` for all in turn. The player's songs (band/songbook.gd, `band.songs`): `list`, `find(id)`
+  (ids from 100), `create()` ({} when no slot is free), `remove(id)`, `rename(song, text)`, `set_note(song, line, step, row, on)` ->
+  why not or "", `set_scale`, `set_tempo`, `set_long`, `all()` (tunes and songs that can be played), `choose(wish, number)`.
+  band/songwriter.gd makes a song into the notes of the arranger: `build(players, song, roll, empty)`, `plain(song, items)` as
+  written, `cast(players, lines, empty)`. band/parts.gd is the only place that asks `tickets` what is owned; tests set
+  `Parts.pretend = {part: n}`. `band.preview` loops a song in the workshop. `HUD.show_songbook(song_id = -1)` opens
+  src/ui/band/songbook_page.gd as a dialog, so the game is paused.
 - belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir = -1, to_dir = -1) -> Array` of
   `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
   `from_dir` is the direction goods enter the first cell in, `to_dir` the one they must leave the last in (-1 = any);
@@ -213,7 +221,7 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - audio: `sfx(name: String)`, `play_phrase(section: int, part = 0, parts = 1)`, `play_own(item)` (an instrument alone) and
   `play_first(item, machine)` (four notes in the voice of an item, and the tower's answer when it is an instrument); both
   wait for music under way, `factory_music`.
-  `play_session(notes) -> bool`, `stop_session()`, `session_waiting()` and `session_near` (0..1) are for the crew's band;
+  `play_session(notes, at = -0.15, paused_too = false) -> bool`, `stop_session()`, `session_waiting()` and `session_near` (0..1) are for the crew's band;
   the elevator's music always ends it.
 - weather: `is_night()`, `is_storm()`, `daylight()`, `storm_strength()` (0..1), `solar_factor()`, `walk_factor()`,
   `sight_factor()`, `cold_at(cell)` (0..1), `time_text()`, `weather_text()`. All cheap. The schedule follows from the

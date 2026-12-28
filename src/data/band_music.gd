@@ -46,6 +46,35 @@ const RIVAL_LOUD := 2.0
 const MISSED := [0.18, 6.0]
 const WRONG := [0.10, 5.0]
 
+## The songs the player writes. A step is half a beat; a long song fills a phrase, a short one is played twice in it.
+const STEP_BEATS := 0.5
+const SHORT := 16
+const LONG := 32
+## Most steps a note rings on when nothing follows it.
+const RING_STEPS := 4
+## Most notes at the same time in the tune.
+const TOGETHER := 3
+const MELODY_ROWS := 11
+const BASS_ROWS := 7
+## Rows of the grid from the bottom: `steps` above `root` for the tune and above `low` for the bass, octave after
+## octave. Nearly all of these notes are in the key of the other music.
+const SCALES := {
+	"sunny": {"name": "Sunny", "root": 60, "low": 48, "steps": [0, 2, 4, 7, 9]},
+	"wistful": {"name": "Wistful", "root": 57, "low": 45, "steps": [0, 2, 3, 5, 7, 10]},
+	"blues": {"name": "Blues", "root": 57, "low": 45, "steps": [0, 3, 5, 6, 7, 10]},
+	"bright": {"name": "Bright", "root": 65, "low": 41, "steps": [0, 2, 4, 6, 7, 11]},
+}
+## [name, sample, note], from the bottom row up
+const DRUMS := [["Boom", "kick", 0], ["Low drum", "tom", 43], ["High drum", "tom", 52], ["Snap", "snare", 0]]
+## [name, how much longer a beat lasts than in the other music]
+const TEMPOS := [["Slow", 1.25], ["Medium", 1.0], ["Fast", 0.8]]
+const LINES := {"melody": "Melody", "bass": "Bass", "drum": "Drum"}
+## What each line is for the arranger, and what stands in for it in the workshop while nobody owns an instrument for it.
+const PART_OF := {"melody": "melody", "bass": "bass", "drum": "beat"}
+const STAND_IN := {"melody": "xylophone", "bass": "electric_piano", "drum": "drum"}
+const SONG_FIRST := ["Airlock", "Gravel", "Rivet", "Canteen", "Conveyor", "Smelter", "Pipework", "Night Shift"]
+const SONG_LAST := ["Shuffle", "Lullaby", "Stomp", "Hum", "Parade", "Ramble", "Jig"]
+
 const NAME_FIRST := ["Lantern", "Red Dust", "Late Shift", "Loose Bolt", "Quiet Valve", "Second Moon", "Low Orbit", "Copper Wire"]
 const NAME_LAST := ["Band", "Choir", "Machine", "Company", "Orchestra", "Society"]
 ## Only when there are that many.
@@ -64,6 +93,12 @@ static func word(skill: float) -> String:
 		if skill < w[0]:
 			return w[1]
 	return WORDS[-1][1]
+
+
+## The i-th name for a song. The first 56 are all different.
+static func song_name(i: int) -> String:
+	var n := SONG_FIRST.size()
+	return "%s %s" % [SONG_FIRST[posmod(i, n)], SONG_LAST[posmod(i / n + i, SONG_LAST.size())]]
 
 
 ## The i-th name of the list; `players` allows a name that counts them.

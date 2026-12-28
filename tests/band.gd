@@ -709,8 +709,13 @@ func t_tunes() -> void:
 	check(band.tunes() == [-1], "the evening tune is there from the start")
 	Sim.sys("progress").section = 3
 	check(band.tunes() == [-1, 0, 2], "shipments bring theirs: %s" % [band.tunes()])
+	check(band.describe(b).contains("Tune: all in turn."), "all of them, as long as none is chosen")
+	check(range(3).map(func(i: int) -> int: return band.songs.choose(band.IN_TURN, i)) == [-1, 0, 2], "one after the other")
+	for text in ["Evening tune", "Bells of the first shipment", "Strings of the third shipment", "all in turn"]:
+		band.do_action(b, "band_tune")
+		check(band.describe(b).contains("Tune: %s." % text), "the next one: " + text)
 	band.do_action(b, "band_tune")
-	check(band.describe(b).contains("Tune: Bells of the first shipment."), "the next one")
+	check(range(3).all(func(i: int) -> bool: return band.songs.choose(int(b.data["tune"]), i) == -1), "only the chosen one")
 	Sim.sys("progress").section = 0
 	for t in [Music.EVENING] + Music.FROM_SHIPMENTS.keys().map(func(i: int) -> Array: return Defs.elevator[i]["phrase"]):
 		var beats := 0.0
