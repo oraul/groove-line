@@ -14,7 +14,9 @@ const OWNED_BY := 3600.0
 
 func run(main: Node) -> bool:
 	var g := Game.new(main)
-	if not g.play():
+	var done := g.play()
+	print("  milestones: ", g.timeline())
+	if not done:
 		return false
 	var band := Sim.sys("band")
 	if band != null:

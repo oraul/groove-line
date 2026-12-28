@@ -27,7 +27,7 @@ const HELP := [
 	["area", "Floors fill the area between two taps."],
 	["single", "With a tool in hand, use two fingers to move the map."],
 	["crew", "The crew finds work on its own. Tap an astronaut to check on them or send them somewhere."],
-	["stock", "Goods go into the storage you build, never into the hub. Stores near the work save long walks. Stock lists it all."],
+	["stock", "Goods go into the storage you build. The hub takes only the parts for a milestone. Stores near the work save long walks. Stock lists it all."],
 	["stock", "Production, at the top of Stock, shows what is made and used each minute. Red means more is used than made."],
 	["bottle", "Water goes from a pump through pipes to a still, which fills bottles. The crew brings them to the canteen."],
 	["cup", "Astronauts walk into the canteen to eat and drink. Until there is one they help themselves from the hub and from storage."],
@@ -37,7 +37,7 @@ const HELP := [
 	["finger", "Tap Help on the card of a miner or machine to make it run faster for a moment."],
 	["scan", "Scan finds deposits near an astronaut. Miners must stand on one."],
 	["note", "Songbook, in the menu and on the card of a music circle: write songs of your own. The band plays them."],
-	["goals", "Goals lists what to deliver next and what it unlocks."],
+	["goals", "Start a milestone in Goals and the crew brings its parts to the hub."],
 	["pause", "You can place blueprints while the game is paused."],
 ]
 

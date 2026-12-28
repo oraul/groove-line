@@ -27,6 +27,8 @@ const EXPLAIN_GAP := 12.0
 ## A problem stays on the card at least this long, unless one of the GRAVE ones comes up, the worst first.
 const HOLD := 20.0
 const GRAVE := ["all_dead", "collapsed", "no_water", "no_food"]
+## Seconds before the card goes back to what there was to wait for just before.
+const SETTLE := 20.0
 ## Problems that come and go within moments. They are held even when they have just passed.
 const FLICKERS := ["unpowered", "low_water", "low_food", "low_mood", "no_water", "no_food"]
 
@@ -48,6 +50,8 @@ var _explain_wait: float = 3.0
 var _patience: Dictionary = {}
 ## The problem on the card, kept for HOLD seconds so the title does not flip: {step, since}.
 var _held: Dictionary = {}
+## What there is to wait for on the card: {step, since, before = the title it had until then}.
+var _waits: Dictionary = {}
 var _since: float = 0.0
 var _last_time: float = 0.0
 var _nobody: bool = false
@@ -90,10 +94,12 @@ func new_game() -> void:
 
 func _forget() -> void:
 	_planner.short.clear()
+	_planner._waited.clear()
 	_planner._ways.clear()
 	_planner._routes.clear()
 	_patience.clear()
 	_held = {}
+	_waits = {}
 	_step = {}
 	_explain = {}
 	_explain_wait = 3.0
@@ -119,7 +125,7 @@ func current() -> Dictionary:
 	_planner.claims.clear()
 	if step.is_empty():
 		step = Planner.make("none", "Look around", "Drag to move the map and tap anything to learn what it does.", {"act": false})
-	step = _hold(_urgent.list(step), step)
+	step = _settle(_hold(_urgent.list(step), step))
 	step["tower"] = _guide.tower_line(step)
 	_count_time(step)
 	_step = _with_tool(step)
@@ -159,6 +165,22 @@ func _hold(list: Array, step: Dictionary) -> Dictionary:
 	else:
 		_held = {"step": top.duplicate(), "since": Sim.time}
 	return top
+
+
+## Two things to wait for at once take turns while parts trickle in: the card does not go straight back to the first.
+func _settle(step: Dictionary) -> Dictionary:
+	if step["act"] or step["urgent"]:
+		_waits = {}
+		return step
+	if _waits.is_empty() or Sim.time < float(_waits["since"]):
+		_waits = {"step": step.duplicate(), "since": Sim.time, "before": ""}
+	elif step["title"] == _waits["step"]["title"]:
+		_waits["step"] = step.duplicate()
+	elif step["title"] == _waits["before"] and Sim.time - float(_waits["since"]) < SETTLE:
+		return _waits["step"].duplicate()
+	else:
+		_waits = {"step": step.duplicate(), "since": Sim.time, "before": _waits["step"]["title"]}
+	return step
 
 
 ## It asked for a piece on a spot that is taken by now, most likely by that piece.

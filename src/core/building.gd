@@ -18,9 +18,9 @@ var progress: float = 0.0
 ## Marked for removal; the crew dismantles it.
 var remove_marked: bool = false
 ## Items this building is still waiting for: {item: n}. A blueprint starts with its cost here;
-## the elevator uses it for section orders. World.insert() counts deliveries down.
+## the elevator uses it for section orders and the hub for a milestone. World.insert() counts deliveries down.
 var wants: Dictionary = {}
-## Parts delivered to a blueprint so far.
+## Parts delivered to a blueprint so far, and to the hub for the milestone being collected.
 var delivered: Dictionary = {}
 ## Stored items, for storage-like buildings: {item: n}.
 var inv: Dictionary = {}

@@ -66,6 +66,8 @@ const MAX_BUILDERS := 4
 ## Cells a second on a real way, for guessing how thirsty a long one makes, and the water that should be left.
 const TRAVEL := 1.6
 const RESERVE := 0.12
+## Days of water and food for everyone that a milestone leaves alone.
+const KEEP_DAYS := 2.0
 ## With this much water there is no point in drinking first.
 const QUENCHED := 0.9
 const ORDER_STAY := 30.0
@@ -120,7 +122,7 @@ var _haul_at: Array = [0, 0, 0, 0]
 var _scarce: Array = []
 var _needs_seen: int = -NEEDS_EVERY
 var _ranked: int = -RANK_EVERY
-## Items a site or the elevator is waiting for and storage does not have enough of.
+## Items a site, the elevator or the hub is waiting for and storage does not have enough of.
 var _missed: Dictionary = {}
 ## Stores that belts use: the crew brings them only what their filter names.
 var _by_belt: Dictionary = {}
@@ -128,8 +130,11 @@ var _by_belt: Dictionary = {}
 var _room: int = 0
 var _room_own: Dictionary = {}
 var _kinds: int = 0
-## Item -> the most that a goal, the elevator or the sites ask for.
+## Item -> the most that a milestone, the elevator or the sites ask for, and what all the sites lack together.
 var _asked: Dictionary = {}
+var _sites_ask: Dictionary = {}
+## Water, meals and what they are made of while they run short.
+var _short_of: Dictionary = {}
 ## Item -> tick when the crew last left it: as much is stored as it may be, or nothing has room for it.
 var _plenty: Dictionary = {}
 var _homeless: Dictionary = {}
@@ -153,7 +158,7 @@ func _init(owner: Node, walk: RefCounted) -> void:
 
 func clear() -> void:
 	for d in [sites, marked, active, stores, clearing, stray, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands,
-			_by_belt, _room_own, _asked, _plenty, _homeless, _raw, _holding]:
+			_by_belt, _room_own, _asked, _sites_ask, _plenty, _homeless, _raw, _holding]:
 		d.clear()
 	_ready_to_index = false
 	_ranks = [[], [], [], []]
@@ -242,7 +247,19 @@ func available(b: Building, item: String) -> int:
 	# With hauling off nothing leaves a store by hand, except what its choice of items leaves out.
 	if b.cls() == "storage" and not World.hauled(b) and not World.strays(b).has(item):
 		return 0
-	return int(b.inv.get(item, 0)) - _promised(_out, b, item)
+	return int((b.outbuf if b.outbuf.has(item) else b.inv).get(item, 0)) - _promised(_out, b, item)
+
+
+## The nearest machine or miner, emptied by hand, that has some of `item` ready, or null.
+func _fresh_from(item: String, to: Building) -> Building:
+	var best: Building = null
+	var best_d := 1e12
+	for id in active:
+		var b: Building = active[id]
+		if b.outbuf.has(item) and not b.remove_marked and available(b, item) > 0 and Reach.gap(b, to) < best_d and hand_emptied(b):
+			best = b
+			best_d = Reach.gap(b, to)
+	return best
 
 
 ## Nearest storage with something of `item` that nobody else is coming for. One that cannot fill two hands
@@ -713,6 +730,10 @@ func _supply_site(b: Building, free: Array) -> int:
 				src = _source(item, b.cell)
 	if missing.is_empty():
 		return 1
+	# With nothing in storage it goes straight from where it is made to the site.
+	for item in missing:
+		if src == null and solid(item):
+			src = _fresh_from(item, b)
 	if src == null:
 		return 0
 	var a := _nearest(free, src, [src, b], "build")
@@ -869,9 +890,28 @@ func demand(b: Building) -> Dictionary:
 				out[k] = each - int(b.inv.get(k, 0))
 	for k in out.keys():
 		out[k] = int(out[k]) - _promised(_in, b, k)
-		if int(out[k]) <= 0 or not solid(k) or not World.accepts(b, k):
+		if int(out[k]) <= 0 or (b.cls() == "hub" and to_spare(k) < 0) or not solid(k) or not World.accepts(b, k):
 			out.erase(k)
 	return out
+
+
+## How much of what is stored the crew would bring to the hub for a milestone. What building sites lack stays for them, and so
+## do water and food for KEEP_DAYS days. Below 0 there is not even enough for that.
+func to_spare(item: String) -> int:
+	var n: int = World.stock(item) - int(_sites_ask.get(item, 0))
+	if item == WATER or FOODS.has(item):
+		n = mini(n, _larder(item))
+	return n
+
+
+## How much more water or food there is than everyone needs for KEEP_DAYS days and the next newcomer asks for. Below 0 it
+## runs short.
+func _larder(item: String) -> int:
+	var next: int = crew.living() + 1
+	if item == WATER:
+		return floori(crew.supply(WATER) - maxf(crew.needs.drinks_a_day() * KEEP_DAYS, crew.WATER_EACH * next))
+	var food: float = crew.supply("meal") + crew.supply("ration") * crew.RATION_FOOD
+	return floori(food - maxf(crew.needs.meals_a_day() * KEEP_DAYS, crew.FOOD_EACH * next))
 
 
 ## The crew does not feed the last of an item to a machine whose product is already plentiful: with a pile of
@@ -891,7 +931,7 @@ func spared(b: Building, item: String) -> bool:
 
 ## With less than this at hand a building is supplied at once; with more it waits until a full load fits.
 static func _low(b: Building, item: String) -> int:
-	if b.cls() == "elevator":
+	if b.cls() in ["elevator", "hub"]:
 		return 1 << 20
 	if Defs.recipes.has(b.recipe):
 		return int(Defs.recipes[b.recipe]["in"].get(item, 0)) + 1
@@ -1008,16 +1048,16 @@ func _survey() -> void:
 		for k in cost:
 			_asked[k] = maxi(int(_asked.get(k, 0)), int(cost[k]))
 	var progress := Sim.sys("progress")
-	if progress != null and progress.has_method("available"):
-		for id in progress.available():
-			ask.call(Defs.milestones[id].get("cost", {}))
-	var all := {}
+	_sites_ask.clear()
 	for id in sites:
 		for k in sites[id].wants:
-			all[k] = int(all.get(k, 0)) + int(sites[id].wants[k])
-	ask.call(all)
+			_sites_ask[k] = int(_sites_ask.get(k, 0)) + int(sites[id].wants[k])
+	ask.call(_sites_ask)
 	for id in active:
-		if active[id].cls() == "elevator":
+		# The milestone that is being collected; for one that nobody started nothing is piled up.
+		if active[id].cls() == "hub":
+			ask.call(active[id].wants)
+		elif active[id].cls() == "elevator":
 			ask.call(active[id].wants)
 			# What goes up next can be made while the tower still grows.
 			if progress != null and progress.get("stage") == "build" and progress.section < Defs.elevator.size():
@@ -1037,7 +1077,7 @@ func _rank() -> void:
 	_missed.clear()
 	var waiting: Array = sites.values()
 	for id in active:
-		if active[id].cls() == "elevator":
+		if active[id].cls() in ["elevator", "hub"]:
 			waiting.append(active[id])
 	for b in waiting:
 		var wants := _awaited(b)
@@ -1056,20 +1096,30 @@ func _rank() -> void:
 					if int(stock.get(item, 0)) < PLENTY:
 						wanted[item] = true
 	_ranks = [[], [], [], []]
+	_short_of.clear()
+	if _larder(WATER) < 0:
+		_short_of[WATER] = true
+	if _larder("meal") < 0:
+		_short_of["meal"] = true
+		for id in Defs.recipes:
+			if Defs.recipes[id]["out"].has("meal"):
+				_short_of.merge(Defs.recipes[id]["in"])
 	for id in active:
 		_ranks[_rank_of(active[id], wanted, stock)].append(id)
 
 
-## 0 for what the elevator has ordered, 1 for what keeps people and machines going and what leads to a missing
+## 0 for what the elevator and the hub have ordered and for water and food that run short, 1 for what keeps people and machines going and what leads to a missing
 ## part, 3 for machines whose goods lie about in plenty.
 func _rank_of(b: Building, wanted: Dictionary, stock: Dictionary) -> int:
 	var makes: Array = []
 	match b.cls():
 		"machine": makes = Defs.recipes.get(b.recipe, {}).get("out", {}).keys()
 		"miner": makes = b.outbuf.keys()
-		"elevator": return 0
+		"elevator", "hub": return 0
 		"generator", "canteen": return 1
 		_: return 2
+	if makes.any(func(item: String) -> bool: return _short_of.has(item)):
+		return 0
 	var rank := 3
 	for item in makes:
 		if wanted.has(item):
@@ -1143,6 +1193,10 @@ func _haul_to(b: Building, free: Array) -> void:
 	var least := 1 << 30
 	for item in need:
 		var has := int(b.inbuf.get(item, 0)) + int(b.inv.get(item, 0)) + _promised(_in, b, item)
+		if b.cls() == "hub":
+			need[item] = mini(int(need[item]), to_spare(item))
+			if int(need[item]) <= 0:
+				continue
 		if int(need[item]) < CARRY and has >= _low(b, item):
 			continue
 		# A part somebody is waiting for is not worked into something else, unless that is waited for as well.

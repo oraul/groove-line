@@ -1,6 +1,10 @@
 extends Node
 ## Progression: the start of a colony, milestones, tier gates and the space elevator.
 ##
+## One milestone at a time is worked on (`collecting`). The hub then has what is missing in its `wants`, so the crew
+## delivers with World.insert, and keeps what came in its `delivered`, which is no stock. When nothing is
+## missing any more the milestone is reached.
+##
 ## The elevator works through the entries of Defs.elevator in order. Each entry first asks for its `cost`
 ## (stage "build"), then for its `ship` order (stage "ship"); both are handed to the elevator building as
 ## `wants`, so belts and crew deliver with World.insert. Entries past the five tower sections (rehearsal,
@@ -31,6 +35,8 @@ const START_VIEW := 12.0
 ## Ticks between looks at whether orbit asks for something.
 const ORBIT_EVERY := 10
 
+## Id of the milestone whose parts are brought to the hub, or "".
+var collecting: String = ""
 ## Entry of Defs.elevator being worked on; Defs.elevator.size() once everything was shipped.
 var section: int = 0
 ## "build" or "ship".
@@ -41,6 +47,7 @@ var orbit := Orbit.new()
 
 var _tower := Tower.new()
 var _elevator: Building = null
+var _hub: Building = null
 ## The elevator has to be looked up again: a world was reset or loaded.
 var _look: bool = true
 ## The game is won but game_won was not sent yet.
@@ -58,6 +65,8 @@ func _on_reset() -> void:
 	stage = "build"
 	cabin = 0
 	orbit.clear()
+	collecting = ""
+	_hub = null
 	_elevator = null
 	_look = true
 	_win_due = false
@@ -156,8 +165,8 @@ func available() -> Array:
 	return out
 
 
-## { ok: bool, reason: String }. `reason` is a short sentence for the player.
-func can_buy(id: String) -> Dictionary:
+## Whether a milestone can be worked on now: { ok: bool, reason: String }. `reason` is a short sentence for the player.
+func can_collect(id: String) -> Dictionary:
 	if not Defs.milestones.has(id):
 		return {"ok": false, "reason": "Unknown milestone."}
 	if World.milestones_done.has(id):
@@ -170,22 +179,102 @@ func can_buy(id: String) -> Dictionary:
 		var next: String = available()[0]
 		if next != id:
 			return {"ok": false, "reason": "Finish %s first." % Defs.milestones[next]["name"]}
-	var missing := {}
-	for k in m.get("cost", {}):
-		var short := int(m["cost"][k]) - World.stock(k)
-		if short > 0:
-			missing[k] = short
-	if not missing.is_empty():
-		return {"ok": false, "reason": "Still needs %s." % list_items(missing)}
 	return {"ok": true, "reason": ""}
 
 
+## What the hub holds for a milestone: {item: n}, {} for one that is not being collected.
+func delivered(id: String) -> Dictionary:
+	var hub := _find_hub()
+	return hub.delivered.duplicate() if hub != null and id != "" and id == collecting else {}
+
+
+## What still has to be brought to the hub for a milestone.
+func missing(id: String) -> Dictionary:
+	var out := {}
+	var got := delivered(id)
+	var cost: Dictionary = Defs.milestones.get(id, {}).get("cost", {})
+	for k in cost:
+		var left := int(cost[k]) - int(got.get(k, 0))
+		if left > 0:
+			out[k] = left
+	return out
+
+
+## Has the parts of a milestone brought to the hub, in place of whatever was collected so far. One that costs nothing
+## is reached at once, the others when the last part has come.
+func collect(id: String) -> bool:
+	if id == collecting and id != "":
+		return true
+	if not can_collect(id)["ok"]:
+		return false
+	var hub := _find_hub()
+	if Defs.milestones[id].get("cost", {}).is_empty():
+		_reach(id)
+		return true
+	if hub == null:
+		return false
+	stop_collecting()
+	collecting = id
+	hub.wants = missing(id)
+	World.building_changed.emit(hub)
+	return true
+
+
+## Collects nothing any more. What the hub got for the milestone goes back into storage, or beside the hub.
+func stop_collecting() -> void:
+	if collecting == "":
+		return
+	var hub := _find_hub()
+	var back := delivered(collecting)
+	_clear_order()
+	for k in back:
+		World.refund(k, int(back[k]), hub.cell)
+
+
+func _clear_order() -> void:
+	collecting = ""
+	var hub := _find_hub()
+	if hub != null:
+		hub.wants = {}
+		hub.delivered = {}
+		World.building_changed.emit(hub)
+
+
+func _find_hub() -> Building:
+	if _hub == null or World.buildings.get(_hub.id) != _hub:
+		var all := World.of_class("hub")
+		_hub = null if all.is_empty() else all[0]
+	return _hub
+
+
+## Whether what the hub has got and what lies in storage cover a milestone: { ok, reason }.
+func can_buy(id: String) -> Dictionary:
+	var can := can_collect(id)
+	if not can["ok"]:
+		return can
+	var short := {}
+	var left := missing(id)
+	for k in left:
+		if World.stock(k) < int(left[k]):
+			short[k] = int(left[k]) - World.stock(k)
+	if not short.is_empty():
+		return {"ok": false, "reason": "Still needs %s." % list_items(short)}
+	return {"ok": true, "reason": ""}
+
+
+## Reaches a milestone at once with what storage holds, without anybody carrying it. For tests and scenarios: in the
+## game the parts are brought to the hub, see collect().
 func buy(id: String) -> bool:
-	if not can_buy(id)["ok"]:
+	if not can_buy(id)["ok"] or not World.stock_take(missing(id)):
 		return false
+	if id == collecting:
+		_clear_order()
+	_reach(id)
+	return true
+
+
+func _reach(id: String) -> void:
 	var m: Dictionary = Defs.milestones[id]
-	if not World.stock_take(m.get("cost", {})):
-		return false
 	World.milestones_done[id] = true
 	for f in m.get("flags", []):
 		World.flags[f] = true
@@ -197,7 +286,6 @@ func buy(id: String) -> bool:
 		World.unlocks_changed.emit()
 	milestone_bought.emit(id)
 	World.say("good", "Milestone reached: %s." % m["name"])
-	return true
 
 
 # ---------------------------------------------------------------- elevator
@@ -205,6 +293,10 @@ func buy(id: String) -> bool:
 func tick(_dt: float) -> void:
 	if _win_due:
 		_announce_win()
+	if collecting != "" and missing(collecting).is_empty():
+		var id := collecting
+		_clear_order()
+		_reach(id)
 	if _look:
 		_find_elevator()
 	var b := _elevator
@@ -471,11 +563,20 @@ func do_action(b: Building, id: String) -> void:
 
 func describe(b: Building) -> String:
 	match b.cls():
+		"hub":
+			return _describe_hub()
 		"elevator":
 			if not b.built:
 				return "The site of the space elevator."
 			return _describe_order() + _describe_orbit()
 	return ""
+
+
+func _describe_hub() -> String:
+	if collecting != "":
+		var got := delivered(collecting)
+		return "Collecting parts for %s. %s" % [Defs.milestones[collecting]["name"], "Nothing has arrived yet." if got.is_empty() else "Here so far: %s." % list_items(got)]
+	return "" if available().is_empty() else "Start a milestone in Goals and the crew brings its parts here."
 
 
 func _describe_order() -> String:
@@ -548,7 +649,7 @@ func tower_height() -> float:
 
 
 func save_state() -> Dictionary:
-	return {"section": section, "stage": stage, "cabin": cabin, "win_due": _win_due, "orbit": orbit.save()}
+	return {"collecting": collecting, "section": section, "stage": stage, "cabin": cabin, "win_due": _win_due, "orbit": orbit.save()}
 
 
 func load_state(d: Dictionary) -> void:
@@ -560,3 +661,22 @@ func load_state(d: Dictionary) -> void:
 		cabin = clampi(cabin, 0, cabins_of(Defs.elevator[section]) - 1)
 	orbit.restore(d.get("orbit", {}))
 	_find_elevator()
+	_restore_order(d.get("collecting", ""))
+
+
+## The hub asks again for what is missing. Costs may have changed since the game was saved: what is too much stays in
+## the hub as stock.
+func _restore_order(id: String) -> void:
+	var hub := _find_hub()
+	if hub == null:
+		return
+	collecting = id if Defs.milestones.has(id) and not World.milestones_done.has(id) else ""
+	var cost: Dictionary = Defs.milestones[collecting].get("cost", {}) if collecting != "" else {}
+	for k in hub.delivered.keys():
+		var over := int(hub.delivered[k]) - int(cost.get(k, 0))
+		if over > 0:
+			hub.inv[k] = int(hub.inv.get(k, 0)) + over
+			hub.delivered[k] = int(hub.delivered[k]) - over
+			if hub.delivered[k] <= 0:
+				hub.delivered.erase(k)
+	hub.wants = missing(collecting)

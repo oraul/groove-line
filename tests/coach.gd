@@ -128,11 +128,15 @@ func _well_said(s: Dictionary) -> void:
 # ---------------------------------------------------------------- the first steps, one by one
 
 func _first_steps() -> void:
-	var s := at("buy:0.1", "a new colony")
+	var s := at("start:0.1", "a new colony")
 	check(s["sheet"] == "goals", "the first step opens Goals")
 	for key in ["id", "title", "text", "hint", "target_cell", "sheet"]:
 		check(s.has(key), "a step has " + key)
 	Common.reach("0.1")
+	s = at("start:0.2", "after the hub")
+	check(s["sheet"] == "goals" and s["title"] == "Start First machines", "the next milestone is started first: " + s["title"])
+	_well_said(s)
+	check(progress.collect("0.2"), "and it can be")
 	s = at("place:pallet", "after the hub, before anything is dug")
 	check(s["sheet"] == "build" and World.can_place("pallet", s["target_cell"])["ok"], "the pallet can go where the arrow points")
 	var ore: Vector2i = coach._facts.deposit_spot("dig_site", "iron_ore")
@@ -150,9 +154,15 @@ func _first_steps() -> void:
 	World.stock_add("iron_ore", 6)
 	s = at("wait:iron_ore", "some ore is there")
 	check(s["hint"].contains("6 of 10"), "the hint counts: " + s["hint"])
-	World.stock_add("iron_ore", 4)
-	at("buy:0.2", "enough ore")
-	progress.buy("0.2")
+	var hub: Building = World.of_class("hub")[0]
+	World.insert(hub, "iron_ore", 3)
+	s = at("wait:iron_ore", "some of it is at the hub")
+	check(s["hint"].contains("9 of 10"), "storage and hub count together: " + s["hint"])
+	World.insert(hub, "iron_ore", 7)
+	Sim.step(1)
+	check(World.milestones_done.has("0.2"), "all of it is there")
+	at("start:0.3", "the milestone is reached")
+	progress.collect("0.3")
 	at("scan", "the scanner has arrived")
 	Sim.sys("explore").scan(Sim.sys("crew").astronauts[0], "iron_ore")
 	s = at("place:miner", "after a scan")
@@ -165,15 +175,17 @@ func _first_steps() -> void:
 	at("wait:iron_ingot", "the smelter has a recipe")
 	# Out of order: the goods are simply there.
 	World.stock_add("iron_ingot", 10)
-	at("buy:0.3", "ingots from elsewhere")
+	s = at("deliver:0.3", "ingots from elsewhere")
+	check(not s["act"], "the crew brings them")
+	_well_said(s)
 
 
 # ---------------------------------------------------------------- a whole tier by the coach's word alone
 
 ## Does what the current step says. Returns false when it only has to wait.
 func follow(s: Dictionary) -> bool:
-	if s["id"].begins_with("buy:"):
-		check(progress.buy(s["id"].trim_prefix("buy:")), "the coach only says Complete when it works: " + s["id"])
+	if s["id"].begins_with("start:"):
+		check(progress.collect(s["id"].trim_prefix("start:")), "the coach only says Start when it works: " + s["id"])
 		return true
 	if s["id"].begins_with("scan"):
 		Sim.sys("explore").scan(Sim.sys("crew").astronauts[0], "iron_ore")

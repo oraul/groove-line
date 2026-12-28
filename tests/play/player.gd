@@ -1,5 +1,5 @@
 extends RefCounted
-## A scripted player: it only does what a finger can do (place blueprints on allowed spots, buy milestones,
+## A scripted player: it only does what a finger can do (place blueprints on allowed spots, start milestones,
 ## choose recipes, scan, send astronauts) and lets time run. Used by tests/playthrough.gd and by the
 ## play_base scenario. Works on any map seed.
 
@@ -759,10 +759,23 @@ func extra_line(item: String, stops: Array, near: Vector2 = Vector2.INF) -> bool
 
 ## A coal miner with a generator of its own beside it.
 func coal_power() -> Building:
-	var coal := mine("coal")
 	if failed:
 		return null
-	return join("coal_generator", "", coal, coal.centre() + (hub.centre() - coal.centre()).limit_length(4.0))
+	# From the next spot where a belt finds no way out of the first, and from another deposit when one is fenced in.
+	for round in 3:
+		for strict in [true, false]:
+			for spot in _miner_spots("coal", "miner", strict).slice(0, 8):
+				var coal := World.place("miner", spot[0], spot[1])
+				var s := _joint("coal_generator", coal, coal.centre() + (hub.centre() - coal.centre()).limit_length(4.0), null, "belt")
+				var g: Building = null if s.is_empty() else place("coal_generator", s[1], s[2])
+				if g != null and not connect_up("belt", coal, g, true).is_empty():
+					return g
+				if g != null:
+					World.remove(g, true)
+				World.remove(coal, true)
+		if not prospect("coal", 400.0, true):
+			return null
+	return fail("no coal that a generator can be joined to")
 
 
 func _try_line(spot: Array, stops: Array, to: Building, miner: String) -> Array:
@@ -855,12 +868,22 @@ func have(item: String, n: int) -> bool:
 	return World.stock(item) >= n
 
 
+## Starts a milestone and waits until the crew has brought all of it to the hub.
 func buy(id: String, seconds: float = 600.0) -> bool:
-	if not until("milestone %s (%s)" % [id, progress.can_buy(id)["reason"]], seconds, func() -> bool: return progress.can_buy(id)["ok"]):
+	if failed or not start(id):
 		return false
-	progress.buy(id)
+	if not until("milestone %s" % id, seconds, func() -> bool: return World.milestones_done.has(id)):
+		printerr("  the hub still needs %s" % progress.missing(id))
+		return false
 	stage("%s %s" % [id, Defs.milestones[id]["name"]])
 	return true
+
+
+func start(id: String) -> bool:
+	if World.milestones_done.has(id) or progress.collect(id):
+		return true
+	fail("milestone %s cannot be started: %s" % [id, progress.can_collect(id)["reason"]])
+	return false
 
 
 func near_hub(dx: float, dy: float) -> Vector2:

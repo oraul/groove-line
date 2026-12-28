@@ -20,6 +20,8 @@ var verbose: bool = false
 var step: Dictionary = {}
 var shipped: float = -1.0
 var fed: float = -1.0
+## "id time" of every milestone.
+var reached_at: Array = []
 
 
 func fail(what: String) -> void:
@@ -42,13 +44,18 @@ func run(m: Node) -> bool:
 		if shipped < 0.0:
 			shipped = Sim.time
 	Sim.sys("progress").shipment_sent.connect(sent)
+	var reached := func(id: String) -> void: reached_at.append("%s %s" % [id, _clock(Sim.time)])
+	Sim.sys("progress").milestone_bought.connect(reached)
 	var ok := true
 	for s in String(m.args.get("seeds", "1,2,3")).split(","):
 		fails = 0
+		reached_at.clear()
 		_play(int(s))
 		print("  seed %s: first meal %s, first shipment %s, %d people, %s" % [s, _clock(fed), _clock(shipped), crew.living(), "ok" if fails == 0 else "failed"])
+		print("    milestones: ", ", ".join(reached_at))
 		ok = ok and fails == 0
 	Sim.sys("progress").shipment_sent.disconnect(sent)
+	Sim.sys("progress").milestone_bought.disconnect(reached)
 	return ok
 
 
@@ -70,6 +77,8 @@ func _play(map_seed: int) -> void:
 			since = Sim.time
 			if verbose:
 				print("  %s %s%s | %s | %s | %s | %s" % [_clock(Sim.time), "" if step["act"] else "(wait) ", step["id"], step["title"], step["text"], step["hint"], step.get("tower", "")])
+				print("      %d people, %s %s" % [crew.living(), [crew.supply("drinking_water"), crew.supply("meal"), crew.supply("ration")], crew.arrival_block()])
+				print("      ", " | ".join(crew.astronauts.map(func(a: Object) -> String: return a.job_text)))
 			_named()
 			# The same problem with another machine or store is something new, and a wait under the same title is not.
 			trail.append([Sim.time, step["title"] if not step["act"] else ("%s at %s" % [last, step["target_cell"]] if step["building"] != 0 or last == "storage_full" else last)])
@@ -130,8 +139,8 @@ func _do() -> void:
 		if hud.tool == null or hud.tool_confirm() == 0:
 			fail("it cannot be moved: %s" % ("" if hud.tool == null else hud.tool.status()[0]))
 	elif step["sheet"] == "goals":
-		if id.begins_with("buy:") and not Sim.sys("progress").buy(id.trim_prefix("buy:")):
-			fail("Complete does not work")
+		if id.begins_with("start:") and not Sim.sys("progress").collect(id.trim_prefix("start:")):
+			fail("Start does not work")
 	elif step["sheet"] == "scan":
 		if not Sim.sys("explore").scannable().has(step["item"]):
 			fail("it cannot be scanned for")

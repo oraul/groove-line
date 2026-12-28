@@ -55,7 +55,7 @@ static func _machine(all: Dictionary, id: String, b_name: String, category: Stri
 # ---------------------------------------------------------------- tables
 
 static func _base(all: Dictionary) -> void:
-	_add(all, "hub", "Hub", "base", "hub", "The home of the crew, with beds for two. It holds the supplies you landed with; new goods go into storage.", {
+	_add(all, "hub", "Hub", "base", "hub", "The home of the crew, with beds for two. It holds the supplies you landed with, and the crew brings the parts for a milestone here. Other goods go into storage.", {
 		"size": Vector2i(2, 2), "sprite": "hangar_smallA", "rotatable": false,
 		"door": {"cell": Vector2i(1, 1), "dir": 0, "shift": 0.3}})
 	# Goods that found no room in storage. The game lays them down itself.

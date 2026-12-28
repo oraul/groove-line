@@ -18,6 +18,8 @@ const MOVE_AGAIN := 60.0
 const TRIED := 120.0
 ## So many pieces in a machine are worth a store of their own.
 const WAITING := 4
+## How much further behind another part must be before the advice turns to it.
+const STICK := 0.25
 ## More machines for one item than this are left to the player.
 const MOST := 6
 
@@ -30,6 +32,8 @@ var short: Dictionary = {}
 
 ## Building id -> [whether a belt can reach storage, Sim.time of the check].
 var _ways: Dictionary = {}
+## Goal -> the item it waited for last.
+var _waited: Dictionary = {}
 var _in_more: bool = false
 var _in_bring: bool = false
 ## "building item" -> Sim.time since when the crew cannot carry it there, and when a belt for it was last tried.
@@ -40,6 +44,8 @@ var _moved_at: float = -1e9
 var _stuck: Dictionary = {}
 ## "building item" -> id of the store beside it that a belt brings the item to.
 var _ends: Dictionary = {}
+## The same key -> when that belt was last asked for: one that brings nothing for long is given up.
+var _lead: Dictionary = {}
 ## Lines looked for lately: "piece from to" -> [route, Sim.time, how many buildings stood].
 var _routes: Dictionary = {}
 
@@ -74,7 +80,8 @@ static func usable(s: Dictionary) -> bool:
 # ---------------------------------------------------------------- goals
 
 ## The next step towards having all of `cost` in storage. `why` names what it is for.
-func gather(cost: Dictionary, why: String, seen: Dictionary = {}) -> Dictionary:
+## `brought`: what is there already apart from storage, for the count in the hint.
+func gather(cost: Dictionary, why: String, seen: Dictionary = {}, brought: Dictionary = {}) -> Dictionary:
 	var least := 2.0
 	var wait := {}
 	var stuck := {}
@@ -87,7 +94,7 @@ func gather(cost: Dictionary, why: String, seen: Dictionary = {}) -> Dictionary:
 		var got := f.have(item)
 		if got >= need:
 			continue
-		var hint := "%s for %s: %d of %d" % [Words.cap(Words.many(item)), why, got, need]
+		var hint := "%s for %s: %d of %d" % [Words.cap(Words.many(item)), why, got + int(brought.get(item, 0)), need + int(brought.get(item, 0))]
 		var s := source(item, need, seen)
 		if usable(s):
 			if s["hint"] == "":
@@ -97,10 +104,15 @@ func gather(cost: Dictionary, why: String, seen: Dictionary = {}) -> Dictionary:
 			stuck = s
 		elif not f.is_supplied(item):
 			queued = _wait_for(item, hint)
-		elif float(got) / need < least:
-			least = float(got) / need
-			wait = _wait_for(item, hint)
+		else:
+			var before := int(brought.get(item, 0))
+			# The one it waited for last keeps its place unless another is clearly further behind.
+			var share := float(got + before) / (need + before) - (STICK if item == _waited.get(why, "") else 0.0)
+			if share < least:
+				least = share
+				wait = _wait_for(item, hint)
 	if not wait.is_empty():
+		_waited[why] = wait["id"].trim_prefix("wait:")
 		var more := _more(wait["id"].trim_prefix("wait:"), wait["hint"])
 		if usable(more):
 			return more
@@ -130,6 +142,10 @@ func _more_of(item: String, hint: String) -> Dictionary:
 	short[item] = [float(s[0]) + (passed if s[2] == n and passed <= 30.0 else 0.0), Sim.time, n]
 	if short[item][0] < SHORT_FOR or n == 0 or n >= MOST:
 		return {}
+	# Another machine does not help while the parts do not reach those there are.
+	if f.makers(item).any(func(b: Building) -> bool: return Defs.recipes[b.recipe]["in"].keys().any(func(k: String) -> bool:
+			return int(b.inbuf.get(k, 0)) < int(Defs.recipes[b.recipe]["in"][k]) and _apart(b, k))):
+		return {}
 	var clogged := _clogged(item)
 	if clogged != null:
 		# It is the carrying that is slow, and another machine would not change that.
@@ -153,11 +169,11 @@ func _more_of(item: String, hint: String) -> Dictionary:
 		if f.site_where(func(b: Building) -> bool: return b.cls() == "miner" and Facts.deposit_under(b) == item) != null:
 			return {}
 		for id in Facts.extractors_for(item):
-			if f.can_pay(Defs.buildings[id]["cost"]) and (def_id == "" or _rate(id) > _rate(def_id)):
+			if f.can_order(Defs.buildings[id]["cost"]) and (def_id == "" or _rate(id) > _rate(def_id)):
 				def_id = id
 		if def_id != "":
 			spot = f.deposit_spot(def_id, item)
-	if def_id == "" or spot == NONE or not f.can_pay(Defs.buildings[def_id]["cost"]):
+	if def_id == "" or spot == NONE or not f.can_order(Defs.buildings[def_id]["cost"]):
 		return {}
 	# It must not set the goal back, or the advice goes round in circles.
 	for part in Defs.buildings[def_id]["cost"]:
@@ -239,6 +255,8 @@ func wanted_from(group: String) -> String:
 	var goals: Array = []
 	if progress != null:
 		goals.append(progress.elevator_status()["wants"])
+		if progress.collecting != "":
+			goals.append(progress.missing(progress.collecting))
 		for id in progress.available():
 			goals.append(Defs.milestones[id].get("cost", {}))
 	for cost in goals:
@@ -333,14 +351,28 @@ func _wait_for(item: String, hint: String) -> Dictionary:
 	return make("wait:" + item, "Collect " + many, text, {"hint": hint, "target_cell": at, "act": false})
 
 
+## The next step towards a milestone: start it, make what is missing, or wait for the crew to bring it to the hub.
 func milestone(id: String, seen: Dictionary = {}) -> Dictionary:
 	var m: Dictionary = Defs.milestones[id]
-	if f.can_pay(m.get("cost", {})):
+	var progress := Sim.sys("progress")
+	if progress == null or progress.collecting != id:
 		var brings := Words.brings(id)
-		return make("buy:" + id, "Complete %s" % m["name"],
-			"Open Goals and tap Complete on %s. %s" % [m["name"], "It unlocks %s." % brings if brings != "" else m.get("desc", "")],
-			{"sheet": "goals", "tier": int(m["tier"]), "hint": "It is free" if m.get("cost", {}).is_empty() else "You have everything it needs"})
-	return gather(m["cost"], m["name"], seen)
+		return make("start:" + id, "Start %s" % m["name"],
+			"Open Goals and tap Start on %s. %s" % [m["name"], "It unlocks %s." % brings if brings != "" else m.get("desc", "")],
+			{"sheet": "goals", "tier": int(m["tier"]), "hint": "It is free" if m.get("cost", {}).is_empty() else ("Storage has all of it" if f.can_pay(m["cost"]) else "The crew brings the parts to the hub")})
+	# What the crew has in hand is as good as there.
+	var brought: Dictionary = progress.delivered(id)
+	var left := {}
+	for k in progress.missing(id):
+		var more := int(m["cost"][k]) - int(brought.get(k, 0)) - int(f.carried.get(k, 0))
+		if more > 0:
+			left[k] = more
+			brought[k] = int(m["cost"][k]) - more
+	var s := gather(left, m["name"], seen, brought)
+	if not s.is_empty():
+		return s
+	return make("deliver:" + id, "Parts for %s" % m["name"], "The crew carries the last parts to the hub. %s is reached when all are there." % m["name"],
+		{"act": false, "target_cell": f.home(), "hint": "Still to come: %s" % Words.amounts(progress.missing(id))})
 
 
 ## What to do about something that a later milestone unlocks.
@@ -449,14 +481,19 @@ func _apart(b: Building, item: String) -> bool:
 	return Sim.time - float(_far[key]) >= FAR_FOR
 
 
-## A machine without any belt or pipe costs nothing to move to where its parts are. {} when it has to stay.
-func _closer(b: Building, item: String) -> Dictionary:
+## Whether no belt or pipe is joined to it.
+static func _loose(b: Building) -> bool:
 	var ports: Array = b.ports()
 	for i in ports.size():
 		var line := Sim.sys("pipes" if ports[i]["kind"] == "pipe" else "belts")
 		if line != null and line.port_connected(b, i):
-			return {}
-	if not Move.can_lift(b)["ok"] or absf(Sim.time - _moved_at) < MOVE_AGAIN:
+			return false
+	return true
+
+
+## A machine without any belt or pipe costs nothing to move to where its parts are. {} when it has to stay.
+func _closer(b: Building, item: String) -> Dictionary:
+	if not _loose(b) or not Move.can_lift(b)["ok"] or absf(Sim.time - _moved_at) < MOVE_AGAIN:
 		return {}
 	var spot := f.better_spot(b)
 	if spot == NONE or not Move.check(b, spot, 0, 0)["ok"]:
@@ -486,12 +523,15 @@ func bring(item: String, to: Building, seen: Dictionary) -> Dictionary:
 	var from: Array = f.diggers(item).filter(open)
 	var ore := not from.is_empty()
 	if not ore:
-		from = f.makers(item).filter(open)
+		# A machine that stands still has nothing to send, a store with a pile of it has.
+		from = f.makers(item).filter(func(b: Building) -> bool: return open.call(b) and (b.data.get("working", false) or not b.outbuf.is_empty()))
 	if from.is_empty():
 		from = f.built("storage").filter(func(b: Building) -> bool: return open.call(b) and int(b.inv.get(item, 0)) > 0)
+	if from.is_empty() and not ore:
+		from = f.makers(item).filter(open)
 	# A store that has got its belt already: the goods are coming.
 	var fed: Building = World.buildings.get(_ends.get(key, 0))
-	if from.is_empty() or fed != null and Facts.open_port(fed, "in", "belt") < 0:
+	if from.is_empty() or fed != null and Facts.open_port(fed, "in", "belt") < 0 and (int(fed.inv.get(item, 0)) > 0 or absf(Sim.time - float(_lead.get(key, -1e9))) < TRIED * 2.0):
 		return {}
 	from.sort_custom(func(x: Building, y: Building) -> bool:
 		return x.centre().distance_squared_to(to.centre()) < y.centre().distance_squared_to(to.centre()))
@@ -510,6 +550,7 @@ func bring(item: String, to: Building, seen: Dictionary) -> Dictionary:
 		if not s["blocked"]:
 			out = s
 			_ends[key] = end.id if end != to else 0
+			_lead[key] = Sim.time
 			break
 	_in_bring = false
 	if out.is_empty():
@@ -534,7 +575,8 @@ func _jam(b: Building, item: String) -> Dictionary:
 					break
 				at += Iso.DIRS[end.facing]
 				end = World.object_at(at, b.level)
-	if end == null or end.cls() != "storage" or World.room_in(end, item) > 0:
+	# In a store shared with other goods there is a little room now and then, which does not help.
+	if end == null or end.cls() != "storage" or World.room_in(end, item) > end.def["capacity"] / 10:
 		_stuck.erase(b.id)
 		return {}
 	if not _stuck.has(b.id) or Sim.time < float(_stuck[b.id]):
@@ -585,7 +627,7 @@ func _make_item(item: String, rid: String, seen: Dictionary) -> Dictionary:
 			near = Vector2i(d.centre())
 	var other: Building = null
 	for b in f.built("machine"):
-		if b.def.get("machine", "") == group:
+		if b.def.get("machine", "") == group and _within(b, rid):
 			if b.recipe == "":
 				return choose(b, item)
 			other = b
@@ -599,7 +641,7 @@ func _make_item(item: String, rid: String, seen: Dictionary) -> Dictionary:
 		return _locked("The machine for %s comes" % Words.many(item), "%s later" % Words.cap(Words.many(item)), next, seen)
 	var def_id := cheapest(defs)
 	# Hand work needs only one bench: change what it makes. The same when a second machine is out of reach.
-	if other != null and (float(other.def.get("power", 0.0)) <= 0.0 or not f.can_pay(Defs.buildings[def_id]["cost"])):
+	if other != null and (float(other.def.get("power", 0.0)) <= 0.0 or not f.can_order(Defs.buildings[def_id]["cost"])):
 		var now: Dictionary = Defs.recipes[other.recipe]["out"]
 		# It is busy with something else that is needed: one after the other.
 		return {} if now.keys().any(func(k: String) -> bool: return claims.has(k)) else choose(other, item)
@@ -607,10 +649,21 @@ func _make_item(item: String, rid: String, seen: Dictionary) -> Dictionary:
 		"Build %s" % (Words.a_thing(def_id) if other == null else "another " + Words.thing(def_id)))
 
 
+## Whether a machine that stands already can be given what a recipe takes: it is in reach, or the machine can be moved.
+func _within(b: Building, rid: String) -> bool:
+	if not Facts.short_way(rid) or _loose(b):
+		return true
+	return Defs.recipes[rid]["in"].keys().all(func(i: String) -> bool:
+		if Facts.is_fluid(i) or Facts.open_port(b, "in", "belt") < 0:
+			return true
+		var from: Array = f.holders(i) + f.givers(i)
+		return from.is_empty() or from.any(func(g: Building) -> bool: return Facts._close(g.centre(), b.centre())))
+
+
 ## The first of several definitions that can be paid for, else the first.
 func cheapest(defs: Array) -> String:
 	for id in defs:
-		if f.can_pay(Defs.buildings[id]["cost"]):
+		if f.can_order(Defs.buildings[id]["cost"]):
 			return id
 	return defs[0]
 
@@ -634,7 +687,7 @@ func _dig(item: String, _need: int, seen: Dictionary) -> Dictionary:
 	# The fastest one that can be paid for.
 	var def_id := ""
 	for id in defs:
-		if f.can_pay(Defs.buildings[id]["cost"]) and (def_id == "" or _rate(id) > _rate(def_id)):
+		if f.can_order(Defs.buildings[id]["cost"]) and (def_id == "" or _rate(id) > _rate(def_id)):
 			def_id = id
 	if def_id == "":
 		def_id = defs[0]
@@ -687,7 +740,7 @@ func find(item: String, seen: Dictionary) -> Dictionary:
 ## Place a piece. If its parts are missing, get those first.
 func place(def_id: String, because: String, spot: Vector2i, seen: Dictionary, title: String = "") -> Dictionary:
 	var def: Dictionary = Defs.buildings[def_id]
-	if not f.can_pay(def["cost"]):
+	if not f.can_order(def["cost"]):
 		var parts := gather(def["cost"], Words.a_thing(def_id), seen)
 		if not parts.is_empty():
 			if parts["id"].begins_with("wait:"):

@@ -51,6 +51,9 @@ func _fresh(s: Dictionary) -> bool:
 
 func _landing(next_id: String) -> Dictionary:
 	var at: int = Defs.milestone_order.find(next_id)
+	# First things first: from then on the crew brings the parts to the hub while the lesson goes on.
+	if Sim.sys("progress").collecting != next_id:
+		return p.milestone(next_id)
 	if at > 0:
 		var s := _lesson(Defs.milestone_order[at - 1], next_id)
 		if _fresh(s):
@@ -232,7 +235,11 @@ func _food(open: Array) -> Dictionary:
 	var cooks := not f.makers("meal").is_empty()
 	if cooks and f.days_of(false) >= FOOD_SOON * maxi(1, Facts.living()):
 		return {}
-	var goal := p.milestone_for("meal")
+	var goal := p.first_milestone("meal")
+	var now: String = Sim.sys("progress").collecting
+	# While there is food for a few days, what is under way is finished first.
+	if goal != "" and now != "" and now != goal and f.days_of(false) >= FOOD_SOON * maxi(1, Facts.living()):
+		return {}
 	var s := {}
 	if goal != "" and open.has(goal):
 		s = p.milestone(goal)
@@ -302,18 +309,16 @@ func _advise(progress: Object, open: Array) -> Dictionary:
 		var s := _try(cls)
 		if _fresh(s):
 			return s
-	var saving := _saving_for(lift, open)
-	var rest: Array = []
-	for id in open:
-		if f.can_pay(Defs.milestones[id].get("cost", {})):
-			if id == saving or saving == "" or not Defs.milestones[id].get("cost", {}).keys().any(func(k: String) -> bool:
-					return Defs.milestones[saving].get("cost", {}).has(k)):
-				return p.milestone(id)
-		else:
-			rest.append(id)
-	list.push_front(_order(lift))
-	for id in rest.slice(0, 4):
-		list.append(p.milestone(id))
+	var first := _to_start(lift, open) if progress.collecting == "" else ""
+	if first != "":
+		return p.milestone(first)
+	var order := _order(lift)
+	var now := p.milestone(progress.collecting) if progress.collecting != "" else {}
+	# What is under way is finished before the tower asks for another milestone.
+	if String(order.get("id", "")).begins_with("start:") and Planner.usable(now) and not now["id"].begins_with("start:"):
+		order = {}
+	list.push_front(order)
+	list.append(now)
 	var spare := {}
 	for s in list:
 		if not Planner.usable(s):
@@ -329,7 +334,33 @@ func _advise(progress: Object, open: Array) -> Dictionary:
 	return Planner.make("grow", "Keep the factory running", "Open Goals to see what each milestone needs. More miners and machines get you there faster.", {"sheet": "goals", "act": false})
 
 
-## The open milestone the tower waits for: others do not take the parts it needs. "" when there is none.
+## Which milestone to collect for: the one the tower waits for, else the first that storage covers, else the first. While
+## the tower is short of something, none that would take it away. "" when there is none.
+func _to_start(lift: Dictionary, open: Array) -> String:
+	var saving := _saving_for(lift, open)
+	if saving != "":
+		return saving
+	var short: Array = lift["wants"].keys().filter(func(k: String) -> bool: return f.have(k) < int(lift["wants"][k])) if lift["stage"] != "site" else []
+	# Until the first shipment there are few machines: what goes into the missing parts is left alone as well.
+	if int(lift["section"]) == 0 and lift["stage"] == "ship":
+		for k in short.duplicate():
+			for i in Defs.recipes.get(f.recipe_for(k), {}).get("in", {}):
+				short.append(i)
+				short.append_array(Defs.recipes.get(f.recipe_for(i), {}).get("in", {}).keys().filter(func(j: String) -> bool: return not j.ends_with("_ingot")))
+	var free := open.filter(func(id: String) -> bool:
+		return not Defs.milestones[id].get("cost", {}).keys().any(func(k: String) -> bool: return short.has(k)))
+	# From Power on machines crawl until there is coal and a grid: not while the tower waits for goods, if there is a choice.
+	if not lift["wants"].is_empty():
+		var calm := free.filter(func(id: String) -> bool: return not Defs.milestones[id].get("flags", []).has("power_grid"))
+		if not calm.is_empty():
+			free = calm
+	for id in free:
+		if f.can_pay(Defs.milestones[id].get("cost", {})):
+			return id
+	return "" if free.is_empty() else free[0]
+
+
+## The open milestone the tower waits for. "" when there is none.
 func _saving_for(lift: Dictionary, open: Array) -> String:
 	for item in lift["wants"]:
 		if f.have(item) < int(lift["wants"][item]):

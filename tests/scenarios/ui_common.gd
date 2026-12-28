@@ -71,6 +71,27 @@ class Progress extends Node:
 	func available() -> Array:
 		return ["0.2"]
 
+	var collecting: String = ""
+
+	func can_collect(_id: String) -> Dictionary:
+		return {"ok": true, "reason": ""}
+
+	func collect(id: String) -> bool:
+		collecting = id
+		return true
+
+	func stop_collecting() -> void:
+		collecting = ""
+
+	func delivered(id: String) -> Dictionary:
+		return {"iron_ore": 4} if id == collecting else {}
+
+	func missing(id: String) -> Dictionary:
+		var out: Dictionary = Defs.milestones[id]["cost"].duplicate()
+		for k in delivered(id):
+			out[k] = int(out[k]) - 4
+		return out
+
 	func can_buy(id: String) -> Dictionary:
 		var ok := World.has_stock(Defs.milestones[id]["cost"])
 		return {"ok": ok, "reason": "" if ok else "Not enough parts in storage."}

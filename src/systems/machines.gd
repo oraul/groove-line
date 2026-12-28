@@ -481,7 +481,7 @@ static func _refusal(end: Building, item: String) -> String:
 	var name := Words.lower_first(end.def["name"])
 	var many := Words.many(item)
 	if end.cls() == "hub":
-		return "The belt runs into the hub, which takes no goods. Lead it into storage."
+		return "The belt ends at the hub, and belts cannot run into it. Lead it into storage."
 	if end.data.get("clearing", false):
 		return "The belt is full, because the %s is being emptied." % name
 	var only: Array = World.filter_of(end) if end.cls() == "storage" else []
