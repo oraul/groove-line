@@ -656,19 +656,42 @@ func _paint_pole(ci: CanvasItem, view: WorldView, b: Building) -> void:
 		ci.draw_circle(p + Vector2(0, -34), 5.0, Color(0.45, 0.9, 0.5, a) if _is_on(b) else Color(0.9, 0.35, 0.3, a))
 
 
-## A thinner wire from the pole down to each building it feeds, dull while that building gets no power.
+## Where a building takes its power: a small post at the left or right tip of its footprint as seen now, on the
+## side of the pole that feeds it. Those two tips are never hidden behind the building itself.
+func _power_point(view: WorldView, b: Building, from: Vector2) -> Vector2:
+	var half := Vector2(Iso.footprint(b.size(), b.facing)) * 0.5 * 0.92
+	var mid := b.centre()
+	var left := Vector2.INF
+	var right := -Vector2.INF
+	for k in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var q := view.cell_pos(mid + half * k, float(b.level))
+		if q.x < left.x:
+			left = q
+		if q.x > right.x:
+			right = q
+	return left if from.x < (left.x + right.x) * 0.5 else right
+
+
+## A thinner wire from the pole down to the power point of each building it feeds, dull while that building gets
+## no power.
 func _paint_drops(ci: CanvasItem, view: WorldView, list: Array) -> void:
 	for w in list:
 		var a := _pole_top(view, w[0])
-		var c: Vector2 = view.cell_pos(w[1].centre(), float(w[1].level)) + Vector2(0, Marks.top_of(w[1], view.rot) * 0.55)
+		var foot := _power_point(view, w[1], a)
+		var c := foot + Vector2(0, -24)
+		var on: bool = w[1].powered
+		ci.draw_colored_polygon(Art._ellipse(foot, 7, 3.5), Color(0, 0, 0, 0.25))
+		ci.draw_line(foot, c, Color(0.45, 0.36, 0.2), 4.0)
+		ci.draw_line(foot + Vector2(-1, 0), c + Vector2(-1, 0), Color(0.85, 0.68, 0.35), 1.5)
+		ci.draw_circle(c, 5.0, Color(0.2, 0.17, 0.18))
+		ci.draw_circle(c, 3.6, Color(1.0, 0.82, 0.35) if on else Color(0.75, 0.3, 0.26))
 		var sag := 4.0 + a.distance_to(c) * 0.05
 		var pts := PackedVector2Array()
 		for i in 7:
 			var t := i / 6.0
 			pts.append(a.lerp(c, t) + Vector2(0, sag * 4.0 * t * (1.0 - t)))
-		var col := Color(0.1, 0.08, 0.1, 0.7) if w[1].powered else Color(0.55, 0.2, 0.18, 0.7)
+		var col := Color(0.1, 0.08, 0.1, 0.75) if on else Color(0.55, 0.2, 0.18, 0.75)
 		ci.draw_polyline(pts, col, clampf(1.4 / view.zoom, 1.4, 3.0), true)
-		ci.draw_circle(c, clampf(2.4 / view.zoom, 2.4, 4.0), col)
 
 
 func _paint_wires(ci: CanvasItem, view: WorldView, list: Array, drops: Array = []) -> void:
