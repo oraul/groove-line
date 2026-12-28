@@ -62,6 +62,8 @@ func clear() -> void:
 
 func look_of(b: Building) -> String:
 	var c := b.cls()
+	if c == "storage":
+		return "chips sparks" if World.crushes(b) else ""
 	var look: String = LOOK.get(b.def.get("machine", c), LOOK.get(c, "")) if c == "machine" else LOOK.get(c, "")
 	# A picture with working frames shows its own fire; only a light smoke rises from its top.
 	if Art.frames(b.def.get("sprite", "")) > 0:
@@ -75,6 +77,9 @@ static func is_working(b: Building) -> bool:
 			return b.data.get("working", false)
 		"generator":
 			return b.data.get("running", false) and not b.def["params"].get("fuel", {}).is_empty()
+		"storage":
+			# A crusher grinds for a moment after each item.
+			return b.data.has("crush_at") and World.tick - int(b.data["crush_at"]) < 12 and World.crushes(b)
 	return false
 
 

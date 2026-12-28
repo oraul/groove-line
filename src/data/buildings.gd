@@ -262,9 +262,9 @@ static func _storage(all: Dictionary) -> void:
 		"sprite": "monorail_trainBox", "sprite_scale": 1.15, "capacity": 300, "cost": {"iron_plate": 20, "iron_rod": 10}, "build_time": 6.0,
 		"ports": [_in(0, 0, 2), _out(0, 0, 0)]})
 	_add(all, "crusher", "Crusher", "storage", "storage", "Destroys whatever a belt brings. For goods you have too many of.", {
-		"sprite": "chimney_detailed", "sprite_scale": 1.25, "tint": Color("d08a70"), "capacity": 1, "build_time": 5.0,
+		"sprite": "machine_barrel", "sprite_scale": 1.7, "tint": Color("c9826a"), "capacity": 1, "build_time": 5.0,
 		"cost": {"iron_ingot": 12}, "params": {"crush": true},
-		"ports": [_in(0, 0, 2), _in(0, 0, 1), _in(0, 0, 3)]})
+		"ports": [_in(0, 0, 2)]})
 	_add(all, "food_store", "Food store", "storage", "storage", "Keeps food and drinking water only, so ore can never take their place.", {
 		"sprite": "monorail_trainPassenger", "sprite_scale": 1.15, "tint": Color("b0f0a0"), "capacity": 160, "build_time": 6.0,
 		"cost": {"iron_plate": 12, "copper_plate": 6}, "params": {"accept": ["ration", "meal", "drinking_water", "crops"]},

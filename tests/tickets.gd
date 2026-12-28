@@ -44,11 +44,18 @@ func run(_main: Node) -> bool:
 	var have: int = tickets.count
 	check(tickets.owned("line_bass") == 0 and tickets.can_buy("line_bass")["ok"], "an offer can be bought")
 	check(tickets.buy("line_bass") and tickets.owned("line_bass") == 1 and tickets.count < have, "buying takes tickets")
+	var parts: GDScript = load("res://src/systems/band/parts.gd")
+	check(parts.has("bass") and not parts.has("drum") and parts.slots() == parts.FREE_SLOTS, "the workshop sees what was bought")
 	check(not tickets.buy("line_bass") and tickets.can_buy("line_bass")["reason"] == "You have it.", "once is enough")
 	check(tickets.buy("song_slot") and tickets.buy("song_slot") and tickets.owned("song_slot") == 2, "pages can be bought again")
 	check(not tickets.can_buy("t_nothing")["ok"], "what is not on offer cannot be bought")
 	var list: Array = tickets.offers()
 	check(list.size() >= 5 and list.all(func(o: Dictionary) -> bool: return o["name"] != "" and int(o["cost"]) > 0), "the page has its offers")
+	# Supplies come as goods, as often as there are tickets.
+	var before: int = World.stock("iron_ore") if Defs.items.has("iron_ore") else 0
+	var spent: int = tickets.count
+	check(tickets.buy("give_iron") and tickets.buy("give_iron"), "supplies can be bought again and again")
+	check(World.stock("iron_ore") == before + 60 and tickets.count == spent - 2, "and land as goods: %d" % World.stock("iron_ore"))
 	# Saving.
 	var kept: Dictionary = tickets.save_state().duplicate(true)
 	var count: int = tickets.count

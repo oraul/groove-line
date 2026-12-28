@@ -6,7 +6,8 @@ extends Node
 ##   next_cost() -> int           points the next ticket costs; each costs more than the one before
 ##   progress() -> float          0..1 towards the next ticket
 ##   owned(id) -> int             how many of an offer have been bought (src/data/ticket_offers.gd)
-##   offers() -> Array            {id, name, text, cost, owned, most, ok, reason} for the page
+##   offers() -> Array            {id, name, text, cost, owned, most, gives, ok, reason} for the page; `gives` is
+##                                {item: n} for a load of goods, which lands at the hub and has no limit
 ##   can_buy(id) -> {ok, reason}, buy(id) -> bool
 ##   add(n)                       hands out tickets (tests, rewards)
 ##   signal changed               tickets or purchases changed
@@ -101,7 +102,7 @@ func can_buy(id: String) -> Dictionary:
 	if not Offers.ALL.has(id):
 		return {"ok": false, "reason": ""}
 	var o: Dictionary = Offers.ALL[id]
-	if owned(id) >= int(o["most"]):
+	if not o.has("gives") and owned(id) >= int(o["most"]):
 		return {"ok": false, "reason": "You have it."}
 	if count < int(o["cost"]):
 		var short := int(o["cost"]) - count
@@ -112,8 +113,14 @@ func can_buy(id: String) -> Dictionary:
 func buy(id: String) -> bool:
 	if not can_buy(id)["ok"]:
 		return false
-	count -= int(Offers.ALL[id]["cost"])
+	var o: Dictionary = Offers.ALL[id]
+	count -= int(o["cost"])
 	_bought[id] = owned(id) + 1
+	if o.has("gives"):
+		var hubs: Array = World.of_class("hub")
+		var at: Vector2i = hubs[0].cell if not hubs.is_empty() else World.start_cell
+		for item in o["gives"]:
+			World.refund(item, int(o["gives"][item]), at)
 	changed.emit()
 	return true
 
@@ -123,8 +130,8 @@ func offers() -> Array:
 	for id in Offers.ALL:
 		var o: Dictionary = Offers.ALL[id]
 		var can := can_buy(id)
-		out.append({"id": id, "name": o["name"], "text": o["text"], "cost": int(o["cost"]), "owned": owned(id), "most": int(o["most"]),
-			"ok": can["ok"], "reason": can["reason"]})
+		out.append({"id": id, "name": o["name"], "text": o["text"], "cost": int(o["cost"]), "owned": owned(id), "most": int(o.get("most", 0)),
+			"gives": o.get("gives", {}), "ok": can["ok"], "reason": can["reason"]})
 	return out
 
 

@@ -40,14 +40,22 @@ func refresh() -> void:
 			if has_crusher else "Build a crusher and lead a belt into it. Goods you have too many of become tickets.", 26, Kit.DIM, true)))
 	var offers: Array = tickets.offers()
 	Kit.sync(_list, offers, func() -> void:
+		_list.add_child(Kit.label("Supplies", 26, Kit.DIM))
 		for o in offers:
-			_list.add_child(_offer(tickets, o)))
+			if not o["gives"].is_empty():
+				_list.add_child(_offer(tickets, o))
+		_list.add_child(Kit.label("For the songbook", 26, Kit.DIM))
+		for o in offers:
+			if o["gives"].is_empty():
+				_list.add_child(_offer(tickets, o)))
 
 
 func _offer(tickets: Node, o: Dictionary) -> Control:
 	var card := Kit.panel(Kit.CARD, 18, 14)
 	var line := Kit.row(12)
 	card.add_child(line)
+	if not o["gives"].is_empty():
+		line.add_child(Kit.chip(o["gives"].keys()[0], ""))
 	var words := Kit.column(2)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var title: String = o["name"]
@@ -56,7 +64,7 @@ func _offer(tickets: Node, o: Dictionary) -> Control:
 	words.add_child(Kit.label(title, 30, Kit.TEXT, true))
 	words.add_child(Kit.label(o["text"], 26, Kit.DIM, true))
 	line.add_child(words)
-	var full: bool = int(o["owned"]) >= int(o["most"])
+	var full: bool = o["gives"].is_empty() and int(o["owned"]) >= int(o["most"])
 	var b := Kit.button("Yours" if full else ("1 ticket" if int(o["cost"]) == 1 else "%d tickets" % int(o["cost"])), _buy.bind(tickets, o["id"]),
 		"" if full or not o["ok"] else "Primary")
 	b.custom_minimum_size.x = 170

@@ -118,7 +118,9 @@ func can_pay(cost: Dictionary) -> bool:
 
 
 func built(cls: String) -> Array:
-	return by_class.get(cls, {}).values()
+	var all: Array = by_class.get(cls, {}).values()
+	# A crusher holds nothing: it is never a store to lead goods to.
+	return all.filter(func(b: Building) -> bool: return not World.crushes(b)) if cls == "storage" else all
 
 
 func has_built(def_id: String) -> bool:
@@ -159,7 +161,7 @@ func belt_store(item: String, near: Vector2) -> Building:
 static func stores_for(item: String, belt: bool = false) -> Array:
 	var out := unlocked("storage", func(d: Dictionary) -> bool:
 		var only: Array = d["params"].get("accept", [])
-		return (only.is_empty() or only.has(item)) and (not belt or d["ports"].any(func(p: Dictionary) -> bool: return p["io"] == "in" and p["kind"] == "belt")))
+		return not d["params"].get("crush", false) and (only.is_empty() or only.has(item)) and (not belt or d["ports"].any(func(p: Dictionary) -> bool: return p["io"] == "in" and p["kind"] == "belt")))
 	out.sort_custom(func(x: String, y: String) -> bool: return int(Defs.buildings[x]["capacity"]) < int(Defs.buildings[y]["capacity"]))
 	return out
 
