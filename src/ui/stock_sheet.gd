@@ -15,6 +15,11 @@ func _init(h: Control) -> void:
 	other.custom_minimum_size.x = 190
 	head.add_child(other)
 	head.move_child(other, 1)
+	if Sim.sys("tickets") != null:
+		var tickets := Kit.button("Tickets", h.open_sheet.bind("tickets"))
+		tickets.custom_minimum_size.x = 150
+		head.add_child(tickets)
+		head.move_child(tickets, 2)
 	_summary = Kit.column(4)
 	body.add_child(_summary)
 	_list = Kit.column(10)
@@ -30,7 +35,7 @@ func refresh() -> void:
 	var room := 0
 	for b in World.of_class("storage"):
 		# Room for so much of every item cannot be summed up.
-		if not b.def["params"].get("each", false):
+		if not b.def["params"].get("each", false) and not World.crushes(b):
 			held += b.count(b.inv)
 			room += int(b.def["capacity"])
 	var ground := 0

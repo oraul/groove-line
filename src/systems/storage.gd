@@ -173,6 +173,9 @@ func _describe_storage(b: Building) -> String:
 		var n := int(b.data.get("crushed", 0))
 		out.append("Lead a belt into it. The crew never brings anything here.")
 		out.append("Nothing crushed yet." if n == 0 else "1 item crushed so far." if n == 1 else "%d items crushed so far." % n)
+		var tickets := Sim.sys("tickets")
+		if tickets != null:
+			out.append("%d%% of the way to the next ticket." % int(tickets.progress() * 100.0))
 		if not b.data.get("filter", []).is_empty():
 			out.append("It takes only what you chose; other goods stop on the belt.")
 		return "\n".join(out)
@@ -210,7 +213,7 @@ func actions(b: Building) -> Array:
 	if not b.built or b.remove_marked or b.cls() not in ["storage", "hub"]:
 		return []
 	if b.cls() == "storage" and World.crushes(b):
-		return []
+		return [{"id": "tickets", "label": "Tickets"}] if Sim.sys("tickets") != null else []
 	if b.data.get("clearing", false):
 		return [{"id": "clear", "label": "Let goods in again" if b.cls() == "storage" else "Leave the rest here"}]
 	var out: Array = [] if b.inv.is_empty() else [{"id": "clear", "label": "Take everything out"}]
@@ -221,6 +224,10 @@ func actions(b: Building) -> Array:
 
 func do_action(b: Building, id: String) -> void:
 	if b.cls() not in ["storage", "hub"]:
+		return
+	if id == "tickets":
+		if Sim.main != null and Sim.main.get("hud") != null:
+			Sim.main.hud.open_sheet("tickets")
 		return
 	if id == "bring" and b.cls() == "storage":
 		if World.brings_to(b):

@@ -281,7 +281,7 @@ func _crusher() -> void:
 	check(int(jaws.data.get("crushed", 0)) == 9 and jaws.inv.is_empty() and src.outbuf.is_empty(), "a belt empties into it: %s" % jaws.data)
 	check(World.stock("t_a") == 0, "what went in is gone")
 	check(crew.work.store_for("t_a", Vector2(O)) == null and World.stock_add("t_a", 2, O) == 2, "nobody brings anything by hand")
-	check(storage.actions(jaws).is_empty() and storage.describe(jaws).contains("9 items crushed"), "its card counts: %s" % storage.describe(jaws))
+	check(storage.actions(jaws).all(func(x: Dictionary) -> bool: return x["id"] == "tickets") and storage.describe(jaws).contains("9 items crushed"), "its card counts: %s" % storage.describe(jaws))
 	World.set_filter(jaws, ["t_b"])
 	src.outbuf = {"t_a": 3}
 	Sim.step(80)

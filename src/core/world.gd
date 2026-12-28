@@ -21,6 +21,8 @@ signal revealed(cells: Array)
 ## kind: "crew" | "stock" | "line" | "power" | "info" | "good". The HUD shows these in the alert strip.
 signal alert(kind: String, text: String, cell: Vector2i)
 signal unlocks_changed()
+## A crusher destroyed one item.
+signal item_crushed(b: Building, item: String)
 signal world_reset()
 ## Emitted after a saved game has been read in, once every system has had load_state.
 signal world_loaded()
@@ -484,6 +486,7 @@ func insert(b: Building, item: String, n: int = 1) -> int:
 		elif crushes(b):
 			b.data["crushed"] = int(b.data.get("crushed", 0)) + 1
 			b.data["crush_at"] = tick
+			item_crushed.emit(b, item)
 		else:
 			b.inv[item] = int(b.inv.get(item, 0)) + 1
 		took += 1

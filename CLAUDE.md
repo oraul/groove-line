@@ -35,7 +35,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
   instrument is what has a row in `src/data/instruments.gd` (ask `Art.is_instrument(id)`). Two
   items that share a shape need clearly different colours (`tests/tokens.gd`).
 - `src/systems/NAME.gd`: one Node per system, loaded by `src/main.gd` if the file exists. SYSTEMS there
-  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, stats,
+  has names and tick order: mapgen, weather, explore, finds, power, machines, belts, pipes, crew, storage, tickets, stats,
   progress, trains, audio, band, events, firsts, fx, coach. Helpers of a system are in `src/systems/NAME/`. `src/ui/hud.gd`: the HUD root Control, loaded if it exists; main sets
   its `view` and `main` properties before it enters the tree.
 - Read the doc comments at the top of `world.gd`, `defs.gd`, `sim.gd` and `world_view.gd` before writing
@@ -196,6 +196,9 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `note_made(item, n)` and `note_used(item, n)` for whoever makes or uses goods outside a machine.
 - storage: `totals()`, `grouped(totals)`, `trend(item)` (-1, 0, 1 over the last minute), `fullest(item)`, `fill(b)` (0..1),
   `trip(b)` (the crew reports every visit), `trips(id)` (visits in the last minute).
+- tickets: what the crusher earns (`World.item_crushed(b, item)`) and what it buys, the parts of the songbook workshop in
+  src/data/ticket_offers.gd. `count`, `total`, `value(item)`, `next_cost()`, `progress()`, `owned(id) -> int`, `offers()`,
+  `can_buy(id) -> {ok, reason}`, `buy(id) -> bool`, `add(n)`. Signals: `changed`, `earned(n)`. The page is the sheet "tickets".
 - power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
 - progress: `available() -> Array` of milestone ids that can be shown now, `can_buy(id) -> Dictionary`
   `{ok, reason}`, `buy(id) -> bool`, `tier_open(tier: int) -> bool`,

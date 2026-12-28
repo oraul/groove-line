@@ -22,6 +22,7 @@ const SHEETS := {
 	"scan": preload("res://src/ui/scan_sheet.gd"), "stock": preload("res://src/ui/stock_sheet.gd"), "goals": preload("res://src/ui/goals_sheet.gd"),
 	"arrival": preload("res://src/ui/crew/arrival_sheet.gd"),
 	"production": preload("res://src/ui/production_sheet.gd"),
+	"tickets": preload("res://src/ui/tickets_sheet.gd"),
 }
 
 ## Kept clear for the home indicator.
@@ -310,7 +311,7 @@ func _refresh_status() -> void:
 			h.add_child(Kit.label(p[1], 26, p[2]))
 			_status.add_child(h))
 	for k in _bar:
-		var on: bool = k == sheet_name or (k == "stock" and sheet_name == "production") or (k == "remove" and tool != null and tool.mode.begins_with("remove")) \
+		var on: bool = k == sheet_name or (k == "stock" and sheet_name in ["production", "tickets"]) or (k == "remove" and tool != null and tool.mode.begins_with("remove")) \
 			or (k == "build" and tool != null and tool.def_id != "")
 		var c: Color = Kit.ACCENT if on else Kit.TEXT
 		_bar[k].get_meta("icon").color = c
