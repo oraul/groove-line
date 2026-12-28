@@ -36,6 +36,11 @@ static func list(parts: Array) -> String:
 	return ", ".join(parts.slice(0, -1)) + " and " + str(parts[-1])
 
 
+## "6 W", "1200 W"
+static func watts(v: float) -> String:
+	return number(v) + " W"
+
+
 ## A number without needless decimals: 30, 7.5.
 static func number(v: float) -> String:
 	return str(roundi(v)) if absf(v - roundf(v)) < 0.05 else "%.1f" % v

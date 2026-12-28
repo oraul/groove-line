@@ -417,7 +417,7 @@ func _harp_spot() -> Vector2i:
 
 ## The harp makes room for whatever is built on its spot.
 func _on_added(b: Building) -> void:
-	if harp != NONE and b.level == 0 and b.def["height"] != "floor" and b.cells().has(harp):
+	if harp != NONE and b.level == 0 and not ["floor", "buried"].has(b.def["height"]) and b.cells().has(harp):
 		harp = _harp_spot()
 
 

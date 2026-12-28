@@ -14,7 +14,7 @@ extends Node
 ##   name: String, category: String (a key of CATEGORIES), desc: String,
 ##   class: String            behaviour key; the system that owns the class runs the building (see CLASSES)
 ##   size: Vector2i           footprint at facing 0 (default 1x1)
-##   height: "floor" | "low" | "tall"   collision class (see World)
+##   height: "floor" | "low" | "tall" | "buried"   collision class (see World)
 ##   sprite: String           atlas base name, "" when the owning system draws it itself
 ##   sprite_turn: int         added to the facing when picking the picture (default 0)
 ##   sprite_scale: float      default 1.0

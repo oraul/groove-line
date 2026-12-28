@@ -4,6 +4,7 @@ extends RefCounted
 ## play_base scenario. Works on any map seed.
 
 const Move := preload("res://src/systems/logistics/move.gd")
+const Swap := preload("res://src/systems/logistics/swap.gd")
 const SIDE := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 
 var main: Node
@@ -36,6 +37,7 @@ var _fed: Dictionary = {}
 ## Machine id -> since when it has been waiting for parts; item -> when more of it was last seen to.
 var _waiting: Dictionary = {}
 var _seen_to: Dictionary = {}
+var _cabling: bool = false
 
 
 func _init(m: Node) -> void:
@@ -82,6 +84,7 @@ func until(what: String, seconds: float, cond: Callable) -> bool:
 			keep_close()
 			keep_room()
 			keep_power()
+			keep_cables()
 			keep_fed()
 	return true
 
@@ -645,12 +648,12 @@ func _givers(item: String) -> Array:
 				return Defs.recipes.get(b.recipe, {}).get("out", {}).has(item) and crew.work.hand_emptied(b))
 
 
-## Poles for whatever is new.
+## Cables for whatever is new.
 func power_up() -> void:
 	if failed:
 		return
-	cover_with_poles(World.of_class("generator")[0])
-	finish_building("more poles", 900.0)
+	cable_up()
+	finish_building("more cables", 900.0)
 
 
 ## Lays belts or pipes between two buildings. Returns the pieces, empty when there is no way.
@@ -948,51 +951,56 @@ func _idle_one() -> Object:
 	return null
 
 
-## Poles from a generator until every consumer is in reach: each new pole goes where it covers most of what is
-## left while still in reach of the last ones.
-func cover_with_poles(source: Building, pole: String = "power_pole") -> void:
+## A machine that was moved or built since has no cable: it gets one as soon as the parts are there, as the coach asks.
+func keep_cables() -> void:
 	var power: Object = Sim.sys("power")
-	var reach := int(Defs.buildings[pole]["params"]["range"])
-	var link := int(Defs.buildings[pole]["params"]["link"])
-	var left: Array = World.buildings.values().filter(func(b: Building) -> bool: return power._is_consumer(b) or (b.cls() == "generator" and b != source))
-	var poles: Array = World.of_class("pole", false)
-	left = left.filter(func(b: Building) -> bool: return not poles.any(func(p: Building) -> bool: return power.gap(p, b) <= reach))
-	while not left.is_empty() and not failed:
-		var goal: Building = null
-		var from: Building = null
-		var d := 1 << 30
-		for b in left:
-			for p in (poles if not poles.is_empty() else [source]):
-				var g: int = power.gap(p, b)
-				if g < d:
-					d = g; goal = b; from = p
-		# The spot in reach of the last pole that is best placed for the goal.
-		var step := link if not poles.is_empty() else 3
-		var best := Vector2i(-1, -1)
-		var best_score := 1e9
-		for y in range(-step, step + 1):
-			for x in range(-step, step + 1):
-				var c := from.cell + Vector2i(x, y)
-				if not World.can_place(pole, c)["ok"] or World.deposits.get(c, {}).get("found", false):
-					continue
-				var tight := 0
-				for s in SIDE:
-					if World.object_at(c + s) != null:
-						tight += 1
-				var gain := 0
-				for b in left:
-					if maxi(absi(b.cell.x - c.x), absi(b.cell.y - c.y)) <= reach:
-						gain += 1
-				var score: float = goal.centre().distance_to(Vector2(c)) * 1.0 - gain * 1.5 + tight * 2.0
-				if score < best_score:
-					best_score = score
-					best = c
-		if best.x < 0:
-			fail("no spot for a pole near %s" % from.cell)
+	if _cabling or not World.flags.get("power_grid", false):
+		return
+	for b: Building in power.unserved():
+		var way: Dictionary = power.way_to(b)
+		if way.is_empty():
+			continue
+		if way["box"].x >= 0:
+			var swap := [["power_pole", World.buried_at(way["box"])]]
+			if Swap.short_of(swap) == "":
+				Swap.apply(swap)
+		elif have("copper_ingot", way["path"].size()):
+			power.lay(belts.plan_route("cable", way["from"], b.cell, 0))
+		return
+
+
+## Cables until everything that uses power is joined to a generator and all generators are on one network. Each starts
+## at the nearest generator, box or cable, with a junction box where a cable has to split.
+func cable_up() -> void:
+	_cabling = true
+	_lay_cables()
+	_cabling = false
+
+
+func _lay_cables() -> void:
+	var power: Object = Sim.sys("power")
+	for i in 400:
+		if failed:
 			return
-		var p := place(pole, best)
-		poles.append(p)
-		if poles.size() > 80:
-			fail("too many poles")
+		var left: Array = power.apart() + power.unserved()
+		if left.is_empty():
 			return
-		left = left.filter(func(b: Building) -> bool: return power.gap(p, b) > reach)
+		var b: Building = left[0]
+		var way: Dictionary = power.way_to(b)
+		if way.is_empty():
+			fail("no way for a cable to %s at %s" % [b.def_id, b.cell])
+			return
+		if way["box"].x >= 0:
+			var swap := [["power_pole", World.buried_at(way["box"])]]
+			if not until("parts for a junction box", 600.0, func() -> bool: return Swap.short_of(swap) == ""):
+				return
+			if Swap.apply(swap).is_empty():
+				fail("no junction box at %s" % way["box"])
+				return
+			# The box alone may do.
+			continue
+		var line: Array = belts.plan_route("cable", way["from"], b.cell, 0)
+		if line.is_empty() or power.lay(line).size() < line.size():
+			fail("the cable from %s to %s does not fit" % [way["from"], b.cell])
+			return
+	fail("the cables never end")

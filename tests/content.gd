@@ -15,11 +15,11 @@ const PLASTIC_KEYS := ["electric_piano", "synthesizer", "organ"]
 const MOST_UGLY := 5
 const LEAST_MUSIC := 0.25
 ## Classes the owning system draws itself.
-const SELF_DRAWN := ["pile", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track"]
+const SELF_DRAWN := ["pile", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track", "cable", "pole", "switch"]
 ## Params each class cannot work without.
 const CLASS_PARAMS := {
 	"hub": [], "pile": [], "storage": [], "elevator": [], "miner": ["rate"], "machine": [], "generator": ["fuel"], "battery": ["store"],
-	"pole": ["range", "link"], "switch": ["range", "link"], "belt": ["speed"], "splitter": [], "merger": [], "smart_splitter": [],
+	"pole": [], "switch": [], "cable": [], "belt": ["speed"], "splitter": [], "merger": [], "smart_splitter": [],
 	"belt_bridge": [], "underground": ["range"], "belt_lift": [], "pipe": [], "valve": [], "tank": [], "foundation": [],
 	"platform": ["level"], "stairs": [], "walkway": [], "deco": [], "habitat": ["beds"], "canteen": ["stores", "accept"],
 	"medbay": ["beds"], "landing_pad": [], "dish": ["radius"], "radar": ["radius"], "station": [], "track": [], "rover_bay": [],
@@ -146,7 +146,7 @@ func _buildings() -> void:
 		for p in CLASS_PARAMS.get(c, []):
 			check(b["params"].has(p), "building '%s' (%s) needs params.%s" % [id, c, p])
 		check(Defs.CATEGORIES.has(b["category"]), "building '%s' has unknown category '%s'" % [id, b["category"]])
-		check(["floor", "low", "tall"].has(b["height"]), "building '%s' has unknown height '%s'" % [id, b["height"]])
+		check(["floor", "low", "tall", "buried"].has(b["height"]), "building '%s' has unknown height '%s'" % [id, b["height"]])
 		check(String(b.get("desc", "")).ends_with("."), "building '%s' needs a description" % id)
 		_refs(b["cost"], "building '%s'" % id)
 		_no_fluids(b["cost"], "building '%s'" % id)

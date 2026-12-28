@@ -1,6 +1,8 @@
 extends "res://src/ui/sheet.gd"
 ## Pick something to build: category tabs and a grid of cards.
 
+const Words := preload("res://src/systems/production/words.gd")
+
 var category: String = ""
 var _tabs: HBoxContainer
 var _tab_scroll: ScrollContainer
@@ -92,6 +94,15 @@ func _show_tab(b: Control) -> void:
 		_tab_scroll.ensure_control_visible(b)
 
 
+## "Uses 6 W" or "Makes 40 W", from the time power is in use.
+static func watts(def: Dictionary) -> String:
+	if not World.flags.get("power_grid", false):
+		return ""
+	if float(def.get("gen", 0.0)) > 0.0:
+		return "Makes %s" % Words.watts(def["gen"])
+	return "Uses %s" % Words.watts(def["power"]) if float(def.get("power", 0.0)) > 0.0 else ""
+
+
 func _fill(ids: Array) -> void:
 	_cards.clear()
 	_by_id.clear()
@@ -107,12 +118,14 @@ func _fill(ids: Array) -> void:
 		var name_label := Kit.label(def["name"], 26, Kit.TEXT, true)
 		name_label.max_lines_visible = 2
 		text.add_child(name_label)
+		if watts(def) != "":
+			text.add_child(Kit.label(watts(def), 26, Kit.BLUE))
 		var cost := Kit.flow()
 		cost.add_theme_constant_override("h_separation", 10)
 		cost.add_theme_constant_override("v_separation", 2)
 		text.add_child(cost)
 		line.add_child(text)
-		var b := Kit.card_button(line, hud.start_tool.bind(id), Vector2(0, 156 if def["cost"].size() <= 2 else 176), "Chosen" if id == _pointed else "")
+		var b := Kit.card_button(line, hud.start_tool.bind(id), Vector2(0, (156 if def["cost"].size() <= 2 else 176) + (30 if watts(def) != "" else 0)), "Chosen" if id == _pointed else "")
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_grid.add_child(b)
 		_cards.append([cost, def["cost"], pic])

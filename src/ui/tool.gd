@@ -2,7 +2,7 @@ extends RefCounted
 ## The active building tool: what it is, where its outline stands and what confirming does.
 ## The HUD feeds it touches and shows status() beside its buttons.
 ##
-## Modes: "piece" one building, "route" belts, pipes and track, "area" floors, "remove" one at a time,
+## Modes: "piece" one building, "route" belts, pipes, track and cables, "area" floors, "remove" one at a time,
 ## "remove_area" everything in a rectangle, "go" sends an astronaut to the next tapped cell.
 
 const Kit := preload("res://src/ui/kit.gd")
@@ -10,7 +10,9 @@ const Sides := preload("res://src/ui/sides.gd")
 const Words := preload("res://src/systems/production/words.gd")
 const Swap := preload("res://src/systems/logistics/swap.gd")
 const NONE := Vector2i(-1, -1)
-const ROUTE_CLASSES := ["belt", "pipe", "track"]
+const Grid := preload("res://src/systems/power/grid.gd")
+const CablePainter := preload("res://src/systems/power/painter.gd")
+const ROUTE_CLASSES := ["belt", "pipe", "track", "cable"]
 ## The colony cannot go on without these.
 const KEEP_CLASSES := ["hub", "elevator", "pile"]
 const AREA_CAP := 200
@@ -152,8 +154,8 @@ func confirms(c: Vector2i) -> bool:
 	match mode:
 		"piece": return Iso.cells(cell, def["size"], facing).has(c)
 		"route":
-			var b := World.object_at(to, level)
-			return c == to or (b != null and World.object_at(c, level) == b)
+			var b := thing_on(to)
+			return c == to or (b != null and thing_on(c) == b)
 		"area": return c == to
 	return false
 
@@ -182,7 +184,7 @@ func tap(c: Vector2i) -> void:
 			refresh()
 		"remove":
 			cell = c
-			toggle_remove(hud.building_at(c))
+			toggle_remove(hud.building_at(c), c)
 		"go":
 			var crew := Sim.sys("crew")
 			if crew != null and astronaut != null and crew.has_method("send_to"):
@@ -204,7 +206,7 @@ func can_rotate() -> bool:
 
 ## The raised level only matters once something can be put there.
 func can_change_level() -> bool:
-	if mode != "piece" and mode != "route":
+	if mode != "piece" and mode != "route" or is_cable():
 		return false
 	if level == 1:
 		return true
@@ -226,6 +228,8 @@ func refresh() -> void:
 			reason = r["reason"]
 			swaps = []
 			var old := World.object_at(cell, level)
+			if Swap.BOXES.has(def.get("class", "")) and (old == null or World.goes_over(old.def)) and level == 0 and World.buried_at(cell) != null:
+				old = World.buried_at(cell)
 			if not ok and old != null and old.cell == cell:
 				_try_swap([[def_id, old]])
 		"route":
@@ -247,8 +251,12 @@ func refresh() -> void:
 				reason = "" if ok else _why_no_route()
 			else:
 				# A line may start at a building, so anything the player can see will do.
-				ok = World.is_seen(cell if from == NONE else from)
+				var first := cell if from == NONE else from
+				ok = World.is_seen(first)
 				reason = "" if ok else "This is still in the shadow."
+				if ok and is_cable():
+					reason = _no_cable_at(first)
+					ok = reason == ""
 		"area":
 			_fill_area()
 		"remove_area":
@@ -388,8 +396,44 @@ func _joined() -> bool:
 	return not there.is_empty() and pipes.network_at(a, "out" if not is_reversed() else "in").any(func(p: Building) -> bool: return there.has(p))
 
 
+## What a line can start from or end at on a cell: for a cable whatever takes power, or an end of another cable.
+func thing_on(c: Vector2i) -> Building:
+	if not is_cable():
+		return World.object_at(c, level)
+	var b := Grid.thing_at(c)
+	return b if b != null else Grid.cable_at(c)
+
+
+func is_cable() -> bool:
+	return def.get("class", "") == "cable"
+
+
+## Why no cable can start or end on a cell, or "".
+func _no_cable_at(c: Vector2i) -> String:
+	var b := thing_on(c)
+	if b == null:
+		return World.can_place(def_id, c, 0, 0)["reason"]
+	return "Cables cannot branch. Put a junction box here." if Grid.is_cable(b) and not Grid.is_open(b) else ""
+
+
+func _why_no_cable() -> String:
+	for c in [from, to]:
+		var why := _no_cable_at(c)
+		if why != "":
+			return why
+	if thing_on(from) != null and thing_on(from) == thing_on(to):
+		return "Both ends are at the same place."
+	for c in [from, to]:
+		var b := thing_on(c)
+		if b != null and not Grid.has_room(b):
+			return "Every side of the %s is taken. Put a junction box in one of its cables." % Words.lower_first(b.def["name"])
+	return "No way there. Cables cannot cross each other or run under machines."
+
+
 ## Why no line can be laid between the two ends.
 func _why_no_route() -> String:
+	if is_cable():
+		return _why_no_cable()
 	var a := World.object_at(from, level)
 	var z := World.object_at(to, level)
 	if is_reversed():
@@ -412,6 +456,9 @@ func is_reversed() -> bool:
 
 
 func _plan_route() -> void:
+	if is_cable():
+		preview = [] if thing_on(from) != null and thing_on(from) == thing_on(to) else _plan(from, to)
+		return
 	var a := [from, start_port]
 	var b := [to, end_port]
 	if is_reversed():
@@ -467,6 +514,11 @@ func _plan(a: Vector2i, b: Vector2i, a_dir: int = -1, b_dir: int = -1) -> Array:
 
 ## "Belt runs from the smelter to the crate.", or "" when neither end is at a port.
 func _route_text() -> String:
+	if is_cable():
+		var both := [_end_name(from), _end_name(to)]
+		if both[0] != "" and both[1] != "":
+			return "Cable from %s to %s." % both
+		return "" if both[0] + both[1] == "" else "Cable at %s." % (both[0] + both[1])
 	var ends := [start_port, end_port]
 	if is_reversed():
 		ends.reverse()
@@ -477,6 +529,12 @@ func _route_text() -> String:
 	if names[0] != "":
 		return "%s starts at %s." % [def["name"], names[0]]
 	return "%s ends at %s." % [def["name"], names[1]] if names[1] != "" else ""
+
+
+## "the smelter", or "" where a cable ends in open ground.
+func _end_name(c: Vector2i) -> String:
+	var b := thing_on(c)
+	return "" if b == null else "the end of the other cable" if Grid.is_cable(b) else "the " + Words.lower_first(b.def["name"])
 
 
 func _corner_path(a: Vector2i, b: Vector2i, x_first: bool) -> Array[Vector2i]:
@@ -538,7 +596,7 @@ func _collect_area() -> void:
 		for x in range(r.position.x, r.end.x):
 			var c := Vector2i(x, y)
 			for l in 2:
-				for b in [World.object_at(c, l), World.floor_at(c, l)]:
+				for b in [World.object_at(c, l), World.floor_at(c, l)] + ([World.buried_at(c)] if l == 0 else []):
 					if b != null and not seen.has(b.id) and not KEEP_CLASSES.has(b.cls()):
 						seen[b.id] = true
 						preview.append(b)
@@ -570,8 +628,11 @@ func confirm() -> int:
 		"route":
 			if not swaps.is_empty():
 				return _swap_all()
-			for p in preview:
-				made.append(World.place(p["def_id"], p["cell"], int(p["facing"]), int(p["level"])))
+			if is_cable():
+				made = Grid.lay(preview)
+			else:
+				for p in preview:
+					made.append(World.place(p["def_id"], p["cell"], int(p["facing"]), int(p["level"])))
 		"area":
 			for c in preview:
 				made.append(World.place(def_id, c, facing, level))
@@ -614,11 +675,23 @@ func _remove_all() -> int:
 
 
 ## Marks a building for removal, or takes the mark off again.
-func toggle_remove(b: Building) -> void:
+## Where a cable lies under a belt or floor on cell `c` the first tap means what is on top, the next one the cable.
+func toggle_remove(b: Building, c: Vector2i = NONE) -> void:
 	if b == null:
 		reason = "Nothing to remove here."
 		return
+	var below := World.buried_at(c) if c != NONE else null
+	if below != null and below != b:
+		if below.remove_marked:
+			reason = remove_or_keep(below)
+			return
+		if b.remove_marked:
+			reason = remove_or_keep(b) + " " + remove_or_keep(below)
+			return
+	var there := World.buildings.has(b.id)
 	reason = remove_or_keep(b)
+	if below != null and below != b and there and b.remove_marked:
+		reason += " Tap again for the cable below it."
 
 
 ## Returns a message for the player: why it cannot go, or what will happen.
@@ -689,10 +762,12 @@ func status() -> Array:
 			return ["It fits here.", "ok"] if ok else [reason, "bad"]
 		"route":
 			if from == NONE:
-				return ["Tap where it starts.", "info"]
+				return ["Tap where it starts." if not is_cable() else "Tap a power plant, a junction box or a machine.", "info"]
 			if to == NONE:
 				if not ok:
 					return [reason, "bad"]
+				if is_cable():
+					return [("Tap where the cable ends." if _end_name(from) == "" else "From %s. Tap where the cable ends." % _end_name(from)), "info"]
 				if start_port.is_empty():
 					var b := World.object_at(from, level)
 					if def["class"] == "pipe" and b != null and (_side_taken(b, "out") or _side_taken(b, "in")):
@@ -829,6 +904,9 @@ func _paint_body(ci: CanvasItem, tint: Color, way: int) -> void:
 	if base != "" and Art.has(base):
 		Art.draw_sprite(ci, base, way + int(def.get("sprite_turn", 0)), view.rot, view.cell_pos(c, level), tint, float(def.get("sprite_scale", 1.0)))
 		return
+	if Swap.BOXES.has(def.get("class", "")):
+		CablePainter.box(ci, view.cell_pos(c, level), def, 1.0, true, true, tint)
+		return
 	# No picture of its own: a plain block of the right size.
 	var h := 46.0 if def["height"] == "tall" else 12.0
 	var half := Vector2(Iso.footprint(def["size"], way)) * 0.5 - Vector2(0.12, 0.12)
@@ -865,6 +943,9 @@ func _paint_route(ci: CanvasItem) -> void:
 	for p in preview:
 		var lvl := int(p["level"])
 		_diamond(ci, Vector2(p["cell"]), lvl, OK, 0.42)
+	if is_cable():
+		_paint_cable(ci)
+		return
 	_paint_ports(ci)
 	outline(ci, view, Vector2(preview[0]["cell"]), Vector2.ONE, level, Sides.OUT, 3.0)
 	if preview.size() > 1:
@@ -885,6 +966,21 @@ func _paint_route(ci: CanvasItem) -> void:
 		# A wave of light runs along the line the way goods will go.
 		var wave := 0.5 + 0.5 * cos(view.clock * 7.0 - i * 1.1)
 		_arrow(ci, at, dir, Color(1, 1, 1).lerp(Color("ffd98a"), 1.0 - wave), 0.24 + 0.07 * wave, int(p["level"]))
+
+
+## The cable as it will lie, from edge to edge of what it joins, with those outlined.
+func _paint_cable(ci: CanvasItem) -> void:
+	var line: Array = preview.map(func(p: Dictionary) -> Vector2: return Vector2(p["cell"]))
+	var last: Dictionary = preview[-1]
+	if thing_on(to) != null:
+		line.append(line[-1] + Vector2(Iso.DIRS[int(last["facing"]) & 3]) * 0.6)
+	if int(preview[0].get("tie", -1)) >= 0:
+		line.push_front(line[0] + Vector2(Iso.DIRS[int(preview[0]["tie"])]) * 0.6)
+	CablePainter.ghost(ci, view, line, view.clock)
+	for c in [from, to]:
+		var b := thing_on(c)
+		if b != null:
+			outline(ci, view, Vector2(b.cell), Vector2(Iso.footprint(b.size(), b.facing)), b.level, OK, 3.0)
 
 
 ## The way through piece `i` of a line of pipes.

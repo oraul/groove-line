@@ -6,13 +6,14 @@ extends RefCounted
 const Planner := preload("res://src/systems/coach/planner.gd")
 const Facts := preload("res://src/systems/coach/facts.gd")
 const Words := preload("res://src/systems/coach/words.gd")
+const Cables := preload("res://src/systems/coach/cables.gd")
 const NONE := Vector2i(-1, -1)
 
 ## Pieces worth trying once they are unlocked: class -> [title, text]. Offered for LESSON seconds.
 const TRY := {
 	"splitter": ["Share a belt", "A splitter sends one belt to up to three machines. Open Build, choose the splitter and tap the marked belt: it takes the place of that piece."],
 	"dish": ["Look further", "A satellite dish lifts the shadow far around it. Open Build and place one near the edge of what you can see."],
-	"radar": ["Find far deposits", "A radar tower finds deposits far away while it has power. Open Build and place one near a power pole."],
+	"radar": ["Find far deposits", "A radar tower finds deposits far away while it has power. Open Build and place one, then lead a cable to it."],
 	"medbay": ["Prepare for accidents", "Collapsed astronauts are carried to a medical bay and get well there. Open Build and place one near the hub."],
 	"station": ["Try a train", "Trains bring goods from far away along a track. Open Build and place one station at the mine and one at home."],
 }
@@ -22,15 +23,17 @@ const FOOD_SOON := 6.0
 
 var f: Facts
 var p: Planner
+var cables: Cables
 ## Step id -> seconds it has been on the card. Kept by the coach and saved.
 var shown: Dictionary = {}
 ## Things that leave no trace in the world, such as a scan. Saved.
 var did: Dictionary = {}
 
 
-func _init(facts: Facts, planner: Planner) -> void:
+func _init(facts: Facts, planner: Planner, about_power: Cables) -> void:
 	f = facts
 	p = planner
+	cables = about_power
 
 
 func next() -> Dictionary:
@@ -302,6 +305,9 @@ func _advise(progress: Object, open: Array) -> Dictionary:
 			if Planner.usable(s) and s["act"]:
 				return s
 			list.append(s)
+	var power := cables.next()
+	if Planner.usable(power) and power["act"]:
+		return power
 	var better := _better_machine()
 	if _fresh(better):
 		return better

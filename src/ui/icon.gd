@@ -1,6 +1,7 @@
 extends Control
 ## A simple line picture for buttons, drawn in code on a 24 by 24 grid.
 
+const CablePainter := preload("res://src/systems/power/painter.gd")
 const StorePainter := preload("res://src/systems/storage/painter.gd")
 
 var icon: String = "":
@@ -283,6 +284,10 @@ class Piece extends Control:
 		elif kind == "pipe" or kind == "valve":
 			draw_line(c - Vector2(w, w * 0.5) * 0.8, c + Vector2(w, w * 0.5) * 0.8, body.darkened(0.35), w * 0.4, true)
 			draw_line(c - Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), c + Vector2(w, w * 0.5) * 0.8 - Vector2(0, 3), body.lightened(0.2), w * 0.16, true)
+		elif kind == "cable":
+			CablePainter.coil(self, c, w * 0.8, tint)
+		elif kind == "pole" or kind == "switch":
+			CablePainter.box(self, c + Vector2(0, w * 0.18), def, w / 32.0, true, true, tint)
 		elif kind == "pile":
 			for i in StorePainter.HEAP.size():
 				Art.draw_item(self, ["iron_ore", "iron_ingot", "iron_plate"][i % 3], c + (StorePainter.HEAP[i] + Vector2(0, 8)) * w / 42.0, w * 0.75)

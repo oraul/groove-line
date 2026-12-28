@@ -4,6 +4,7 @@ extends RefCounted
 const Planner := preload("res://src/systems/coach/planner.gd")
 const Facts := preload("res://src/systems/coach/facts.gd")
 const Words := preload("res://src/systems/coach/words.gd")
+const Cables := preload("res://src/systems/coach/cables.gd")
 const NONE := Vector2i(-1, -1)
 const SITE_WAIT := 60.0
 ## No more than this many beds are asked for.
@@ -18,11 +19,13 @@ const LOW_FOOD := 3.0
 
 var f: Facts
 var p: Planner
+var cables: Cables
 
 
-func _init(facts: Facts, planner: Planner) -> void:
+func _init(facts: Facts, planner: Planner, about_power: Cables) -> void:
 	f = facts
 	p = planner
+	cables = about_power
 
 
 static func _make(id: String, title: String, text: String, more: Dictionary = {}) -> Dictionary:
@@ -312,43 +315,22 @@ func _machines(out: Array, step: Dictionary) -> void:
 
 func _power(b: Building, many: int) -> Dictionary:
 	var title := "The %s has no power" % Words.thing(b.def_id) if many == 1 else "%d machines have no power" % many
-	var gens := f.built("generator")
-	var slow := "Without power machines run slowly."
-	var hint := "Without power they run at a third of their speed"
-	if gens.is_empty():
-		for id in Facts.unlocked("generator"):
-			var fuel: Array = Defs.buildings[id]["params"].get("fuel", {}).keys()
-			# Its fuel first: it has to stand where the crew can carry it.
-			if not fuel.is_empty() and f.givers(fuel[0]).is_empty():
-				var find := p.source(fuel[0])
-				if Planner.usable(find):
-					return _turn(find, "unpowered", title, slow)
-			var s := p.ensure(id, slow, f.fed_spot(id, f.home(), "", fuel.slice(0, 1)))
-			return _turn(s, "unpowered", title, slow)
-		return _make("unpowered", title, slow)
-	for g in gens:
-		var fuels: Dictionary = g.def["params"].get("fuel", {})
-		if not fuels.is_empty() and not fuels.keys().any(func(k: String) -> bool: return int(g.inv.get(k, 0)) > 0 or f.is_supplied(k)):
-			var fuel: String = fuels.keys()[0]
-			return _turn(p.source(fuel), "unpowered", title, "The %s has run out of %s." % [Words.thing(g.def_id), Words.many(fuel)])
-		if not fuels.is_empty() and not fuels.keys().any(func(k: String) -> bool: return int(g.inv.get(k, 0)) > 0 or f.can_fetch(k, g)):
-			var way := p.bring(fuels.keys()[0], g, {})
-			if Planner.usable(way):
-				return _turn(way, "unpowered", title, "The %s has run out of %s." % [Words.thing(g.def_id), Words.many(fuels.keys()[0])])
-	var poles := Facts.unlocked("pole")
-	var power := Sim.sys("power")
-	if power != null and power.has_method("summary"):
-		var sum: Dictionary = power.summary()
-		if float(sum.get("use", 0.0)) > float(sum.get("gen", 0.0)) * 0.9 or poles.is_empty():
-			return _make("unpowered", title, "The machines ask for more power than there is. Open Build and add another generator, or give the ones you have more fuel.",
-				{"hint": hint, "sheet": "build", "def_id": gens[0].def_id})
-	var site := f.site_where(func(x: Building) -> bool: return x.cls() == "pole")
-	if site != null:
-		return _turn(p.site_step(site), "unpowered", title, "")
-	if not f.can_pay(Defs.buildings[poles[0]]["cost"]):
-		return _turn(p.place(poles[0], slow, NONE, {}), "unpowered", title, "Parts for a power pole are on their way.")
-	return _make("unpowered", title, "Power reaches only what is near a power pole. Open Build and place a pole on the marked spot, on the way from the generator to the %s." % Words.thing(b.def_id),
-		{"hint": hint, "sheet": "build", "def_id": poles[0], "target_cell": power.pole_spot(b, poles[0]) if power != null and power.has_method("pole_spot") else NONE})
+	var s := cables.next()
+	if s.is_empty():
+		return _make("unpowered", title, "The machines ask for more power than there is, or their generators wait for fuel. Tap a generator to see how its network does.",
+			{"hint": "Without power they run at a third of their speed"})
+	if s["blocked"]:
+		s["id"] = "unpowered"
+		s["title"] = title
+		s["urgent"] = true
+		s["blocked"] = false
+		return s
+	# What to do names itself: the title says it, and the hint why.
+	var what: String = s["hint"]
+	s = _turn(s, "unpowered", title, "")
+	if what != "":
+		s["hint"] = what
+	return s
 
 
 func _beds(out: Array) -> void:

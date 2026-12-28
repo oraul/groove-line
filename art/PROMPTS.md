@@ -694,37 +694,27 @@ A battery bank shaped like a set of four bongo drums packed in a square: four th
 
 - Other views: none needed.
 
-### `power_pole` Power pole
+### `power_pole` Junction box
 
-Priority 2. Footprint 1x1. Generate 1024x1024, base about 65% of the picture width, everything at least 8% away from the edges. In the game: base 55 px wide, whole piece at most about 108 px from its lowest to its highest point. Belt and pipe sides, none. Views: make SE only; the same picture serves all four.
+Priority 2. Footprint 1x1. Generate 1024x1024, base about 65% of the picture width, everything at least 8% away from the edges. In the game: base 55 px wide, whole piece at most about 50 px from its lowest to its highest point. Belt and pipe sides, none. Views: make SE only; the same picture serves all four.
 
 ```text
-A power pole made like a cymbal stand: one thick straight walnut post with a brass cap, a short brass crossbar with a round cream insulator knob on each end, and a small round walnut foot. Very chunky, much thicker than a real pole. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, front facing the lower right. Stylised 3D render, chunky rounded miniature model, warm brass and dark walnut wood with cream enamel panels and small teal patina accents, clean matte materials with soft highlights, bright soft studio light from the upper left, neutral white light, no shadow, everything in sharp focus, no depth of field, clean silhouette, muted warm palette. One single object, centred, fully visible with empty space around it, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.
+A low junction box for buried cables, square like a small practice drum pad: a chunky cream enamel box, about half as high as it is wide, with a thick brass rim, a dark walnut foot and one big round amber lamp in the middle of the lid. Exactly the same from every side. No post, no wires, no antenna, no moving parts. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, front facing the lower right. Stylised 3D render, chunky rounded miniature model, warm brass and dark walnut wood with cream enamel panels and small teal patina accents, clean matte materials with soft highlights, bright soft studio light from the upper left, neutral white light, no shadow, everything in sharp focus, no depth of field, clean silhouette, muted warm palette. One single object, centred, fully visible with empty space around it, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.
 ```
 
 - Other views: none needed.
 
-### `power_tower` Power tower
+### `power_switch` Switch box
 
-Priority 3. Footprint 1x1. Generate 1024x1024, base about 50% of the picture width, everything at least 8% away from the edges. In the game: base 91 px wide, whole piece at most about 180 px from its lowest to its highest point. Belt and pipe sides, none. Views: make SE only; the same picture serves all four.
-
-```text
-A tall power tower shaped like the neck of a double bass standing upright: a thick tapering walnut column, a brass scroll head at the top with four big cream tuning pegs as insulators, a cream collar half way up and a square brass foot. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, front facing the lower right. Stylised 3D render, chunky rounded miniature model, warm brass and dark walnut wood with cream enamel panels and small teal patina accents, clean matte materials with soft highlights, bright soft studio light from the upper left, neutral white light, no shadow, everything in sharp focus, no depth of field, clean silhouette, muted warm palette. One single object, centred, fully visible with empty space around it, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.
-```
-
-- Other views: none needed.
-
-### `power_switch` Power switch
-
-Priority 3. Footprint 1x1. Generate 1024x1024, base about 65% of the picture width, everything at least 8% away from the edges. In the game: base 65 px wide, whole piece at most about 101 px from its lowest to its highest point. Belt and pipe sides, none. Views: make SE and NW; SW is SE mirrored, NE is NW mirrored.
+Priority 3. Footprint 1x1. Generate 1024x1024, base about 65% of the picture width, everything at least 8% away from the edges. In the game: base 65 px wide, whole piece at most about 75 px from its lowest to its highest point. Belt and pipe sides, none. Views: make SE and NW; SW is SE mirrored, NE is NW mirrored.
 
 ```text
-A big power switch shaped like an organ stop: a short thick walnut post with a cream enamel box on top and one large round coral-red pull knob on the front of the box with a brass stem. Plain body only: no chimney, no antenna, no moving parts. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, front facing the lower right. Stylised 3D render, chunky rounded miniature model, warm brass and dark walnut wood with cream enamel panels and small teal patina accents, clean matte materials with soft highlights, bright soft studio light from the upper left, neutral white light, no shadow, everything in sharp focus, no depth of field, clean silhouette, muted warm palette. One single object, centred, fully visible with empty space around it, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.
+A low switch box for buried cables, square like a small practice drum pad: a chunky cream enamel box, about half as high as it is wide, with a thick brass rim, a dark walnut foot, a round amber lamp on the left of the lid and on the right one short thick lever with a round coral-red knob like an organ stop. No post, no wires, no antenna. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, front facing the lower right. Stylised 3D render, chunky rounded miniature model, warm brass and dark walnut wood with cream enamel panels and small teal patina accents, clean matte materials with soft highlights, bright soft studio light from the upper left, neutral white light, no shadow, everything in sharp focus, no depth of field, clean silhouette, muted warm palette. One single object, centred, fully visible with empty space around it, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.
 ```
 
-- SW, front to the lower left (mirrored for you, only if you want it exact): `The same power switch as the reference image, identical design, materials and colours, rotated so the front faces the lower left; we still see its front. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, same size in the picture, same light, no shadow, sharp focus, one single object, centred, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.`
-- NW, front to the upper left: `The same power switch as the reference image, identical design, materials and colours, rotated so the front faces the upper left; from behind we see the plain cream back of the box. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, same size in the picture, same light, no shadow, sharp focus, one single object, centred, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.`
-- NE, front to the upper right (mirrored for you, only if you want it exact): `The same power switch as the reference image, identical design, materials and colours, rotated so the front faces the upper right; from behind we see the plain cream back of the box. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, same size in the picture, same light, no shadow, sharp focus, one single object, centred, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.`
+- SW, front to the lower left (mirrored for you, only if you want it exact): `The same switch box as the reference image, identical design, materials and colours, rotated so the front faces the lower left; we still see its front. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, same size in the picture, same light, no shadow, sharp focus, one single object, centred, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.`
+- NW, front to the upper left: `The same switch box as the reference image, identical design, materials and colours, rotated so the front faces the upper left; from behind we see the plain cream back of the box and the back of the lever. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, same size in the picture, same light, no shadow, sharp focus, one single object, centred, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.`
+- NE, front to the upper right (mirrored for you, only if you want it exact): `The same switch box as the reference image, identical design, materials and colours, rotated so the front faces the upper right; from behind we see the plain cream back of the box and the back of the lever. Isometric view, orthographic camera turned 45 degrees and tilted 30 degrees down, no perspective, same size in the picture, same light, no shadow, sharp focus, one single object, centred, on a plain flat pure green background, with no ground, no scenery, no people, no text and no logo.`
 
 ## Transport
 
@@ -1604,6 +1594,6 @@ A ring of thick violet and pale lilac six-sided crystals of different heights li
 
 # Drawn in code, no pictures
 
-Belts and everything on them, pipes and valves, track, cables between poles, the cable of the elevator, the blue and orange side
+Belts and everything on them, pipes and valves, track, buried cables, the cable of the elevator, the blue and orange side
 marks, doormats and roof signs, item tokens, deposits, smoke, sparks, light, weather, speech bubbles and all icons of the
 interface. Their colours to go with this art are the "colony" set in `src/view/palette.gd`.

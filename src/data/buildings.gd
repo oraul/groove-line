@@ -290,15 +290,18 @@ static func _power(all: Dictionary) -> void:
 	_add(all, "battery_bank", "Battery bank", "power", "battery", "Stores spare power for later.", {
 		"sprite": "rocket_fuelA", "sprite_scale": 1.25, "tint": Color("a0f088"), "build_time": 8.0,
 		"cost": {"sulfur": 20, "circuit": 5, "plastic": 20, "copper_wire": 40}, "params": {"store": 3000.0}})
-	_add(all, "power_pole", "Power pole", "power", "pole", "Brings power to buildings around it.", {
-		"on_rough": true, "height": "tall", "sprite": "pipe_supportHigh", "rotatable": false, "build_time": 1.5,
-		"cost": {"iron_rod": 3, "copper_plate": 2}, "params": {"range": 4, "link": 8}})
-	_add(all, "power_tower", "Power tower", "power", "pole", "Carries power over long distances.", {
-		"on_rough": true, "sprite": "chimney_detailed", "sprite_scale": 1.25, "rotatable": false, "build_time": 6.0,
-		"cost": {"steel_beam": 6, "steel_cable": 6, "concrete": 10}, "params": {"range": 3, "link": 30}})
-	_add(all, "power_switch", "Power switch", "power", "switch", "A power pole you can turn off.", {
-		"sprite": "pipe_supportLow", "sprite_scale": 1.35, "tint": Color("ff8a78"), "rotatable": false, "build_time": 2.0,
-		"cost": {"iron_rod": 4, "copper_wire": 10, "plastic": 4}, "params": {"range": 4, "link": 8}})
+	_add(all, "cable", "Cable", "power", "cable", "Brings power from one end to the other. It runs in the ground, under belts and pipes, and never crosses another cable.", {
+		"on_rough": true, "height": "buried", "rotatable": false, "cost": {"copper_ingot": 1}, "build_time": 0.4})
+	_add(all, "power_pole", "Junction box", "power", "pole", "Joins cables. The only place where a cable can split into several.", {
+		"on_rough": true, "height": "low", "rotatable": false, "build_time": 1.5,
+		"cost": {"iron_rod": 2, "copper_plate": 2}})
+	# Kept for old saves, where it joins cables like any junction box.
+	_add(all, "power_tower", "Old junction box", "power", "pole", "Joins cables, like a junction box.", {
+		"on_rough": true, "height": "low", "rotatable": false, "retired": true, "build_time": 6.0,
+		"cost": {"steel_beam": 6, "steel_cable": 6, "concrete": 10}})
+	_add(all, "power_switch", "Switch box", "power", "switch", "A junction box you can turn off.", {
+		"on_rough": true, "height": "low", "rotatable": false, "build_time": 2.0,
+		"cost": {"iron_rod": 4, "copper_wire": 10, "plastic": 4}})
 
 
 static func _transport(all: Dictionary) -> void:

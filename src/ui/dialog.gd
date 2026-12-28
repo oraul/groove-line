@@ -21,7 +21,7 @@ const SIGNS := [
 const HELP := [
 	["finger", "Drag to move the map. Pinch to zoom. Tap to look at something."],
 	["build", "Build: pick a piece, drag its outline, turn it, then confirm. Green fits, red does not."],
-	["line", "Belts and pipes: tap the start, tap the end, then confirm the route."],
+	["line", "Belts, pipes and cables: tap the start, tap the end, then confirm the route."],
 	["right", "Blue marks are where goods go into a machine, orange where they come out."],
 	["build", "On the card of a building, Move takes it somewhere else with all that is in it, and Copy places another one set up the same way."],
 	["area", "Floors fill the area between two taps."],

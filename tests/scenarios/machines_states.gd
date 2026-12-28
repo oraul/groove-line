@@ -1,5 +1,5 @@
 extends RefCounted
-## Machines in every state with their signs, a small power network, and one unpowered machine.
+## Machines in every state with their signs, a small power network, and machines without power.
 ## Rows from the top: working, starved, blocked, no recipe; then a miner and the powered row.
 
 func setup(main: Node) -> void:
@@ -14,8 +14,8 @@ func setup(main: Node) -> void:
 	Defs.add_building("t_dig", {"class": "miner", "sprite": "machine_barrel", "needs_deposit": ["t_ore"], "params": {"rate": 0.5}})
 	Defs.add_building("t_radar", {"class": "radar", "sprite": "satelliteDish", "power": 5.0})
 	Defs.add_building("t_sun", {"class": "generator", "gen": 40.0, "sprite": "machine_generatorLarge"})
-	Defs.add_building("t_pole", {"class": "pole", "height": "low", "params": {"range": 3, "link": 7}})
-	Defs.add_building("t_switch", {"class": "switch", "height": "low", "params": {"range": 3, "link": 7}})
+	Defs.add_building("t_pole", {"class": "pole", "height": "low"})
+	Defs.add_building("t_switch", {"class": "switch", "height": "low"})
 	World.flags["power_grid"] = true
 	for id in World.buildings.keys():
 		World.remove(World.buildings[id], false)
@@ -44,7 +44,11 @@ func setup(main: Node) -> void:
 		if k == "work" or k == "slow":
 			World.insert(b, "t_ore", 5)
 	World.place("t_radar", o + Vector2i(4, 7), 0, 0, true)
-	Sim.sys("power").show_ranges = main.args.has("ranges")
+	for k in ["work", "blocked"]:
+		var at: Vector2i = o + Vector2i(-2 if k == "work" else 2, -2)
+		Sim.sys("power").lay(Sim.sys("belts").plan_route("cable", at, o + spots[k], 0), true)
+	Sim.sys("power").lay(Sim.sys("belts").plan_route("cable", o + Vector2i(-4, -2), o + Vector2i(-2, -2), 0), true)
+	Sim.sys("power").lay(Sim.sys("belts").plan_route("cable", o + Vector2i(-2, -2), o + Vector2i(2, -2), 0), true)
 	Sim.step(20)
 	for id in World.buildings:
 		var b: Building = World.buildings[id]

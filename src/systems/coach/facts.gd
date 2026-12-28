@@ -5,7 +5,7 @@ extends RefCounted
 const Words := preload("res://src/systems/coach/words.gd")
 const NONE := Vector2i(-1, -1)
 ## Long lines of these are only counted once built, never walked through.
-const PLAIN := ["belt", "pipe", "track", "foundation", "platform", "walkway", "deco"]
+const PLAIN := ["belt", "pipe", "cable", "track", "foundation", "platform", "walkway", "deco"]
 const SEARCH := 40
 const CLEAR := 2
 ## What the crew carries by hand is looked for this close: a little less than they walk for it (crew/reach.gd).

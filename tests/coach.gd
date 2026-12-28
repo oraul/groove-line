@@ -4,6 +4,7 @@ extends RefCounted
 
 const Common := preload("res://tests/scenarios/coach_common.gd")
 const Depot := preload("res://tests/play/depot.gd")
+const Swap := preload("res://src/systems/logistics/swap.gd")
 
 var fails: int = 0
 var coach: Node
@@ -44,6 +45,8 @@ func run(main: Node) -> bool:
 	_later()
 	_fresh_game("1.4")
 	_far_goods()
+	_fresh_game("2.2")
+	_power()
 	_fresh_game("0.2")
 	await _explainers(main)
 	await _saving(main)
@@ -205,9 +208,15 @@ func follow(s: Dictionary) -> bool:
 		return true
 	if s["def_id"] == "" or not s["act"]:
 		return false
+	if s["def_id"] == "power_pole":
+		var old := World.buried_at(s["target_cell"])
+		check(old != null and Swap.check("power_pole", old)["ok"], "the box goes into a cable")
+		return not Swap.apply([["power_pole", old]]).is_empty()
 	if not s["ends"].is_empty():
 		var route: Array = Sim.sys("belts").plan_route(s["def_id"], s["ends"][0], s["ends"][1], 0)
 		check(not route.is_empty(), "there is a route for " + s["title"])
+		if s["def_id"] == "cable":
+			return Sim.sys("power").lay(route).size() == route.size() and not route.is_empty()
 		for r in route:
 			World.place(r["def_id"], r["cell"], r["facing"], r["level"])
 		return not route.is_empty()
@@ -235,6 +244,40 @@ func _play() -> void:
 				Common.hub().inv["drinking_water"] = 8
 			if World.stock("ration") < 6:
 				Common.hub().inv["ration"] = 6
+
+
+## From the milestone Power on, by the coach's word alone: a generator with coal, a cable to every machine, and boxes
+## where a cable splits. In the end everything has power.
+func _power() -> void:
+	var power := Sim.sys("power")
+	for item in ["ration", "drinking_water"]:
+		World.stock_add(item, 60)
+	_build("habitat")
+	_build("canteen")
+	for group in [["smelter", "iron_ingot"], ["constructor", "iron_plate"], ["constructor", "copper_plate"]]:
+		_build(group[0], group[1])
+	for item in ["coal", "iron_plate", "iron_rod", "copper_plate", "concrete", "copper_ingot"]:
+		World.stock_add(item, 100)
+	power._grace = 30.0
+	var seen := {}
+	var since := Sim.time
+	while Sim.time - since < 1500.0 and fails < 4:
+		var s: Dictionary = coach.current()
+		var kind: String = s["def_id"]
+		if power.apart().is_empty() and power.unserved().is_empty() and power.grid_active() and World.buildings.values().all(func(b: Building) -> bool: return b.powered):
+			break
+		# Only the steps about power are carried out; the rest of the colony is made to do without.
+		if ["coal_generator", "cable", "power_pole"].has(kind) and s["act"]:
+			if not seen.has(kind):
+				seen[kind] = s
+				_well_said(s)
+			follow(s)
+		Sim.step(10)
+	check(seen.has("coal_generator"), "first it asks for a generator: %s" % [seen.keys()])
+	check(seen.has("cable"), "then for a cable: %s" % [seen.keys()])
+	check(seen.has("power_pole"), "and for a junction box to split it: %s" % [seen.keys()])
+	var s: Dictionary = coach.current()
+	check(World.buildings.values().all(func(b: Building) -> bool: return b.powered), "all have power, the last step was %s: %s %s" % [s["id"], s["title"], s["text"]])
 
 
 # ---------------------------------------------------------------- problems

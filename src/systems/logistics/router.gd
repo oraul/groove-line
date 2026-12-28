@@ -7,10 +7,14 @@ const TURN := 14
 const NEAR_PIPE := 30
 ## Extra cost for a belt past the door of a building it does not serve: that building would put its goods on it.
 const NEAR_PORT := 60
+## Extra cost for a cable over ore that somebody may want to dig.
+const OVER_ORE := 60
 ## Cells looked at before giving up, so a hopeless request cannot stall a phone.
 const MAX_VISITS := 5000
 ## How far outside the box around both ends a route may wander.
 const MARGIN := 24
+
+const Grid := preload("res://src/systems/power/grid.gd")
 
 var belts: Object = null
 var _def_id: String
@@ -38,7 +42,7 @@ func plan(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir: in
 	if from_dir >= 0 and not starts.is_empty():
 		starts = [[from, from_dir]] if _can(from) else []
 	if to_dir >= 0 and not goals.is_empty():
-		goals = {to: [to_dir] if _class != "pipe" else []} if _can(to) else {}
+		goals = {to: [to_dir] if _class != "pipe" and _class != "cable" else []} if _can(to) else {}
 	if starts.is_empty() or goals.is_empty():
 		return []
 	var aim: Array = goals.keys()
@@ -56,7 +60,10 @@ func plan(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir: in
 		var state: int = _pop()
 		if state < 0:
 			# The finishing move of the state it encodes.
-			return _unwind(-state - 1, parent, goals)
+			var line := _unwind(-state - 1, parent, goals)
+			if _class == "cable":
+				line[0]["tie"] = Grid.beside(line[0]["cell"], from)
+			return line
 		if done.has(state):
 			continue
 		done[state] = true
@@ -84,6 +91,8 @@ func plan(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir: in
 				c += NEAR_PIPE
 			elif _class == "belt" and _brushes(n) and not goals.has(n):
 				c += NEAR_PORT
+			elif _class == "cable" and World.deposits.get(n, {}).get("found", false):
+				c += OVER_ORE
 			if c < int(best.get(ns, 1 << 30)):
 				best[ns] = c
 				parent[ns] = state
@@ -168,7 +177,30 @@ func _guess(c: Vector2i, dir: int, aim: Array) -> int:
 	return low
 
 
+## Cells where a cable can lie to be joined to what is on `c`: beside a building or the open end of a cable, or `c`
+## itself. Each with the directions it is joined in. Empty beside a cable that has both its ends.
+func _cable_ends(c: Vector2i) -> Dictionary:
+	var out := {}
+	var b := Grid.thing_at(c)
+	if b == null:
+		b = Grid.cable_at(c)
+		if b == null:
+			return {c: []} if _can(c) else {}
+		if not Grid.is_open(b):
+			return {}
+	for own in b.cells():
+		for d in 4:
+			var n: Vector2i = own + Iso.DIRS[d]
+			if _can(n):
+				if not out.has(n):
+					out[n] = []
+				out[n].append((d + 2) & 3)
+	return out
+
+
 func _starts(c: Vector2i) -> Array:
+	if _class == "cable":
+		return _cable_ends(c).keys().map(func(n: Vector2i) -> Array: return [n, -1])
 	var b := World.object_at(c, _level)
 	if b == null:
 		return [[c, -1]] if _can(c) else []
@@ -199,6 +231,8 @@ func _starts(c: Vector2i) -> Array:
 
 
 func _goals(c: Vector2i) -> Dictionary:
+	if _class == "cable":
+		return _cable_ends(c)
 	var b := World.object_at(c, _level)
 	if b == null:
 		return {c: []} if _can(c) else {}

@@ -72,8 +72,9 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | machine | machines | machine = recipe group key; power; ports (one "in" per input, "out" per output; kind pipe for fluids); params.speed (default 1) |
 | generator | power | gen; params.fuel = {item: seconds one unit burns} (empty = needs no fuel, e.g. solar) |
 | battery | power | params.store (energy units) |
-| pole | power | params.range (cells it powers around itself), params.link (max distance to the next pole) |
-| switch | power | pole that can be turned off: `data.on` |
+| cable | power | 1x1, height "buried": lies in the ground under belts, pipes and floors, never under a machine or another cable. One line with two ends; `data.sides` and `data.tie` hold what it is joined to (power/grid.gd). Laid with `belts.plan_route` and `power.lay` |
+| pole | power | junction box (id `power_pole`): joins every cable end, box, generator, battery and machine that touches it; the only place where a cable splits |
+| switch | power | switch box, a junction box that can be turned off: `data.on` |
 | belt | belts | params.speed (cells per second); facing = direction of travel |
 | splitter, merger, smart_splitter | belts | 1x1; input side is behind the facing, outputs front/left/right (reverse for merger) |
 | belt_bridge | belts | carries a belt straight across another belt or pipe |
@@ -106,6 +107,8 @@ medic_kit, carry_frame, trail_boots, warm_suit.
 
 Power rule: until the flag `power_grid` is set every machine counts as powered. After it, a building
 that draws power and is not supplied runs at 30% speed (`b.powered = false`); it never stops dead.
+A building has power only when a cable end or a junction box touches it. What only uses power passes none on; generators and
+batteries join all cables that end at them. `def.power` and `def.gen` are watts.
 
 ## Core additions worth knowing
 
@@ -115,6 +118,8 @@ that draws power and is not supplied runs at 30% speed (`b.powered = false`); it
 - Doors: classes hub, habitat, canteen and medbay are entered through a door, `def.door = {cell, dir}` like a port (the
   middle of the front without it). `Building.door() -> {cell, dir, to, shift}` gives it on the map, `World.at_door(c)`
   tells whether a cell is in front of one, and `World.can_place` refuses tall pieces there. Keep `door.to` free.
+- Height "buried" is a slot of its own below belts and floors: `World.buried_at(c)`; `World.object_at` never gives it.
+  `World.goes_over(def)` tells whether a piece may lie above it.
 - `HUD.show_piece(def_id)` opens Build at the card of a piece.
 - `World.room_in(b, item)`, `filter_of(b)`, `set_filter(b, items)`, `on_belt(b)`. `World.stock()` counts storage, what is
   left in the hub and loose goods. `World.refund(item, n, at)` puts goods in storage and lays the rest down near `at`:
@@ -127,7 +132,7 @@ that draws power and is not supplied runs at 30% speed (`b.powered = false`); it
   must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
 - `view.work_light = true` lifts the night while the player builds or looks at a building; the HUD sets it every frame, nobody
   else does. Port pads are drawn as signs in the dark.
-- Swapping in place (`logistics/swap.gd`): a splitter or merger over a belt, a better belt over a belt and a better miner of
+- Swapping in place (`logistics/swap.gd`): a splitter or merger over a belt, a junction box over a cable, a better belt over a belt and a better miner of
   the same size over a miner take its place at once, with direction, recipe and contents. Storage pays the difference in
   cost at once. `World.can_place` still says no there: ask `Swap.check(def_id, old)`, and use `Swap.apply(list)`.
 - `view.things_changed(cells)` after changing deposits or land: redraws the ground there.
@@ -189,7 +194,7 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - belts: `plan_route(def_id: String, from: Vector2i, to: Vector2i, level: int, from_dir = -1, to_dir = -1) -> Array` of
   `{def_id, cell: Vector2i, facing: int, level: int}` ready for World.place, empty when no route;
   `from_dir` is the direction goods enter the first cell in, `to_dir` the one they must leave the last in (-1 = any);
-  works for def classes belt, pipe and track (pipes and trains may forward to it);
+  works for def classes belt, pipe, track and cable (pipes and trains may forward to it);
   `port_connected(b: Building, port_index: int) -> bool`. pipes also has `sources_of(b) -> Array`: what the pipes
   leading to `b` are fed by.
 - machines: `set_recipe(b, recipe_id)`, `recipes_for(b) -> Array` (unlocked ids it can run), `status(b)` the state for the
@@ -207,7 +212,11 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
 - tickets: what the crusher earns (`World.item_crushed(b, item)`) and what it buys, the parts of the songbook workshop in
   src/data/ticket_offers.gd. `count`, `total`, `value(item)`, `next_cost()`, `progress()`, `owned(id) -> int`, `offers()`,
   `can_buy(id) -> {ok, reason}`, `buy(id) -> bool`, `add(n)`. Signals: `changed`, `earned(n)`. The page is the sheet "tickets".
-- power: `summary() -> Dictionary` `{gen: float, use: float, stored: float}`.
+- power: `summary() -> Dictionary` `{gen: float, use: float, need: float, stored: float}`; `net_line(b)` what the network of a
+  building makes and uses, in words; `unserved() -> Array` what uses power and has no generator on its network, plans
+  included; `apart()` generators beside the largest network; `way_to(b) -> {from, box, path, to}` the next cable it needs
+  (`box`.x >= 0: turn that piece of cable into a junction box first, with `Swap`); `lay(line) -> Array` places what
+  `belts.plan_route("cable", from, to, 0)` gave. The coach's steps about power are in coach/cables.gd.
 - progress: `available() -> Array` of milestone ids that can be shown now, `tier_open(tier: int) -> bool`. One milestone at a
   time is collected at the hub: `collecting` its id or "", `can_collect(id) -> {ok, reason}`, `collect(id) -> bool` starts it (one
   without a cost is reached at once, another one under way is stopped first), `stop_collecting()` gives back what came,
