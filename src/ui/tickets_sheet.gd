@@ -36,7 +36,7 @@ func refresh() -> void:
 		line.add_child(bar)
 		line.add_child(Kit.label("next", 26, Kit.DIM))
 		_top.add_child(line)
-		_top.add_child(Kit.label("A crusher turns goods you have too many of into tickets. What took more work to make is worth more, and each ticket costs a little more than the last."
+		_top.add_child(Kit.label("A crusher turns goods you do not need into tickets. What took more goods to make is worth more. Tickets get dearer, up to a point."
 			if has_crusher else "Build a crusher and lead a belt into it. Goods you have too many of become tickets.", 26, Kit.DIM, true)))
 	var offers: Array = tickets.offers()
 	Kit.sync(_list, offers, func() -> void:

@@ -219,7 +219,8 @@ it owns, "" otherwise), `actions(b: Building) -> Array` of `{id: String, label: 
   `belts.plan_route("cable", from, to, 0)` gave. The coach's steps about power are in coach/cables.gd.
 - progress: `available() -> Array` of milestone ids that can be shown now, `tier_open(tier: int) -> bool`. One milestone at a
   time is collected at the hub: `collecting` its id or "", `can_collect(id) -> {ok, reason}`, `collect(id) -> bool` starts it (one
-  without a cost is reached at once, another one under way is stopped first), `stop_collecting()` gives back what came,
+  without a cost is reached at once, another one under way is stopped first), `stop_collecting()` gives back what came, `held_back() -> bool` whether its parts
+  wait because building sites come first, in tier 0 the next one starts by itself,
   `delivered(id)` and `missing(id)` -> {item: n}. It is reached by itself when all is there. `can_buy(id) -> {ok, reason}` tells
   whether the hub and storage together cover it, `buy(id) -> bool` reaches it at once out of both: for tests and scenarios,
   `elevator_status() -> Dictionary` `{section: int, name: String, stage: "site" | "build" | "ship" | "done", wants: Dictionary, cabin: int, cabins: int}`

@@ -11,6 +11,8 @@ var crew: Object
 var hub: Building
 var store: Building
 var reached: Array = []
+## What the game said.
+var notes: Array = []
 
 
 func check(cond: bool, what: String) -> void:
@@ -24,6 +26,7 @@ func run(main: Node) -> bool:
 	Sim.running = false
 	_tables()
 	p.milestone_bought.connect(func(id: String) -> void: reached.append(id))
+	World.alert.connect(func(_kind: String, text: String, _cell: Vector2i) -> void: notes.append(text))
 	for part in [_starting, _crew_brings, _kept_apart, _needs_first, _stopping, _saving, _old_save, _new_costs]:
 		_fresh(main)
 		part.call()
@@ -70,7 +73,12 @@ func _wait(seconds: int, cond: Callable) -> bool:
 func _starting() -> void:
 	World.milestones_done.clear()
 	check(not p.can_collect("0.2")["ok"] and not p.collect("0.2"), "tier 0 runs in order")
-	check(p.collect("0.1") and World.milestones_done.has("0.1") and p.collecting == "", "a milestone without a cost is reached when it is started")
+	check(p.collect("0.1") and World.milestones_done.has("0.1"), "a milestone without a cost is reached when it is started")
+	check(p.collecting == "0.2" and not World.milestones_done.has("0.2"), "the next one of tier 0 starts by itself")
+	check(notes.any(func(t: String) -> bool: return t.contains("Next: Second") and t.contains("10 a parts")), "and says so: %s" % [notes])
+	p.stop_collecting()
+	Sim.step(20)
+	check(p.collecting == "", "stopped, it stays so")
 	check(p.collect("0.2") and p.collecting == "0.2" and not World.milestones_done.has("0.2"), "one with a cost is only started")
 	check(hub.wants == {"t_a": 10} and p.missing("0.2") == {"t_a": 10} and p.delivered("0.2").is_empty(), "the hub asks for its parts: %s" % hub.wants)
 	check(World.accepts(hub, "t_a") and not World.accepts(hub, "t_b") and not World.accepts(hub, "ration"), "and takes nothing else")
@@ -80,6 +88,7 @@ func _starting() -> void:
 	check(hub.wants.is_empty() and hub.delivered.is_empty() and not World.accepts(hub, "t_a"), "after that the hub takes nothing")
 	Sim.step(20)
 	check(reached.size() == 2, "and nothing starts on its own")
+	check(p.collecting == "", "from tier 1 on the player chooses")
 	check(p.collect("1.2") and World.insert(hub, "t_b", 699) == 699 and World.accepts(hub, "t_b"), "there is room for any amount")
 
 

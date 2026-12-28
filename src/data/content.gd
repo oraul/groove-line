@@ -32,7 +32,7 @@ static func milestones() -> Dictionary:
 		"0.2": _m("First machines", "Find ore with the scanner, mine it and smelt it.", {"iron_ore": 10},
 			["miner", "smelter"], ["iron_ingot", "copper_ingot"], ["scanner"]),
 		"0.3": _m("Moving goods", "Let belts carry goods into crates.", {"iron_ingot": 10},
-			["belt", "crate", "crusher"]),
+			["belt", "crate"]),
 		"0.4": _m("Survival", "Pump water and pipe it to a still before the packed supplies run out.", {"iron_ingot": 15, "copper_ingot": 5},
 			["water_pump", "pipe", "still", "canteen"], ["drinking_water"]),
 		"0.5": _m("Shelter", "Build more beds and welcome a new astronaut.", {"iron_ingot": 25, "copper_ingot": 10},
@@ -51,7 +51,7 @@ static func milestones() -> Dictionary:
 		"1.5": _m("Bell foundry", "Make the first instruments: bells and chimes.", {"copper_plate": 35, "iron_rod": 35},
 			["bell_foundry", "music_circle"], ["bell", "tone_bar", "chime_set"]),
 		"1.6": _m("Stockroom", "More room for parts, and gear for the crew to wear.", {"iron_plate": 50, "iron_rod": 30},
-			["container", "locker"], ["carry_frame", "tool_belt"]),
+			["container", "locker", "crusher"], ["carry_frame", "tool_belt"]),
 
 		"2.1": _m("Stone", "Dig limestone and turn it into concrete.", {"iron_plate": 60, "iron_rod": 40},
 			[], ["concrete"]),

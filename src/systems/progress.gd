@@ -3,7 +3,8 @@ extends Node
 ##
 ## One milestone at a time is worked on (`collecting`). The hub then has what is missing in its `wants`, so the crew
 ## delivers with World.insert, and keeps what came in its `delivered`, which is no stock. When nothing is
-## missing any more the milestone is reached.
+## missing any more the milestone is reached. In tier 0, which runs in order, the next one then starts by itself; the player
+## starts the very first and all from tier 1 on.
 ##
 ## The elevator works through the entries of Defs.elevator in order. Each entry first asks for its `cost`
 ## (stage "build"), then for its `ship` order (stage "ship"); both are handed to the elevator building as
@@ -286,6 +287,27 @@ func _reach(id: String) -> void:
 		World.unlocks_changed.emit()
 	milestone_bought.emit(id)
 	World.say("good", "Milestone reached: %s." % m["name"])
+	if int(m["tier"]) == 0:
+		_go_on()
+
+
+## In tier 0 there is only one way on: the next milestone starts by itself.
+func _go_on() -> void:
+	var open := available()
+	if collecting != "" or open.is_empty() or int(Defs.milestones[open[0]]["tier"]) != 0:
+		return
+	var next: Dictionary = Defs.milestones[open[0]]
+	if not next.get("cost", {}).is_empty() and collect(open[0]):
+		World.say("info", "Next: %s. The crew brings %s to the hub." % [next["name"], list_items(next["cost"])])
+
+
+## Whether parts for the milestone that is collected lie in storage and are kept for building sites.
+func held_back() -> bool:
+	var crew := Sim.sys("crew")
+	if collecting == "" or crew == null or crew.get("work") == null:
+		return false
+	return missing(collecting).keys().any(func(k: String) -> bool:
+		return not World.NEEDS.has(k) and World.stock_free(k) > 0 and crew.work.to_spare(k) <= 0)
 
 
 # ---------------------------------------------------------------- elevator

@@ -12,6 +12,8 @@ const CLEAR := 2
 const NEAR := 11.5
 ## So much of something in a store is worth standing beside.
 const ENOUGH := 10
+## Seconds without a delivery before a plan that somebody could not get to counts as out of reach.
+const CUT_OFF := 30.0
 
 ## class -> {id: Building}, built ones of every class outside PLAIN.
 var by_class: Dictionary = {}
@@ -21,8 +23,10 @@ var counts: Dictionary = {}
 var sites: Dictionary = {}
 ## id -> [Sim.time, units still wanted]: since when a blueprint has not received anything.
 var site_since: Dictionary = {}
-## Item -> how many are in storage.
+## Item -> how many are in storage where the crew may take them.
 var stock: Dictionary = {}
+## Item -> how many lie in stores that the player keeps the crew out of.
+var shut: Dictionary = {}
 ## Item -> how many astronauts have in their hands.
 var carried: Dictionary = {}
 
@@ -88,10 +92,12 @@ func refresh() -> void:
 		for id in World.buildings:
 			_index(World.buildings[id])
 	stock.clear()
+	shut.clear()
 	for c in World.STORAGE_CLASSES:
 		for b in built(c):
 			for k in b.inv:
-				stock[k] = int(stock.get(k, 0)) + int(b.inv[k])
+				var book := stock if gives(b, k) else shut
+				book[k] = int(book.get(k, 0)) + int(b.inv[k])
 	carried.clear()
 	for a in crew_list():
 		var load: Variant = a.get("carry")
@@ -108,6 +114,66 @@ func refresh() -> void:
 
 func have(item: String) -> int:
 	return int(stock.get(item, 0))
+
+
+## Whether the crew may take an item out of a store. Water, food and what the store was not meant for they always may.
+static func gives(b: Building, item: String) -> bool:
+	return b.cls() != "storage" or World.hauled(b) or World.NEEDS.has(item) or World.strays(b).has(item)
+
+
+## Whether the crew may bring an item to a store.
+static func takes(b: Building, item: String) -> bool:
+	return World.brings_to(b) or World.NEEDS.has(item) and not World.crushes(b)
+
+
+## Whether what there is of an item lies in stores the crew may not take from, and no more of it comes to hand.
+func is_shut(item: String, need: int = 1) -> bool:
+	if not shut.has(item) or have(item) + int(carried.get(item, 0)) >= need:
+		return false
+	return not (makers(item) + diggers(item)).any(func(b: Building) -> bool:
+		var busy: bool = b.data.get("working", false) or int(b.outbuf.get(item, 0)) > 0 or float(b.data.get("share", 0.0)) > 0.1
+		return busy and not (has_port(b, "out", "belt") and open_port(b, "out", "belt") < 0))
+
+
+## The store closed to the crew that has most of an item, or null.
+func shut_store(item: String) -> Building:
+	var best: Building = null
+	for b in built("storage"):
+		if int(b.inv.get(item, 0)) > 0 and not gives(b, item) and (best == null or int(b.inv[item]) > int(best.inv[item])):
+			best = b
+	return best
+
+
+## Something whose removal gives back some of an item, or null: a plan that waits for the same item, else a building, the
+## emptiest first. Only of what there are several alike. `keep`: the kind of piece the item is needed for.
+func spare_piece(item: String, keep: String) -> Building:
+	var list: Array = (sites.values() + built("storage") + built("miner") + built("machine")).filter(func(b: Building) -> bool:
+		return int(b.def.get("cost", {}).get(item, 0)) > 0 and b.def_id != keep and not b.remove_marked)
+	# The only one that digs or makes something stays.
+	var kind := func(b: Building) -> String: return "%s %s %s" % [b.def_id, b.recipe, deposit_under(b) if b.cls() == "miner" else ""]
+	var kinds := {}
+	for b in list:
+		kinds[kind.call(b)] = int(kinds.get(kind.call(b), 0)) + 1
+	var best: Building = null
+	for b in list:
+		if kinds[kind.call(b)] < 2:
+			continue
+		if not b.built:
+			if int(b.wants.get(item, 0)) > 0:
+				return b
+		elif best == null or b.count(b.inv) < best.count(best.inv):
+			best = b
+	return best
+
+
+## How many of an item come back from what the crew is about to take down.
+func coming_back(item: String) -> int:
+	var n := 0
+	for c in ["storage", "miner", "machine"]:
+		for b in built(c):
+			if b.remove_marked:
+				n += int(b.def.get("cost", {}).get(item, 0)) + int(b.inv.get(item, 0))
+	return n
 
 
 func can_pay(cost: Dictionary) -> bool:
@@ -147,6 +213,12 @@ func built_of(def_id: String) -> Building:
 		if b.def_id == def_id:
 			return b
 	return null
+
+
+## Whether a plan has got nothing for a while because nobody finds a way to it.
+func cut_off(b: Building) -> bool:
+	return Sim.time - float(site_since.get(b.id, [Sim.time])[0]) >= CUT_OFF and crew_list().any(func(a: Object) -> bool:
+		return a.alive and a.get("avoid") is Dictionary and int(a.avoid.get(b.id, 0)) > World.tick)
 
 
 ## The first blueprint that passes a test, or null.
@@ -206,7 +278,9 @@ func diggers(item: String) -> Array:
 
 ## In storage, on its way or being made.
 func is_supplied(item: String) -> bool:
-	return have(item) > 0 or int(carried.get(item, 0)) > 0 or not makers(item).is_empty() or not diggers(item).is_empty()
+	if have(item) > 0 or int(carried.get(item, 0)) > 0:
+		return true
+	return not is_shut(item) and (not makers(item).is_empty() or not diggers(item).is_empty())
 
 
 ## What an extractor blueprint will dig.
@@ -370,11 +444,11 @@ func givers(item: String) -> Array:
 	return holders(item) + (diggers(item) + makers(item)).filter(func(b: Building) -> bool: return open_port(b, "out", "belt") >= 0)
 
 
-## Stores with some of an item, the fullest first.
+## Stores with some of an item that the crew may take, the fullest first.
 func holders(item: String) -> Array:
 	var out: Array = []
 	for c in World.STORAGE_CLASSES:
-		out.append_array(built(c).filter(func(b: Building) -> bool: return int(b.inv.get(item, 0)) > 0))
+		out.append_array(built(c).filter(func(b: Building) -> bool: return int(b.inv.get(item, 0)) > 0 and gives(b, item)))
 	out.sort_custom(func(x: Building, y: Building) -> bool: return int(x.inv[item]) > int(y.inv[item]))
 	return out
 
@@ -383,9 +457,19 @@ func can_fetch(item: String, to: Building) -> bool:
 	return holders(item).any(func(b: Building) -> bool: return _close(b.centre(), to.centre()))
 
 
-## Stores within reach of a building, those with room for `item` only.
+## Stores within reach of a building that have room for `item` and that the crew may fill.
 func stores_by(b: Building, item: String) -> Array:
-	return built("storage").filter(func(s: Building) -> bool: return _close(s.centre(), b.centre()) and World.room_in(s, item) > 0)
+	return built("storage").filter(func(s: Building) -> bool: return _close(s.centre(), b.centre()) and World.room_in(s, item) > 0 and takes(s, item))
+
+
+## The nearest store with room for an item that only lacks the player's leave for the crew to use it, or null.
+func closed_with_room(item: String, near: Vector2, within: float = INF) -> Building:
+	var best: Building = null
+	for b in built("storage"):
+		var d: float = b.centre().distance_to(near)
+		if World.room_in(b, item) > 0 and not takes(b, item) and d <= within and (best == null or d < best.centre().distance_to(near)):
+			best = b
+	return best
 
 
 ## Where a machine that lacks something would have all it takes in reach of the crew, or NONE.
@@ -422,7 +506,7 @@ func fed_spot(def_id: String, near: Vector2i, recipe_id: String, inputs: Array) 
 	var ends: Array = []
 	for item in Defs.recipes.get(recipe_id, {}).get("out", {}):
 		if not is_fluid(item):
-			ends.append(built("storage").filter(func(s: Building) -> bool: return World.room_in(s, item) > 0).map(where))
+			ends.append(built("storage").filter(func(s: Building) -> bool: return World.room_in(s, item) > 0 and takes(s, item)).map(where))
 	if groups.is_empty():
 		return free_spot(def_id, near)
 	for wanted in [groups + ends, groups]:

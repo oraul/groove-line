@@ -65,10 +65,11 @@ func _init(facts: Facts) -> void:
 ##   tier, elevator             which page of Goals
 ##   act                        the player can do this now; false when it only takes time
 ##   blocked                    not possible at present, only an explanation
+##   stuck                      blocked for good: what is needed for it needs itself, so something has to be given up
 ##   cap                        seconds after which an optional step gives up, 0 for never
 static func make(id: String, title: String, text: String, more: Dictionary = {}) -> Dictionary:
 	var s := {"id": id, "title": title, "text": text, "hint": "", "target_cell": NONE, "sheet": "", "def_id": "", "building": 0, "item": "",
-		"ends": [], "tier": -1, "elevator": false, "act": true, "blocked": false, "cap": 0.0, "urgent": false}
+		"ends": [], "tier": -1, "elevator": false, "act": true, "blocked": false, "stuck": false, "cap": 0.0, "urgent": false}
 	s.merge(more, true)
 	return s
 
@@ -101,7 +102,8 @@ func gather(cost: Dictionary, why: String, seen: Dictionary = {}, brought: Dicti
 				s["hint"] = hint
 			return s
 		if not s.is_empty():
-			stuck = s
+			if stuck.is_empty() or s["stuck"]:
+				stuck = s
 		elif not f.is_supplied(item):
 			queued = _wait_for(item, hint)
 		else:
@@ -111,12 +113,13 @@ func gather(cost: Dictionary, why: String, seen: Dictionary = {}, brought: Dicti
 			if share < least:
 				least = share
 				wait = _wait_for(item, hint)
-	if not wait.is_empty():
+	if not wait.is_empty() and not stuck.get("stuck", false):
 		_waited[why] = wait["id"].trim_prefix("wait:")
 		var more := _more(wait["id"].trim_prefix("wait:"), wait["hint"])
 		if usable(more):
 			return more
-	for w in [wait, stuck, queued]:
+	# Parts that will never come are more pressing than those that are being made.
+	for w in ([stuck, wait, queued] if stuck.get("stuck", false) else [wait, stuck, queued]):
 		if not w.is_empty():
 			return w
 	return {}
@@ -372,7 +375,7 @@ func milestone(id: String, seen: Dictionary = {}) -> Dictionary:
 	if not s.is_empty():
 		return s
 	return make("deliver:" + id, "Parts for %s" % m["name"], "The crew carries the last parts to the hub. %s is reached when all are there." % m["name"],
-		{"act": false, "target_cell": f.home(), "hint": "Still to come: %s" % Words.amounts(progress.missing(id))})
+		{"act": false, "target_cell": f.home(), "hint": "Building sites come first" if progress.held_back() else "Still to come: %s" % Words.amounts(progress.missing(id))})
 
 
 ## What to do about something that a later milestone unlocks.
@@ -407,12 +410,16 @@ static func milestone_where(test: Callable) -> String:
 ## `seen` holds what was found for each item in this round, so the second machine that lacks an ore hears the same.
 func source(item: String, need: int = 1, seen: Dictionary = {}) -> Dictionary:
 	if not seen.has(item):
-		seen[item] = {}
+		# Whoever asks for it on the way to it goes round in a circle.
+		seen[item] = make("circle:" + item, "No %s left" % Words.many(item),
+			"Nobody can make %s yet. Remove something you do not need to get its parts back." % Words.many(item), {"act": false, "blocked": true, "stuck": true})
 		seen[item] = _source(item, need, seen)
 	return seen[item]
 
 
 func _source(item: String, need: int, seen: Dictionary) -> Dictionary:
+	if f.is_shut(item, need):
+		return open_store(item)
 	var first := {}
 	for b in f.makers(item):
 		var s := _feed(b, seen)
@@ -446,6 +453,46 @@ func _source(item: String, need: int, seen: Dictionary) -> Dictionary:
 		return m.get("recipes", []).any(func(r: String) -> bool: return Defs.recipes.get(r, {}).get("out", {}).has(item))), seen)
 
 
+## All there is of an item lies in a store that the player keeps the crew out of.
+func open_store(item: String) -> Dictionary:
+	var b := f.shut_store(item)
+	return make("open:%d" % b.id, "The crew needs the %s" % Words.many(item),
+		"The %s %s in %s the crew may not empty. Tap it and let the crew use it." % [Words.many(item), Words.is_are(item), Words.a_thing(b.def_id)],
+		{"target_cell": Vector2i(b.centre()), "building": b.id})
+
+
+## A store has room for an item, but the crew may not use it.
+func let_in(b: Building, item: String) -> Dictionary:
+	return make("open:%d" % b.id, "No place for the %s" % Words.many(item),
+		"The marked %s has room for the %s, but the crew may not use it. Tap it and let the crew use it." % [Words.thing(b.def_id), Words.many(item)],
+		{"target_cell": Vector2i(b.centre()), "building": b.id})
+
+
+## Parts for a piece are used up and more cannot be made without that very piece: take something down.
+func salvage(item: String, need: int, def_id: String) -> Dictionary:
+	var many := Words.many(item)
+	var title := "Get %s for the %s" % [many, Words.thing(def_id)]
+	if f.have(item) + f.coming_back(item) >= need and f.coming_back(item) > 0:
+		return make("salvage:wait", title, "The crew takes down what you marked and brings the %s back." % many, {"act": false})
+	var b := f.spare_piece(item, def_id)
+	if b == null:
+		return {}
+	return make("salvage:%d" % b.id, title,
+		("Too few %s, and nobody can make more yet. Use Remove on the marked %s to get its parts back." if b.built \
+			else "Not enough %s for all your plans. Use Remove on the marked %s for now.") % [many, Words.thing(b.def_id)],
+		{"target_cell": Vector2i(b.centre())})
+
+
+## The same for the first of several parts that has something to be got from. {} when there is none.
+func _salvage_any(cost: Dictionary, def_id: String) -> Dictionary:
+	for item in cost:
+		if f.have(item) < int(cost[item]) and not Facts.is_fluid(item):
+			var s := salvage(item, int(cost[item]), def_id)
+			if not s.is_empty():
+				return s
+	return {}
+
+
 ## What a machine with a recipe is short of.
 func _feed(b: Building, seen: Dictionary) -> Dictionary:
 	var need: Dictionary = Defs.recipes[b.recipe]["in"]
@@ -454,6 +501,9 @@ func _feed(b: Building, seen: Dictionary) -> Dictionary:
 		var near := not _apart(b, item)
 		var by_hand := Facts.open_port(b, "in", "belt") >= 0 and f.have(item) >= int(need[item]) and near
 		if int(b.inbuf.get(item, 0)) >= int(need[item]) or by_hand:
+			continue
+		# A belt brings it from a store that is closed to the crew.
+		if Facts.open_port(b, "in", "belt") < 0 and f.is_shut(item, int(need[item])):
 			continue
 		var s := source(item, int(need[item]), seen)
 		if not s.is_empty():
@@ -499,7 +549,7 @@ func _closer(b: Building, item: String) -> Dictionary:
 	if spot == NONE or not Move.check(b, spot, 0, 0)["ok"]:
 		return {}
 	return make("move:%d" % b.id, "Move the %s closer" % Words.thing(b.def_id),
-		"The crew does not carry the %s that far. Tap the %s, choose Move and put it on the marked spot, which costs nothing." % [Words.many(item), Words.thing(b.def_id)],
+		"The %s %s too far away to carry. Tap the %s, then Move, and put it on the marked spot." % [Words.many(item), Words.is_are(item), Words.thing(b.def_id)],
 		{"target_cell": spot, "building": b.id, "def_id": b.def_id, "lift": true})
 
 
@@ -584,7 +634,7 @@ func _jam(b: Building, item: String) -> Dictionary:
 	if Sim.time - float(_stuck[b.id]) < FAR_FOR:
 		return {}
 	return make("jam:%d" % b.id, "The %s cannot get rid of its %s" % [Words.thing(b.def_id), Words.many(item)],
-		"The %s at the end of its belt is full. Use Remove on the marked piece of the belt, and the crew carries them where there is room." % Words.thing(end.def_id),
+		"The %s at the end of its belt is full. Use Remove on the marked piece, and the crew carries them." % Words.thing(end.def_id),
 		{"target_cell": first})
 
 
@@ -597,6 +647,9 @@ func _empty(b: Building, item: String) -> Dictionary:
 	var site := f.site_where(here)
 	if site != null:
 		return {}
+	var closed := f.closed_with_room(item, b.centre(), Facts.NEAR)
+	if closed != null:
+		return let_in(closed, item)
 	var defs := Facts.stores_for(item)
 	if defs.is_empty():
 		return {}
@@ -742,6 +795,10 @@ func place(def_id: String, because: String, spot: Vector2i, seen: Dictionary, ti
 	var def: Dictionary = Defs.buildings[def_id]
 	if not f.can_order(def["cost"]):
 		var parts := gather(def["cost"], Words.a_thing(def_id), seen)
+		if parts.get("stuck", false):
+			var back := _salvage_any(def["cost"], def_id)
+			if not back.is_empty():
+				return back
 		if not parts.is_empty():
 			if parts["id"].begins_with("wait:"):
 				parts["title"] = "Save up for %s" % Words.a_thing(def_id)
@@ -766,15 +823,30 @@ func ensure(def_id: String, because: String, spot: Vector2i, title: String = "")
 
 ## A blueprint: say what the crew is doing, or get the parts it lacks.
 func site_step(b: Building, seen: Dictionary = {}) -> Dictionary:
+	var lost := {}
 	for item in b.wants:
 		if not f.is_supplied(item):
 			var s := source(item, int(b.wants[item]), seen)
-			if usable(s):
+			if not s.is_empty():
+				s = s.duplicate()
 				s["hint"] = "The %s waits for %s" % [Words.thing(b.def_id), Words.amount(item, int(b.wants[item]))]
+			if usable(s):
 				return s
+			if not s.is_empty() and lost.is_empty():
+				lost = salvage(item, int(b.wants[item]), b.def_id) if s["stuck"] else {}
+				if lost.is_empty():
+					lost = make("parts:" + b.def_id, "The %s waits for %s" % [Words.thing(b.def_id), Words.many(item)],
+						"Nobody can make %s yet. Remove something you do not need to get its parts back." % Words.many(item),
+						{"target_cell": Vector2i(b.centre()), "act": false, "blocked": true, "stuck": s["stuck"]})
+				lost["hint"] = s["hint"]
+	if not lost.is_empty():
+		return lost
 	var crew := Sim.sys("crew")
+	if f.cut_off(b):
+		return make("reach:%d" % b.id, "Nobody can get to the %s" % Words.thing(b.def_id),
+			"The crew finds no way to the marked plan. Clear one, or move the plan to open ground.", {"target_cell": Vector2i(b.centre()), "building": b.id})
 	return make("build:" + b.def_id, "The crew is building %s" % Words.a_thing(b.def_id),
-		"Astronauts carry the parts over and put it together on their own. You only need to wait a moment.",
+		"The crew carries the parts over and puts it together on its own.",
 		{"hint": crew.site_status(b).trim_suffix(".") if crew != null and crew.has_method("site_status") else "",
 			"target_cell": Vector2i(b.centre()), "act": false})
 
@@ -820,7 +892,7 @@ func link(def_id: String, from: Building, to: Building, title: String, because: 
 	var route := _route(def_id, from, to)
 	if route.is_empty():
 		return make("noway:%d:%d" % [from.id, to.id], "No way for a %s" % Words.thing(def_id),
-			"There is no room for a %s from the %s to the %s. Tap the %s, use Remove, and build it again where the ground is free." % [
+			"No %s fits between the %s and the %s. Move the %s to open ground." % [
 				Words.thing(def_id), Words.thing(from.def_id), Words.thing(to.def_id), Words.thing(to.def_id)],
 			{"target_cell": Vector2i(to.centre()), "building": to.id, "act": false, "blocked": kind == "belt"})
 	# Tapping the buildings themselves lets the route meet their ports the right way round. One whose side is

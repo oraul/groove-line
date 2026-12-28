@@ -13,32 +13,21 @@ const WELCOME := [
 ]
 ## The signs above buildings: [painter in Marks, what it means].
 const SIGNS := [
-	["blocked", "Red, stacked bars: stopped, because its output is full. Take the goods away or use them up."],
-	["starved", "Amber, with an item: it waits for that item."],
-	["question", "Blue question mark: tap it and choose what to make."],
-	["bolt", "A bolt: no power, so it runs slowly."],
+	["blocked", "Its output is full"],
+	["starved", "Waits for this item"],
+	["question", "Choose what it makes"],
+	["bolt", "No power, so it is slow"],
 ]
 const HELP := [
-	["finger", "Drag to move the map. Pinch to zoom. Tap to look at something."],
-	["build", "Build: pick a piece, drag its outline, turn it, then confirm. Green fits, red does not."],
-	["line", "Belts, pipes and cables: tap the start, tap the end, then confirm the route."],
-	["right", "Blue marks are where goods go into a machine, orange where they come out."],
-	["build", "On the card of a building, Move takes it somewhere else with all that is in it, and Copy places another one set up the same way."],
-	["area", "Floors fill the area between two taps."],
-	["single", "With a tool in hand, use two fingers to move the map."],
-	["crew", "The crew finds work on its own. Tap an astronaut to check on them or send them somewhere."],
-	["stock", "Goods go into the storage you build. The hub takes only the parts for a milestone. Stores near the work save long walks. Stock lists it all."],
-	["stock", "Production, at the top of Stock, shows what is made and used each minute. Red means more is used than made."],
-	["bottle", "Water goes from a pump through pipes to a still, which fills bottles. The crew brings them to the canteen."],
-	["cup", "Astronauts walk into the canteen to eat and drink. Until there is one they help themselves from the hub and from storage."],
-	["bed", "They sleep in a habitat. Little heads above a roof show who is inside."],
-	["hat", "Roles: tap an astronaut and choose what they do first, such as building or carrying. They still help with everything else."],
-	["pack", "Gear: make carry frames, tool belts and boots in machines. The crew puts them on at the gear locker. Tap an astronaut to choose who wears what."],
-	["finger", "Tap Help on the card of a miner or machine to make it run faster for a moment."],
-	["scan", "Scan finds deposits near an astronaut. Miners must stand on one."],
-	["note", "Songbook, in the menu and on the card of a music circle: write songs of your own. The band plays them."],
-	["goals", "Start a milestone in Goals and the crew brings its parts to the hub."],
-	["pause", "You can place blueprints while the game is paused."],
+	["finger", "Drag to look around, pinch to zoom, tap anything to see its card."],
+	["build", "Place plans in Build and the crew does the work. For a belt, tap both ends."],
+	["right", "Goods go in at blue marks and come out at orange ones."],
+	["goals", "Start milestones in Goals. The crew carries their parts to the hub."],
+	["stock", "Build stores close to the work. Tap one to choose what goes in."],
+	["bottle", "The crew needs water, food and beds. Crew shows what is missing."],
+	["bolt", "After the milestone Power, machines need a cable from a power plant."],
+	["scan", "Scan finds ore near an astronaut. Send one into the dark land to see more of it."],
+	["note", "A crusher turns spare goods into tickets. A music circle plays the songs you write."],
 ]
 
 ## One of the signs that stand above buildings on the map.
@@ -123,11 +112,11 @@ func _gap(col: Control, px: float) -> void:
 	col.add_child(c)
 
 
-func _points(col: Control, list: Array) -> void:
+func _points(col: Control, list: Array, px: int = Kit.BODY) -> void:
 	for p in list:
 		var line := Kit.row(18)
 		line.add_child(p[0] if p[0] is Control else Kit.Icon.new(p[0], 46, Kit.ACCENT))
-		var l := Kit.label(p[1], Kit.BODY, Kit.TEXT, true)
+		var l := Kit.label(p[1], px, Kit.TEXT, true)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line.add_child(l)
 		col.add_child(line)
@@ -221,13 +210,20 @@ func _new_colony() -> void:
 func help() -> void:
 	var col := _open("help")
 	_heading(col, "How to play")
-	# Too much for one screen: the list scrolls, the button stays.
+	# On a small screen the list scrolls and the button stays.
 	var list := Kit.column(14)
-	_points(list, HELP)
-	_heading(list, "Signs above buildings", 30)
-	_points(list, SIGNS.map(func(s: Array) -> Array: return [Sign.new(s[0]), s[1]]))
+	_points(list, HELP, 26)
+	_heading(list, "Signs above buildings", 28)
+	for i in range(0, SIGNS.size(), 2):
+		var pair := Kit.row(12)
+		for s in SIGNS.slice(i, i + 2):
+			var half := Kit.column(0)
+			half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_points(half, [[Sign.new(s[0]), s[1]]], 26)
+			pair.add_child(half)
+		list.add_child(pair)
 	var scroll := Kit.scroller(list)
-	scroll.custom_minimum_size.y = minf(960.0, hud.size.y * 0.75) if hud != null else 960.0
+	scroll.custom_minimum_size.y = minf(980.0, hud.size.y * 0.765) if hud != null else 980.0
 	col.add_child(scroll)
 	_gap(col, 4)
 	col.add_child(Kit.button("Back", menu, "Primary"))
