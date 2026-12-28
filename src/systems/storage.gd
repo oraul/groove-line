@@ -184,11 +184,11 @@ func _describe_storage(b: Building) -> String:
 	if b.data.get("clearing", false):
 		out.append(_moving(b) if not b.inv.is_empty() else "Empty and closed. Remove it, or let goods in again.")
 	elif not World.brings_to(b) and not World.hauled(b):
-		out.append("The crew leaves this store alone; only belts use it.")
+		out.append("The crew leaves this store alone, except to eat and drink; only belts use it.")
 	elif not World.brings_to(b):
 		out.append("The crew only takes goods from here. Belts can still fill it.")
 	elif not World.hauled(b):
-		out.append("The crew only brings goods here. Belts can still take them.")
+		out.append("The crew only brings goods here, and takes food and water. Belts can still take them.")
 	elif World.on_belt(b) and b.data.get("filter", []).is_empty():
 		out.append("Belts use this one, so the crew brings nothing. Choose items below to let them.")
 	if not World.strays(b).is_empty() and not b.data.get("clearing", false):

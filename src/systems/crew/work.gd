@@ -244,8 +244,9 @@ func _promised(book: Dictionary, b: Building, item: String) -> int:
 
 
 func available(b: Building, item: String) -> int:
-	# With hauling off nothing leaves a store by hand, except what its choice of items leaves out.
-	if b.cls() == "storage" and not World.hauled(b) and not World.strays(b).has(item):
+	# With hauling off nothing leaves a store by hand, except what its choice of items leaves out, and water and
+	# food: nobody goes thirsty beside a full store.
+	if b.cls() == "storage" and not World.hauled(b) and not World.strays(b).has(item) and item != WATER and not FOODS.has(item):
 		return 0
 	return int((b.outbuf if b.outbuf.has(item) else b.inv).get(item, 0)) - _promised(_out, b, item)
 
@@ -290,7 +291,7 @@ func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1, wit
 		var b: Building = stores[id]
 		if _by_belt.has(id) and not b.data.get("filter", []).has(item) or (a != null and _avoided(a, b)):
 			continue
-		if b.cls() == "storage" and not World.brings_to(b):
+		if b.cls() == "storage" and not World.brings_to(b) and (World.crushes(b) or not World.NEEDS.has(item)):
 			continue
 		var room := room_for(b, item)
 		if room <= 0 or b.centre().distance_to(from) > within:
@@ -898,7 +899,7 @@ func demand(b: Building) -> Dictionary:
 ## How much of what is stored the crew would bring to the hub for a milestone. What building sites lack stays for them, and so
 ## do water and food for KEEP_DAYS days. Below 0 there is not even enough for that.
 func to_spare(item: String) -> int:
-	var n: int = World.stock(item) - int(_sites_ask.get(item, 0))
+	var n: int = World.stock_free(item) - int(_sites_ask.get(item, 0))
 	if item == WATER or FOODS.has(item):
 		n = mini(n, _larder(item))
 	return n
@@ -921,12 +922,12 @@ func spared(b: Building, item: String) -> bool:
 		return false
 	var least := 1 << 30
 	for p in Defs.recipes[b.recipe]["out"]:
-		var have := World.stock(p)
+		var have := World.stock_free(p)
 		if have < int(_asked.get(p, 0)):
 			return false
 		least = mini(least, have)
 	# With little storage an item may never pile up beyond its share.
-	return least >= SPARE_FROM and World.stock(item) < mini(mini(least, SPARE_TO), share(item) - CARRY)
+	return least >= SPARE_FROM and World.stock_free(item) < mini(mini(least, SPARE_TO), share(item) - CARRY)
 
 
 ## With less than this at hand a building is supplied at once; with more it waits until a full load fits.
@@ -1165,7 +1166,7 @@ func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
 			if d < best_d and int(demand(c).get(item, 0)) >= n and hand_fed(c):
 				dest = c; best_d = d
 		if dest == null:
-			if World.stock(item) >= share(item):
+			if World.stock_free(item) >= share(item):
 				_plenty[item] = World.tick
 				continue
 			dest = _drop_off(item, b.centre(), a, n, far)

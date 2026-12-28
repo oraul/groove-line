@@ -425,6 +425,10 @@ func _stamp(b: Building, value: int) -> void:
 # ---------------------------------------------------------------- items in and out of buildings
 
 ## Whether a building would take one `item` right now (from a belt, a pipe or an astronaut).
+## What the crew eats and drinks: no switch on a store keeps it from them, and no crusher takes it.
+const NEEDS := ["drinking_water", "ration", "meal"]
+
+
 func accepts(b: Building, item: String) -> bool:
 	if int(b.wants.get(item, 0)) > 0:
 		return true
@@ -439,6 +443,9 @@ func accepts(b: Building, item: String) -> bool:
 			if k != item and int(b.inv[k]) > 0:
 				return false
 		return true
+	if crushes(b) and NEEDS.has(item):
+		# Nobody grinds up what the crew lives on.
+		return false
 	if STORAGE_CLASSES.has(c):
 		return room_in(b, item) > 0
 	if b.def.get("params", {}).get("stores", false):
@@ -608,6 +615,15 @@ func stock(item: String) -> int:
 	var n := 0
 	for b in _storages():
 		n += int(b.inv.get(item, 0))
+	return n
+
+
+## What the crew may fetch of an item: stock without stores the player has shut for taking out.
+func stock_free(item: String) -> int:
+	var n := 0
+	for b in _storages():
+		if b.cls() != "storage" or hauled(b):
+			n += int(b.inv.get(item, 0))
 	return n
 
 

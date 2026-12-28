@@ -661,6 +661,9 @@ func load_state(d: Dictionary) -> void:
 		cabin = clampi(cabin, 0, cabins_of(Defs.elevator[section]) - 1)
 	orbit.restore(d.get("orbit", {}))
 	_find_elevator()
+	if _elevator != null:
+		# What it asks for is worked out anew: an order may have grown since the game was saved.
+		_elevator.data.erase("order")
 	_restore_order(d.get("collecting", ""))
 
 
