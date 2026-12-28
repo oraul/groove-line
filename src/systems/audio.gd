@@ -81,6 +81,8 @@ var _clock: float = 0.0
 var _session: Array = []
 var _session_next: int = 0
 var _session_clock: float = 0.0
+## Goes on while the game is paused: the player listens to a song they are writing.
+var _session_paused_too: bool = false
 var _muted: bool = false
 ## False until the browser allows sound.
 var _awake: bool = true
@@ -226,13 +228,14 @@ func _add_notes(list: Array, lead: float) -> void:
 
 
 ## Plays one phrase of the crew's band: notes as from Score.build, sorted. The elevator goes first. False when
-## nothing will be heard.
-func play_session(notes: Array) -> bool:
+## nothing will be heard. `at`: seconds into the phrase to start from. `paused_too`: also while the game is paused.
+func play_session(notes: Array, at: float = -0.15, paused_too: bool = false) -> bool:
 	if _muted or not _awake or notes_waiting() > 0:
 		return false
 	_session = notes
 	_session_next = 0
-	_session_clock = -0.15
+	_session_clock = at
+	_session_paused_too = paused_too
 	return true
 
 
@@ -334,7 +337,7 @@ func _advance(dt: float) -> void:
 func _advance_session(dt: float) -> void:
 	if session_waiting() <= 0:
 		return
-	if Sim.speed == 0:
+	if Sim.speed == 0 and not _session_paused_too:
 		stop_session()
 		return
 	_session_clock += dt

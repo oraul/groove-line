@@ -1,8 +1,9 @@
 extends Control
-## Full-screen dialogs: welcome, menu, how to play, starting over and the ending. The game is paused
+## Full-screen dialogs: welcome, menu, how to play, the songbook, starting over and the ending. The game is paused
 ## while one is open.
 
 const Kit := preload("res://src/ui/kit.gd")
+const SongbookPage := preload("res://src/ui/band/songbook_page.gd")
 const Marks := preload("res://src/systems/production/marks.gd")
 
 const WELCOME := [
@@ -35,6 +36,7 @@ const HELP := [
 	["pack", "Gear: make carry frames, tool belts and boots in machines. The crew puts them on at the gear locker. Tap an astronaut to choose who wears what."],
 	["finger", "Tap Help on the card of a miner or machine to make it run faster for a moment."],
 	["scan", "Scan finds deposits near an astronaut. Miners must stand on one."],
+	["note", "Songbook, in the menu and on the card of a music circle: write songs of your own. The band plays them."],
 	["goals", "Goals lists what to deliver next and what it unlocks."],
 	["pause", "You can place blueprints while the game is paused."],
 ]
@@ -99,6 +101,10 @@ func _open(what: String) -> VBoxContainer:
 	current = what
 	visible = true
 	Kit.clear(_panel)
+	# The songbook needs all the width there is.
+	var wide := what == "songbook"
+	_panel.add_theme_stylebox_override("panel", Kit.box(Color(Kit.PANEL, 1.0) if wide else Kit.PANEL, 30, SongbookPage.PAD if wide else 30))
+	_panel.custom_minimum_size.x = SongbookPage.WIDTH + 2.0 * SongbookPage.PAD if wide else 640.0
 	var col := Kit.column(16)
 	_panel.add_child(col)
 	return col
@@ -147,7 +153,13 @@ func menu() -> void:
 	_gap(col, 4)
 	col.add_child(Kit.button("Resume", close, "Primary"))
 	col.add_child(Kit.button("Save now", _save))
-	col.add_child(Kit.button("How to play", help))
+	var both := Kit.row(16)
+	both.add_child(Kit.button("How to play", help))
+	if Sim.sys("band") != null:
+		both.add_child(Kit.button("Songbook", songbook))
+	for b in both.get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(both)
 	var fx := Sim.sys("fx")
 	var audio := Sim.sys("audio")
 	var crew := Sim.sys("crew")
@@ -160,6 +172,11 @@ func menu() -> void:
 	if crew != null and crew.get("bubbles") != null:
 		_switch(col, "Speech bubbles", crew.bubbles, func() -> void: crew.bubbles = not crew.bubbles)
 	col.add_child(Kit.button("New colony", _ask_new.bind(1)))
+
+
+## The list of tunes and songs, or the workshop of one song of the player.
+func songbook(song: int = -1) -> void:
+	_open("songbook").add_child(SongbookPage.new(hud, song))
 
 
 func _save() -> void:

@@ -1,6 +1,7 @@
 extends Node
 ## The crew's music: whose instrument is whose (band/owners.gd), evenings at the music circle (band/sessions.gd),
-## what they play (band/arranger.gd, texts and patterns in src/data/band_music.gd) and how it looks
+## what they play (band/arranger.gd, texts and patterns in src/data/band_music.gd), the songs the player writes
+## (band/songbook.gd, made into notes by band/songwriter.gd, heard in the workshop through band/preview.gd) and how it looks
 ## (band/painter.gd, band/shapes.gd). Runs buildings of class "music_spot", params {players, radius}: how many
 ## can play, and how many cells away others sit down to listen.
 ##
@@ -13,6 +14,8 @@ signal session_ended(kind: String, done: bool)
 const Owners := preload("res://src/systems/band/owners.gd")
 const Sessions := preload("res://src/systems/band/sessions.gd")
 const Orbit := preload("res://src/systems/band/orbit.gd")
+const Songbook := preload("res://src/systems/band/songbook.gd")
+const Preview := preload("res://src/systems/band/preview.gd")
 const Painter := preload("res://src/systems/band/painter.gd")
 const Instruments := preload("res://src/data/instruments.gd")
 const Music := preload("res://src/data/band_music.gd")
@@ -21,11 +24,15 @@ const Beds := preload("res://src/systems/audio/beds.gd")
 const SPOT := "music_spot"
 ## Cells beyond the edge of the screen over which the music fades out.
 const FADE := 12.0
+## A circle where this is chosen, or nothing, plays all tunes and songs in turn.
+const IN_TURN := -2
 
 var owners := Owners.new(self)
 var sessions := Sessions.new(self)
 var orbit := Orbit.new(self)
 var painter := Painter.new(self)
+var songs := Songbook.new(self)
+var preview := Preview.new(self)
 ## Id -> Building, the built places to play.
 var spots: Dictionary = {}
 ## What happened once: "own", "session", "radio", "record".
@@ -58,6 +65,8 @@ func _listen() -> void:
 func _clear() -> void:
 	sessions.clear()
 	owners.clear()
+	songs.clear()
+	preview.stop()
 	spots.clear()
 	orbit.record_until = 0.0
 	for d in [told, seen_items, welcomed, concerts]:
@@ -195,7 +204,10 @@ func describe(b: Building) -> String:
 	else:
 		lines.append(_band_text(b))
 		lines.append(_next_text())
-	lines.append("Tune: %s." % tune_name(int(b.data.get("tune", -1))))
+	var tune_now := int(b.data.get("tune", IN_TURN))
+	if sessions.on() and sessions.now["b"] == b:
+		tune_now = int(sessions.now["tune"])
+	lines.append("Tune: %s." % tune_name(tune_now if songs.all().has(tune_now) else IN_TURN))
 	if _hums():
 		lines.append("Still humming: everyone works a little faster.")
 	return "\n".join(lines.filter(func(l: String) -> bool: return l != ""))
@@ -242,7 +254,7 @@ func actions(b: Building) -> Array:
 	if not sessions.on() and _anything_to_play() and sessions.block() == "" and sessions.wait() <= 0.0:
 		out.append({"id": "band_play", "label": "Play now"})
 	out.append({"id": "band_name", "label": "Another name"})
-	if tunes().size() > 1:
+	if songs.all().size() > 1:
 		out.append({"id": "band_tune", "label": "Next tune"})
 	return out
 
@@ -256,8 +268,8 @@ func do_action(b: Building, id: String) -> void:
 			var n: int = crew().astronauts.filter(func(a: Object) -> bool: return a.alive and Owners.item_of(a) != "").size()
 			_name(b, int(b.data.get("name_at", 0)) + 1, mini(n, int(b.def["params"].get("players", 4))))
 		"band_tune":
-			var all := tunes()
-			b.data["tune"] = all[(all.find(int(b.data.get("tune", -1))) + 1) % all.size()]
+			var all := [IN_TURN] + songs.all()
+			b.data["tune"] = all[(all.find(int(b.data.get("tune", IN_TURN))) + 1) % all.size()]
 
 
 func _name(b: Building, i: int, players: int) -> void:
@@ -276,7 +288,8 @@ func check_name(b: Building, players: int) -> void:
 
 # ---------------------------------------------------------------- tunes and sound
 
-## Elevator entries whose phrase the band knows, and -1 for the evening tune.
+## The tunes that come with the game: elevator entries whose phrase the band knows, and -1 for the evening tune.
+## The songs of the player have ids of their own from Songbook.FIRST_ID up; songs.all() has both.
 func tunes() -> Array:
 	var progress := Sim.sys("progress")
 	var done := int(progress.get("section")) if progress != null and progress.get("section") != null else 0
@@ -284,15 +297,18 @@ func tunes() -> Array:
 
 
 func can_play(i: int) -> bool:
-	return tunes().has(i)
+	return songs.all().has(i)
 
 
 func tune(i: int) -> Array:
-	return Defs.elevator[i]["phrase"] if i >= 0 and can_play(i) else Music.EVENING
+	return Defs.elevator[i]["phrase"] if i >= 0 and tunes().has(i) else Music.EVENING
 
 
-static func tune_name(i: int) -> String:
-	return Music.FROM_SHIPMENTS.get(i, Music.EVENING_NAME)
+func tune_name(i: int) -> String:
+	if i == IN_TURN:
+		return "all in turn" if songs.all().size() > 1 else Music.EVENING_NAME
+	var song := songs.find(i)
+	return song["name"] if not song.is_empty() else Music.FROM_SHIPMENTS.get(i, Music.EVENING_NAME)
 
 
 ## 0 (cannot be heard) to 1, by where the player looks.
@@ -380,11 +396,13 @@ func paint_on(ci: CanvasItem, view: WorldView, a: Object, feet: Vector2, front: 
 
 func save_state() -> Dictionary:
 	return {"sessions": sessions.save(), "told": told.duplicate(), "seen": seen_items.duplicate(), "welcomed": welcomed.duplicate(),
-		"concerts": concerts.keys(), "record_until": orbit.record_until}
+		"concerts": concerts.keys(), "record_until": orbit.record_until,
+		"songs": songs.save()}
 
 
 func load_state(d: Dictionary) -> void:
 	sessions.restore(d.get("sessions", {}))
+	songs.restore(d.get("songs", {}))
 	told = d.get("told", {}).duplicate()
 	seen_items = d.get("seen", {}).duplicate()
 	welcomed = d.get("welcomed", {}).duplicate()

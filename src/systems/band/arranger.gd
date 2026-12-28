@@ -69,11 +69,17 @@ static func build(players: Array, tune: Array, roll: int, empty: Array = [], str
 			_melody(out, players[i], i, tune, plain, turns.find(i))
 		elif who[i] != "":
 			_part(out, players[i], i, who[i], tune, plain)
+	return perform(out, players, roll, stretch)
+
+
+## Gives the written notes their times, by how well each player plays, and leaves out what is too much at once.
+## `slips` false: they may be late and miss a note, but never play a wrong one. `exact`: just as written.
+static func perform(out: Array, players: Array, roll: int, stretch: float, slips: bool = true, exact: bool = false) -> Array:
 	var soft := Music.MANY_DB if players.size() >= Music.MANY else 0.0
 	var played: Array = []
 	for i in players.size():
 		var mine := out.filter(func(n: Dictionary) -> bool: return n["who"] == i)
-		played.append_array(_perform(mine, players[i], roll))
+		played.append_array(mine if exact else _perform(mine, players[i], roll, slips))
 	for n in played:
 		n["db"] += soft
 		n["t"] = maxf(-0.15, n["t"] + n["beat"] * BEAT * stretch)
@@ -217,7 +223,7 @@ static func spread(p: Dictionary) -> float:
 
 
 ## Late, early, missing and wrong notes, from dice of their own.
-static func _perform(notes: Array, p: Dictionary, roll: int) -> Array:
+static func _perform(notes: Array, p: Dictionary, roll: int, slips: bool) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([roll, p["name"]])
 	# People are late in a way of their own, every evening the same.
@@ -240,7 +246,7 @@ static func _perform(notes: Array, p: Dictionary, roll: int) -> Array:
 			skip = false
 		if skip and not out.is_empty():
 			continue
-		if slip and int(n["midi"]) > 0 and n["part"] != "beat":
+		if slips and slip and int(n["midi"]) > 0 and n["part"] != "beat":
 			n["midi"] = step(n["midi"], way)
 			n["slip"] = true
 		n["t"] = clampf(off, -Music.SPREAD_TOP, Music.SPREAD_TOP)

@@ -932,6 +932,12 @@ func show_help() -> void:
 	dialog.help()
 
 
+## The tunes and songs of the band. With the id of a song of the player its workshop opens at once.
+func show_songbook(song: int = -1) -> void:
+	close_sheet()
+	dialog.songbook(song)
+
+
 func show_won() -> void:
 	end_tool()
 	close_sheet()

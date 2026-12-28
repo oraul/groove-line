@@ -83,6 +83,18 @@ static func paint(ci: CanvasItem, what: String, centre: Vector2, px: float, col:
 			line.call([15.5, 5, 15.5, 19], 3.6 * s)
 		"play":
 			fill.call([7, 4, 20, 12, 7, 20])
+		"left":
+			line.call([14.5, 5.5, 8, 12, 14.5, 18.5], 3.0 * s)
+		"stop":
+			fill.call([6.5, 6.5, 17.5, 6.5, 17.5, 17.5, 6.5, 17.5])
+		"pencil":
+			line.call([7, 17, 17, 7], 4.4 * s)
+			fill.call([3.5, 20.5, 4.6, 15.8, 8.2, 19.4])
+		"note":
+			dot.call(7.5, 17.5, 3.2)
+			dot.call(17, 15.5, 3.2)
+			line.call([10, 17.5, 10, 6, 19.4, 4, 19.4, 15.5])
+			line.call([10, 7, 19.4, 5], 3.4 * s)
 		"menu":
 			for y in [6.0, 12.0, 18.0]:
 				line.call([4, y, 20, y])

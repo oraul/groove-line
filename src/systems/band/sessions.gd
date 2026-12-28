@@ -4,7 +4,7 @@ extends RefCounted
 ## A session is a job: those who are asked let go of their work and walk to the circle, sit down, and are free
 ## again when it is over. Thirst, hunger, an order of the player, a storm or somebody collapsing come first.
 ## `now` is the one session there can be at a time, or {}:
-##   {b, kind, stage: "gather" | "play", since, phrases, phrase, next, tune, number,
+##   {b, kind, stage: "gather" | "play", since, phrases, phrase, next, tune, stretch, number,
 ##    guests: [{a, role: "player" | "listener", item, own, seat, claimed, here, part}]}
 ## Kinds: evening, called, shipment, birthday, farewell, concert. The sound follows from it and never the other way.
 
@@ -13,6 +13,7 @@ const Arranger := preload("res://src/systems/band/arranger.gd")
 const Music := preload("res://src/data/band_music.gd")
 const Instruments := preload("res://src/data/instruments.gd")
 const Owners := preload("res://src/systems/band/owners.gd")
+const Songwriter := preload("res://src/systems/band/songwriter.gd")
 
 const PHRASE_TIME := Arranger.PHRASE * Arranger.BEAT
 const PHRASES := {"evening": 2, "called": 4, "shipment": 4, "birthday": 2, "farewell": 1, "concert": 8}
@@ -209,7 +210,7 @@ func start(kind: String, at: Building = null, tune: int = -2) -> bool:
 		return false
 	number += 1
 	now = {"b": b, "kind": kind, "stage": "gather", "since": Sim.time, "phrases": PHRASES[kind], "phrase": -1, "next": 0.0,
-		"tune": tune if band.can_play(tune) else int(b.data.get("tune", -1)), "number": number, "guests": guests, "for": farewells.duplicate() if kind == "farewell" else []}
+		"tune": tune if band.can_play(tune) else band.songs.choose(int(b.data.get("tune", band.IN_TURN)), number), "stretch": 1.0, "number": number, "guests": guests, "for": farewells.duplicate() if kind == "farewell" else []}
 	if kind == "called":
 		called_at = Sim.time
 	return true
@@ -450,6 +451,8 @@ func _begin() -> void:
 		_enjoy(g)
 	_bring_together(here)
 	_hum()
+	if now["kind"] != "farewell":
+		band.songs.played(int(now["tune"]))
 	_next_phrase()
 	band.told["session"] = true
 	band.session_started.emit(now["kind"])
@@ -529,12 +532,16 @@ func empty_parts() -> Array:
 
 func _next_phrase() -> void:
 	now["phrase"] = int(now["phrase"]) + 1
-	var slow := 2.0 if now["kind"] == "farewell" else 1.0
+	var plain: bool = now["kind"] == "farewell"
+	# A song of the player that is gone or empty by now leaves them with the evening tune.
+	var song: Dictionary = {} if plain or not band.can_play(int(now["tune"])) else band.songs.find(int(now["tune"]))
+	var slow := 2.0 if plain else (Songwriter.stretch(song) if not song.is_empty() else 1.0)
+	now["stretch"] = slow
 	now["next"] = Sim.time + PHRASE_TIME * slow
 	now["from"] = Sim.time
 	var who := line_up()
 	var empty := empty_parts()
-	var parts := Arranger.parts(who, empty)
+	var parts := Arranger.parts(who, empty) if song.is_empty() else Songwriter.cast(who, Songwriter.lines_of(song), empty)
 	var here := players()
 	for i in here.size():
 		here[i]["part"] = parts[i]
@@ -542,19 +549,18 @@ func _next_phrase() -> void:
 		if parts[i] != "" and here[i]["own"]:
 			last_part[here[i]["a"].name] = parts[i]
 	if band.may_sound(now["b"]):
-		var tune: Array = band.tune(int(now["tune"]))
-		var plain: bool = now["kind"] == "farewell"
-		if plain:
-			tune = Music.EVENING
-		band.play(Arranger.build(who, tune, hash([World.seed_value, number, now["phrase"]]), empty, slow, plain))
+		var roll := hash([World.seed_value, number, now["phrase"]])
+		if not song.is_empty():
+			band.play(Songwriter.build(who, song, roll, empty))
+		else:
+			band.play(Arranger.build(who, Music.EVENING if plain else band.tune(int(now["tune"])), roll, empty, slow, plain))
 
 
 ## Beats since the phrase began, for everything that moves with the music.
 func beat() -> float:
 	if not playing():
 		return 0.0
-	var slow := 2.0 if now["kind"] == "farewell" else 1.0
-	return (Sim.time + Sim.tick_fraction() * Sim.TICK - float(now["from"])) / Arranger.BEAT / slow
+	return (Sim.time + Sim.tick_fraction() * Sim.TICK - float(now["from"])) / Arranger.BEAT / float(now["stretch"])
 
 
 func finish(done: bool) -> void:
@@ -593,7 +599,8 @@ func _tell() -> void:
 	var b: Building = now["b"]
 	var who := players().map(func(g: Dictionary) -> String:
 		return "%s %s" % [g["a"].name, "on the " + Instruments.word(g["item"]) if g["item"] != "" else "clapping"])
-	var text := "%s played: %s." % [b.data.get("name", "The band"), ", ".join(who)]
+	var song: String = band.songs.find(int(now["tune"])).get("name", "")
+	var text := "%s played%s: %s." % [b.data.get("name", "The band"), " \"%s\"" % song if song != "" else "", ", ".join(who)]
 	match now["kind"]:
 		"farewell": text = "One slow tune for %s." % ", ".join(now["for"])
 		"concert": text = "%s gave a concert, all five families of instruments together." % b.data.get("name", "The band")
