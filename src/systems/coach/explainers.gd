@@ -30,7 +30,7 @@ const TEXT := {
 	"shadow": ["The dark land", "Dark ground has not been explored and cannot be built on. Astronauts uncover it as they walk."],
 	"hop": ["Belts are no wall", "Astronauts hop over belts and other low things. Machines and walls block their way, so leave them a path."],
 	"arrivals": ["New astronauts", "With a free bed and enough food and drinking water, two astronauts offer to join. Pick one in Crew, or let anyone come."],
-	"power": ["Power", "From now on machines need power to run at full speed. Build a generator, feed it, and place power poles near the machines."],
+	"power": ["Power", "From now on machines need power to run at full speed. Build a generator, feed it, and lay a cable from it to a machine. A junction box splits a cable to feed several."],
 	"gear": ["Gear for the crew", "Machines can now make things to wear, such as carry frames. Build a gear locker, and astronauts put on what suits their role."],
 	"level": ["The second level", "Raised platforms make a floor above your belts. Stairs bring the crew up and belt lifts bring goods."],
 	"own_instrument": ["An instrument of their own", "Everyone has a favourite instrument. When storage has one to spare they take it for good, and you can also give it from their card."],

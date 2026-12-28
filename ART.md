@@ -115,7 +115,7 @@ One tile is a diamond of 130 by 65 px at zoom 1. On a phone the game is mostly s
 | 3x3 | 367 px | 200 | 367 x 292 |
 
 - Why those heights: 65 px of height hide one tile straight behind. At 100 a 1x1 machine leaves the head of an astronaut and
-  the mark behind it in sight. Only the towers may go higher (radar 150, refinery 175, power tower 158).
+  the mark behind it in sight. Only the towers may go higher (radar 150, refinery 175).
 - The base covers 94% of the footprint, so a thin line of ground stays between neighbours. Floor tiles cover 100%.
 - **No base plate**: a machine stands straight on the ground or on a foundation, which is a picture of its own. The
   importer measures the lowest part of the piece instead. A round base alone comes out about 40% too big: give such a
@@ -338,10 +338,10 @@ they are imported. The rest is packed but needs code first:
   `rocket_topB`), so the code must ask for them by their own names.
 - **Discoveries**: `src/systems/finds/painter.gd` puts scenes together from parts; it should draw one picture for each look.
 - **Rocks of one land**: add their names to the lists in `src/systems/map/look.gd`.
-- **Lights at night**: `src/systems/weather/lamps.gd` works out the top of the lamp, power tower and radar from the scale of
+- **Lights at night**: `src/systems/weather/lamps.gd` works out the top of the lamp and radar from the scale of
   the placeholder (158 and 60 px). It should ask `Marks.top_of`. Until then a new lamp would shine from above its globe.
 - **Doors**: hub and homes draw their mat a little off the middle (`shift` 0.3 in the building table). With the new doors in
   the middle of the front it should be 0.5.
-- **Colours still fixed in code**: power poles without a picture and cables (`power.gd`), doors and mats
+- **Colours still fixed in code**: cables, junction boxes and switch boxes (`power/painter.gd`), doors and mats
   (`house_signs.gd`), scaffolding (`tower.gd`), discoveries drawn in code (`finds/painter.gd`), the arrows and signs of the
   interface.

@@ -4,7 +4,7 @@ extends RefCounted
 ## carried across by hand and never pass through storage. The moved building has a new id.
 
 ## Lines are laid as routes, one piece of them is not worth moving.
-const LINES := ["belt", "pipe", "track"]
+const LINES := ["belt", "pipe", "track", "cable"]
 ## The colony stands around these; loose goods are cleared by the crew.
 const FIXED := ["hub", "elevator", "pile"]
 const CONTENTS := ["data", "inv", "inbuf", "outbuf", "wants", "delivered"]
@@ -68,6 +68,8 @@ static func _check_without(b: Building, cell: Vector2i, facing: int, level: int)
 		if level == 0:
 			if t == World.T.ROCK or (t == World.T.CLIFF and b.cls() != "stairs"):
 				return _no("Rock in the way.")
+			if World.buried_at(c) != null and not World.goes_over(def):
+				return _no("A cable runs here. Take it out first.")
 			var on := World.object_at(c)
 			if is_floor and on != null and on.def_id != World.PILE:
 				return _no("Something is already here.")

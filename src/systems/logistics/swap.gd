@@ -1,10 +1,11 @@
 extends RefCounted
 ## Puts one piece in the place of another without tearing anything down: a splitter or merger into a belt, a
-## better belt over a belt, a better miner over a miner. What rides on it, the recipe, the direction and the
+## better belt over a belt, a better miner over a miner, a junction box into a cable. What rides on it, the recipe, the direction and the
 ## contents stay. A swap is done at once, and storage pays the difference in cost.
 
 const Words := preload("res://src/systems/production/words.gd")
 const JUNCTIONS := ["splitter", "merger", "smart_splitter"]
+const BOXES := ["pole", "switch"]
 
 
 ## Whether `def_id` can take the place of `old`. A reason comes back only when the player clearly meant a swap.
@@ -26,7 +27,10 @@ static func check(def_id: String, old: Building) -> Dictionary:
 	elif JUNCTIONS.has(cls) and (was == "belt" or JUNCTIONS.has(was)):
 		if cls != "merger" and was != "splitter" and was != "smart_splitter" and feeds(old).size() > 1:
 			return {"ok": false, "reason": "Several belts join here. Pick a straight piece of belt."}
-	else:
+	elif BOXES.has(cls) and was == "cable":
+		if World.object_at(old.cell) != null:
+			return {"ok": false, "reason": "Something lies above the cable here. Pick an open piece of it."}
+	elif not (BOXES.has(cls) and BOXES.has(was)):
 		return no
 	if old.remove_marked:
 		return {"ok": false, "reason": "This one is being taken down."}
@@ -104,6 +108,9 @@ static func apply(list: Array) -> Array:
 
 static func _one(def_id: String, old: Building) -> Building:
 	var way := facing(def_id, old)
+	if old.cls() == "cable":
+		# What it was joined to means nothing to a box.
+		old.data = {}
 	var keep := {"data": old.data, "inv": old.inv, "inbuf": old.inbuf, "outbuf": old.outbuf}
 	var recipe := old.recipe
 	# Taken out first, so that leaving gives nothing back.

@@ -236,6 +236,9 @@ func _refresh_building() -> void:
 				if String(a["id"]).begins_with("recipe:"):
 					continue
 				list.append([a["id"], a["label"], "", _do_action.bind(s["obj"], b, a["id"])])
+	var below := World.buried_at(b.cell) if b.level == 0 and b.size() == Vector2i.ONE else null
+	if below != null and below != b:
+		list.append(["_below", "Cable below", "", hud.select_building.bind(below)])
 	if b.cls() == "music_spot" and b.built and Sim.sys("band") != null:
 		list.append(["_songbook", "Songbook", "", hud.show_songbook])
 	_set_buttons(list, _offers)

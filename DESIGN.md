@@ -38,7 +38,7 @@ One 300 by 300 map, five biomes, colony starts in the middle of the red plains b
 | --- | --- | --- | --- |
 | Red plains | Start | Iron, copper, limestone, a little coal, groundwater | Flat, easy to build on |
 | Canyons | 2.7 Lookout | Coal, sulfur | Narrow floors between cliffs |
-| Tar basin | 3.3 Scouting | Crude oil | Soft (rough) ground, most buildings need foundations (pipes, poles, tracks and wells do not) |
+| Tar basin | 3.3 Scouting | Crude oil | Soft (rough) ground, most buildings need foundations (pipes, cables, junction boxes, tracks and wells do not) |
 | Frost flats | 5.7 Frost expedition | Water ice, bauxite, tin ore (for brass) | Open and cold, astronauts tire faster |
 | Crystal highlands | 6.5 Rich veins | Quartz, rich deposits of every ore | Plateaus behind cliff walls with a few passes |
 
@@ -94,7 +94,7 @@ tier 8 section 5.
 | | 1.5 Bell foundry | Bell and chime recipes |
 | | 1.6 Stockroom | Storage container, gear locker, first gear (carry frame, tool belt) |
 | 2 Groundwork | 2.1 Stone | Limestone mining, concrete |
-| | 2.2 Power | Coal generator, power poles |
+| | 2.2 Power | Coal generator, cables, junction boxes |
 | | 2.3 Speed | Belt Mk2 |
 | | 2.4 Paving | Foundations, ramps, stairs, walkways |
 | | 2.5 Clean water | Water purifier, water tank |
@@ -125,7 +125,7 @@ tier 8 section 5.
 | | 6.3 Brass workshop | Trumpet, French horn, saxophone, marching set |
 | | 6.4 Rover | Rover and rover bay |
 | | 6.5 Rich veins | Miner Mk3, the crystal highlands open |
-| | 6.6 High lines | Power towers, switches |
+| | 6.6 Switches | Switch boxes for the power network |
 | 7 Electronics | 7.1 Quartz | Quartz mining, circuit printer |
 | | 7.2 Grid | Solar panels, battery bank |
 | | 7.3 Magnets | Magnets and pickups |
@@ -195,6 +195,11 @@ put a store is a decision: beside the ore, at the end of a belt, or next to the 
 
 Power: when 2.2 Power is reached the supply from the landing lasts another seven minutes (less if a grid
 that reaches every machine is already running); after that a machine without power runs at 30% speed.
+A machine has power when a cable reaches it. The player drags a cable like a belt, from a power plant to a machine. It is one
+line with two ends, buried in the ground: it runs under belts, pipes and paths, not under machines, and never crosses
+another cable. Only at a junction box can it split. Every machine shows the watts it uses and every power plant what it
+makes; all power plants on one network add up, and the cards say whether that is enough. When it is not, the newest
+machines go without first.
 
 Instruments are linked through shared parts; no instrument is an ingredient of another.
 

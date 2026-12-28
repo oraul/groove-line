@@ -79,7 +79,6 @@
   "platform": {"SW": "=SE", "NW": "=SE", "NE": "=SE"},
   "power_pole": {"SW": "=SE", "NW": "=SE", "NE": "=SE"},
   "power_switch": {"SW": "SE", "NE": "NW"},
-  "power_tower": {"SW": "=SE", "NW": "=SE", "NE": "=SE"},
   "purifier": {"SW": "SE", "NE": "NW"},
   "radar": {"SW": "SE", "NE": "NW"},
   "railing": {"SW": "SE", "NW": "=SE", "NE": "SE"},

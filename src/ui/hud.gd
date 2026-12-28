@@ -303,7 +303,7 @@ func _refresh_status() -> void:
 		var s: Dictionary = power.summary()
 		var use := float(s.get("use", 0.0))
 		var gen := float(s.get("gen", 0.0))
-		parts.append(["bolt", "%d/%d" % [roundi(use), roundi(gen)], Kit.BAD if use > gen + 0.01 else Kit.TEXT])
+		parts.append(["bolt", "%d/%d W" % [roundi(use), roundi(gen)], Kit.BAD if use > gen + 0.01 else Kit.TEXT])
 	Kit.sync(_status, parts, func() -> void:
 		for p in parts:
 			var h := Kit.row(5)
@@ -601,8 +601,17 @@ func tool_tap(cell: Vector2i, pos: Vector2 = Vector2(-1, -1)) -> void:
 	if tool == null:
 		return
 	if tool.mode == "remove" and pos.x >= 0:
-		tool.toggle_remove(building_under(pos))
-	elif tool.mode == "route" and pos.x >= 0 and World.object_at(cell, tool.level) == null:
+		var hit := building_under(pos)
+		tool.toggle_remove(hit, cell if hit == building_at(cell) else tool.NONE)
+	elif tool.mode == "route" and tool.is_cable() and pos.x >= 0 and tool.thing_on(cell) == null:
+		# A tap on the picture of something that takes power means that building, also on a platform.
+		var b := building_under(pos)
+		var at := b.cell if b != null and tool.thing_on(b.cell) == b else cell
+		if tool.confirms(at):
+			tool_confirm()
+		else:
+			tool.tap(at)
+	elif tool.mode == "route" and not tool.is_cable() and pos.x >= 0 and World.object_at(cell, tool.level) == null:
 		# A tap on the picture of a machine means the machine, though the ground there lies behind it.
 		var b := building_under(pos)
 		var at := b.cell if b != null and b.level == tool.level and not b.def["ports"].is_empty() else cell
@@ -703,10 +712,12 @@ func _fill_tool_buttons() -> void:
 
 # ---------------------------------------------------------------- selection
 
-## What stands on a cell, the raised level first, then floors.
+## What stands on a cell, the raised level first, then what is buried and floors.
 func building_at(c: Vector2i) -> Building:
 	for l in [1, 0]:
 		var b := World.object_at(c, l)
+		if b == null and l == 0:
+			b = World.buried_at(c)
 		if b == null:
 			b = World.floor_at(c, l)
 		if b != null:
@@ -726,7 +737,8 @@ func building_under(pos: Vector2) -> Building:
 	var front := World.object_at(Vector2i(cell_under(pos + Vector2(0, 38) * view.zoom).round()))
 	if front != null and front.def["height"] == "tall":
 		return front
-	return World.floor_at(Vector2i(cell_under(pos).round()))
+	var c := Vector2i(cell_under(pos).round())
+	return World.buried_at(c) if World.buried_at(c) != null else World.floor_at(c)
 
 
 func _astronaut_near(at: Vector2) -> Object:

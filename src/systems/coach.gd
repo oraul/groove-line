@@ -13,6 +13,7 @@ const Facts := preload("res://src/systems/coach/facts.gd")
 const Planner := preload("res://src/systems/coach/planner.gd")
 const Guide := preload("res://src/systems/coach/guide.gd")
 const Urgent := preload("res://src/systems/coach/urgent.gd")
+const Cables := preload("res://src/systems/coach/cables.gd")
 const Explainers := preload("res://src/systems/coach/explainers.gd")
 const Pointer := preload("res://src/systems/coach/pointer.gd")
 const Sides := preload("res://src/ui/sides.gd")
@@ -39,8 +40,9 @@ var card: Card = null
 
 var _facts := Facts.new()
 var _planner := Planner.new(_facts)
-var _guide := Guide.new(_facts, _planner)
-var _urgent := Urgent.new(_facts, _planner)
+var _cables := Cables.new(_facts, _planner)
+var _guide := Guide.new(_facts, _planner, _cables)
+var _urgent := Urgent.new(_facts, _planner, _cables)
 var _pointer := Pointer.new()
 var _step: Dictionary = {}
 var _explain: Dictionary = {}
@@ -236,7 +238,11 @@ func _with_tool(step: Dictionary) -> Dictionary:
 	step["act"] = true
 	if tool.mode == "route":
 		var ends: Array = step["ends"]
-		if tool.from == NONE:
+		if tool.is_cable() and tool.to == NONE:
+			var i := 0 if tool.from == NONE else 1
+			step["text"] = ("Tap the %s where the arrow points. The cable starts there." if i == 0 else "Now tap the %s where the arrow points. The cable ends there.") % _name_at(ends, i)
+			step["target_cell"] = NONE if ends.is_empty() else ends[i]
+		elif tool.from == NONE:
 			step["text"] = "Tap the %s where the arrow points. The line starts at its orange side, where goods come out." % _name_at(ends, 0)
 			step["target_cell"] = NONE if ends.is_empty() else ends[0]
 		elif tool.to == NONE:
@@ -258,6 +264,8 @@ func _with_tool(step: Dictionary) -> Dictionary:
 
 static func _name_at(ends: Array, i: int) -> String:
 	var b := World.object_at(ends[i]) if ends.size() > i else null
+	if b == null and ends.size() > i:
+		b = World.buried_at(ends[i])
 	return Planner.Words.thing(b.def_id) if b != null else "place"
 
 

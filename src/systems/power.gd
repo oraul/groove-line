@@ -1,17 +1,17 @@
 extends Node
-## System "power": generators, batteries, poles and switches. It decides Building.powered; the machines
+## System "power": generators, batteries, cables, junction boxes and switches. It decides Building.powered; the machines
 ## system slows down whatever is not powered. Nothing here runs until World.flags has "power_grid".
 ## When that flag comes with a milestone the supply from the landing lasts GRACE seconds longer, so there is
 ## time to build a grid; it ends early once a generator runs and everything is connected.
 ##
-## NETWORKS. Nodes are poles, switches that are on, generators and batteries. Distances are counted in
-## cells along the longer axis (1 = touching), so a range is a square of cells, a diamond on screen.
-##   Two poles join when they are within `link` of each other (the shorter of the two links counts).
-##   A pole joins a generator or battery within its `range`. Generators and batteries act as poles of
-##   range SOURCE_RANGE themselves, but have no link.
-##   A consumer (any building with def.power > 0) uses the nearest node that reaches it, preferring a
-##   network that has a generator or battery. Consumers never join two networks together.
-## Networks are rebuilt only when a node or consumer appears, disappears or is switched.
+## NETWORKS. A building has power only when a cable reaches it. The player lays cables in the ground, one line with two
+## ends each. A cable splits only at a junction box and never crosses another. All cables and boxes that hang together,
+## with the generators and batteries they end at, are one network, and what its generators make is added up. What uses
+## power and passes it on to nothing else is a consumer. The rules of joining are in power/grid.gd. `def.power` and
+## `def.gen` are watts. Networks are worked out again only when a piece appears, disappears or is switched.
+##
+## For others: way_to(b), unserved(), apart() and lay(line) find and lay the cable a building lacks (coach, tests); net_line(b) says
+## how the network of a building does; is_end(b) whether a piece of cable can be laid on from.
 ##
 ## BALANCE, once every PERIOD seconds. Fuel is burned only while something needs it, free generators go
 ## first. Batteries fill from what is left over and drain when generators fall short. If demand still
@@ -22,6 +22,7 @@ extends Node
 ## every fuel it can burn. Belts, pipes and astronauts then deliver through World.insert() as usual.
 ##
 ## State kept in Building.data:
+##   sides, tie   cables: what they are joined to, see power/grid.gd
 ##   fuel, burn   generators: the fuel now burning and the seconds left of that unit
 ##   running      generators: burning since the last balance
 ##   charge       batteries: energy stored (power units x seconds)
@@ -33,42 +34,41 @@ const Marks := preload("res://src/systems/production/marks.gd")
 
 const PERIOD := 1.0
 const GRACE := 420.0
-const SOURCE_RANGE := 3
 const FUEL_BUFFER := 8
 const ALERT_EVERY := 60.0
 const EPS := 1e-6
-## Width of the squares used to look up nearby nodes.
-const BUCKET := 8
+const Grid := preload("res://src/systems/power/grid.gd")
+const Painter := preload("res://src/systems/power/painter.gd")
+const OldPoles := preload("res://src/systems/power/old_poles.gd")
+const NONE := Vector2i(-1, -1)
 
-## The HUD sets this while the player places poles or powered buildings.
-var show_ranges := false
-
-## Each: {gens, batteries, consumers, poles: Array[Building], gen, use, need: float}
+var grid := Grid.new()
+## See Grid.networks().
 var _nets: Array = []
 var _net_of: Dictionary = {}
-var _consumers: Array[Building] = []
+var _consumers: Array = []
 var _known: Dictionary = {}
-## Building id -> [Building] poles its wires run to; each wire is stored once.
-var _wires: Dictionary = {}
-## Building id -> the pole, generator or battery a consumer is fed from.
-var _feeds: Dictionary = {}
 var _dirty := true
 var _since := 0.0
 var _last_alert := -1e9
 var _was_on := false
 ## Seconds the first supply still lasts.
 var _grace := 0.0
+## The save that was read in is from the time of the power poles.
+var _old_save := false
 
 
 ## Whether night and dust storms weaken solar panels. Tests of the grid alone switch it off.
 var use_weather: bool = true
 
 func _ready() -> void:
+	World.building_added.connect(_on_added)
 	World.building_changed.connect(_on_changed)
 	World.building_removed.connect(_on_removed)
-	# A turned building covers other cells, which may be in or out of reach of a pole.
-	World.building_moved.connect(_on_removed)
+	# A turned building covers other cells, which may touch another cable.
+	World.building_moved.connect(_on_moved)
 	World.world_reset.connect(_on_reset)
+	World.world_loaded.connect(_on_loaded)
 	_listen.call_deferred()
 
 
@@ -82,7 +82,7 @@ func _on_milestone(id: String) -> void:
 	if Defs.milestones.get(id, {}).get("flags", []).has("power_grid"):
 		_grace = GRACE
 		_was_on = false
-		World.say("power", "The first supply runs out in %d minutes. Build generators and poles." % int(GRACE / 60.0), World.start_cell)
+		World.say("power", "The first supply runs out in %d minutes. Build a generator and lay cables." % int(GRACE / 60.0), World.start_cell)
 
 
 func _on_reset() -> void:
@@ -91,48 +91,63 @@ func _on_reset() -> void:
 	_last_alert = -1e9
 	_was_on = false
 	_grace = 0.0
-	_known.clear(); _nets.clear(); _net_of.clear(); _consumers.clear(); _wires.clear(); _feeds.clear()
+	_old_save = false
+	_known.clear(); _nets.clear(); _net_of.clear(); _consumers.clear()
+	grid.reset()
+
+
+func _on_added(b: Building) -> void:
+	if Grid.matters(b):
+		grid.added(b)
+		_dirty = true
 
 
 func _on_changed(b: Building) -> void:
-	if b.built and not _known.has(b.id) and _matters(b):
+	if b.built and not _known.has(b.id) and Grid.matters(b):
 		_dirty = true
 
 
 func _on_removed(b: Building) -> void:
-	if _known.has(b.id):
+	if Grid.matters(b):
+		grid.removed(b)
 		_dirty = true
 
 
+func _on_moved(b: Building) -> void:
+	if Grid.matters(b):
+		grid.stale()
+		_dirty = true
+
+
+## A colony from the time of the power poles gets its cables laid for it, once.
+func _on_loaded() -> void:
+	_dirty = true
+	grid.stale()
+	if not _old_save:
+		return
+	_old_save = false
+	if not World.flags.get("power_grid", false):
+		return
+	var left: int = OldPoles.replace(self)
+	if left < 0:
+		return
+	var text := "Power runs through cables in the ground now. Yours have been laid for you."
+	if left > 0:
+		_grace = GRACE
+		text += " %d %s still without one. Everything has power for another %d minutes." % [left, "building is" if left == 1 else "buildings are", int(GRACE / 60.0)]
+	World.say("power", text, World.start_cell)
+
+
 func save_state() -> Dictionary:
-	return {"since": _since, "last_alert": maxf(_last_alert, -1000.0), "grace": _grace}
+	return {"since": _since, "last_alert": maxf(_last_alert, -1000.0), "grace": _grace, "cables": true}
 
 
 func load_state(d: Dictionary) -> void:
 	_since = float(d.get("since", 0.0))
 	_last_alert = float(d.get("last_alert", -1000.0))
 	_grace = float(d.get("grace", 0.0))
+	_old_save = not d.get("cables", false)
 	_dirty = true
-
-
-func _is_pole(b: Building) -> bool:
-	return b.cls() == "pole" or b.cls() == "switch"
-
-
-func _is_source(b: Building) -> bool:
-	return b.cls() == "generator" or b.cls() == "battery"
-
-
-func _is_consumer(b: Building) -> bool:
-	return float(b.def.get("power", 0.0)) > 0.0 and not _is_pole(b) and not _is_source(b)
-
-
-func _matters(b: Building) -> bool:
-	return _is_pole(b) or _is_source(b) or _is_consumer(b)
-
-
-func _is_on(b: Building) -> bool:
-	return b.cls() != "switch" or bool(b.data.get("on", true))
 
 
 func grid_active() -> bool:
@@ -141,127 +156,42 @@ func grid_active() -> bool:
 
 # ---------------------------------------------------------------- networks
 
-func _param(b: Building, key: String, fallback: int) -> int:
-	return int(b.def["params"].get(key, fallback))
-
-
-## Cells a node powers around itself.
-func range_of(b: Building) -> int:
-	return SOURCE_RANGE if _is_source(b) else _param(b, "range", 3)
-
-
-## Distance in cells between two footprints along the longer axis; 1 when they touch.
-func gap(a: Building, b: Building) -> int:
-	var sa := Iso.footprint(a.size(), a.facing)
-	var sb := Iso.footprint(b.size(), b.facing)
-	var dx := maxi(b.cell.x - (a.cell.x + sa.x - 1), a.cell.x - (b.cell.x + sb.x - 1))
-	var dy := maxi(b.cell.y - (a.cell.y + sa.y - 1), a.cell.y - (b.cell.y + sb.y - 1))
-	return maxi(0, maxi(dx, dy))
-
-
-func _bucket(c: Vector2i) -> Vector2i:
-	return Vector2i(c.x / BUCKET, c.y / BUCKET)
-
-
-## Nodes whose origin bucket touches the footprint of `b` grown by `reach` cells.
-func _near(buckets: Dictionary, b: Building, reach: int) -> Array:
-	var out: Array = []
-	var lo := _bucket((b.cell - Vector2i(reach, reach)).max(Vector2i.ZERO))
-	var hi := _bucket(b.cell + Iso.footprint(b.size(), b.facing) + Vector2i(reach, reach))
-	for y in range(lo.y, hi.y + 1):
-		for x in range(lo.x, hi.x + 1):
-			out.append_array(buckets.get(Vector2i(x, y), []))
-	return out
-
-
-func _find(parent: Dictionary, id: int) -> int:
-	while parent[id] != id:
-		parent[id] = parent[parent[id]]
-		id = parent[id]
-	return id
-
-
-func _join(parent: Dictionary, a: int, b: int) -> bool:
-	a = _find(parent, a)
-	b = _find(parent, b)
-	parent[b] = a
-	return a != b
-
-
 func _rebuild() -> void:
 	_dirty = false
-	_nets.clear(); _net_of.clear(); _consumers.clear(); _wires.clear(); _feeds.clear(); _known.clear()
-	var nodes: Array[Building] = []
-	var parent := {}
-	var buckets := {}
-	var max_link := 1
-	var max_range := SOURCE_RANGE
-	var max_size := 1
+	_known.clear()
 	for id in World.buildings:
 		var b: Building = World.buildings[id]
-		if not b.built or not _matters(b):
-			continue
-		_known[b.id] = true
-		if _is_consumer(b):
-			_consumers.append(b)
-		elif _is_on(b):
-			nodes.append(b)
-			parent[b.id] = b.id
-			var k := _bucket(b.cell)
-			if not buckets.has(k):
-				buckets[k] = []
-			buckets[k].append(b)
-			max_range = maxi(max_range, range_of(b))
-			max_size = maxi(max_size, maxi(b.size().x, b.size().y))
-			if _is_pole(b):
-				max_link = maxi(max_link, _param(b, "link", 6))
-	# Pole to pole, shortest first, so that wires form a tidy tree instead of a web.
-	var pairs: Array = []
-	for a in nodes:
-		if not _is_pole(a):
-			continue
-		var link := _param(a, "link", 6)
-		for n in _near(buckets, a, link + max_size):
-			if n.id > a.id and _is_pole(n):
-				var d := gap(a, n)
-				if d <= mini(link, _param(n, "link", 6)):
-					pairs.append([(a.centre() - n.centre()).length_squared(), a, n])
-	pairs.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
-	for p in pairs:
-		if _join(parent, p[1].id, p[2].id):
-			if not _wires.has(p[1].id): _wires[p[1].id] = []
-			if not _wires.has(p[2].id): _wires[p[2].id] = []
-			_wires[p[1].id].append([p[1], p[2]])
-			_wires[p[2].id].append([p[1], p[2]])
-	for a in nodes:
-		if _is_source(a):
-			for n in _near(buckets, a, max_range + max_size):
-				if n != a and gap(a, n) <= range_of(n):
-					_join(parent, a.id, n.id)
-	var net_at := {}
-	for n in nodes:
-		var root := _find(parent, n.id)
-		if not net_at.has(root):
-			net_at[root] = {"gens": [], "batteries": [], "consumers": [], "poles": [], "gen": 0.0, "use": 0.0, "need": 0.0}
-			_nets.append(net_at[root])
-		var net: Dictionary = net_at[root]
-		_net_of[n.id] = net
-		net["poles" if _is_pole(n) else ("gens" if n.cls() == "generator" else "batteries")].append(n)
-	for c in _consumers:
-		var best: Building = null
-		var best_score := 1 << 30
-		for n in _near(buckets, c, max_range + max_size):
-			var d := gap(c, n)
-			if d > range_of(n):
-				continue
-			var net: Dictionary = _net_of[n.id]
-			var score := d + (0 if not net["gens"].is_empty() or not net["batteries"].is_empty() else 10000)
-			if score < best_score:
-				best_score = score; best = n
-		if best != null:
-			_feeds[c.id] = best
-			_net_of[c.id] = _net_of[best.id]
-			_net_of[c.id]["consumers"].append(c)
+		if b.built and Grid.matters(b):
+			_known[b.id] = true
+	var made: Dictionary = grid.networks()
+	_nets = made["nets"]
+	_net_of = made["of"]
+	_consumers = made["users"]
+
+
+## Whether a piece of cable is an open end, which can be laid on from.
+func is_end(b: Building) -> bool:
+	return Grid.is_cable(b) and Grid.is_open(b)
+
+
+## The buildings that use power and are on no network with a generator, plans included.
+func unserved() -> Array:
+	return grid.unserved()
+
+
+## Generators that work apart from the largest network, plans included.
+func apart() -> Array:
+	return grid.apart()
+
+
+## How to bring power to a building, see Grid.way_to(). `cable` is the piece in hand.
+func way_to(b: Building, cable: String = "cable") -> Dictionary:
+	return grid.way_to(b, cable)
+
+
+## Lays a line of cable from belts.plan_route(). Returns the pieces.
+func lay(line: Array, instant: bool = false) -> Array:
+	return Grid.lay(line, instant)
 
 
 # ---------------------------------------------------------------- balance
@@ -387,19 +317,23 @@ func _demand(b: Building) -> float:
 	return float(b.def.get("power", 0.0))
 
 
+## Watts a generator can make right now: nothing without fuel, less from the sun at night.
+func watts_of(g: Building) -> float:
+	if not _has_fuel(g):
+		return 0.0
+	var weather: Node = Sim.sys("weather") if use_weather and _fuels(g).is_empty() else null
+	return float(g.def.get("gen", 0.0)) * (weather.solar_factor() if weather != null else 1.0)
+
+
 func _balance(net: Dictionary) -> void:
-	var weather: Node = Sim.sys("weather") if use_weather else null
 	var free := 0.0
 	var gen := 0.0
 	for g in net["gens"]:
 		_top_up(g)
 		if _has_fuel(g):
 			if _fuels(g).is_empty():
-				var sun: float = float(g.def.get("gen", 0.0)) * (weather.solar_factor() if weather != null else 1.0)
-				gen += sun
-				free += sun
-			else:
-				gen += float(g.def.get("gen", 0.0))
+				free += watts_of(g)
+			gen += watts_of(g)
 	var need := 0.0
 	var asks: Array = []
 	for c in net["consumers"]:
@@ -465,40 +399,6 @@ func _share(batteries: Array, flow: float) -> float:
 	return flow - left
 
 
-## Where to put the next pole so that power gets to a building: the free cell within reach of a fed network that
-## comes closest to it. (-1, -1) when no generator stands or nothing is free.
-func pole_spot(b: Building, pole: String) -> Vector2i:
-	_catch_up()
-	var params: Dictionary = Defs.buildings[pole]["params"]
-	var link := int(params.get("link", 6))
-	var from: Building = null
-	var near := 1 << 30
-	for net in _nets:
-		if net["gens"].is_empty():
-			continue
-		for n in net["gens"] + net["poles"]:
-			var d := gap(n, b)
-			if d < near:
-				near = d
-				from = n
-	var best := Vector2i(-1, -1)
-	if from == null:
-		return best
-	# A pole reaches a generator with its own range, another pole with the shorter link.
-	var reach := mini(link, _param(from, "link", 6)) if _is_pole(from) else maxi(int(params.get("range", 3)), SOURCE_RANGE)
-	var size := Iso.footprint(from.size(), from.facing)
-	var score := 1e9
-	for y in range(-reach, size.y + reach):
-		for x in range(-reach, size.x + reach):
-			var c := from.cell + Vector2i(x, y)
-			var away := Vector2(c).distance_to(b.centre())
-			if away >= score or World.deposits.get(c, {}).get("found", false) or not World.can_place(pole, c)["ok"]:
-				continue
-			score = away
-			best = c
-	return best
-
-
 ## Totals over all networks: power available, power used, energy stored; `need` is what is asked for.
 func summary() -> Dictionary:
 	var s := {"gen": 0.0, "use": 0.0, "stored": 0.0, "need": 0.0}
@@ -516,40 +416,77 @@ func summary() -> Dictionary:
 
 ## Brings the numbers up to date after a change, also while the game is paused and no tick comes.
 func _catch_up() -> void:
-	if _dirty:
+	if not _dirty:
+		return
+	if grid_active():
 		_update()
+	else:
+		_rebuild()
 
 
 # ---------------------------------------------------------------- words for the HUD
 
 func describe(b: Building) -> String:
-	if not b.built or not (_is_pole(b) or _is_source(b)):
-		return ""
-	if not grid_active():
-		return "Power is not in use yet." if _grace <= 0.0 else "The first supply lasts another %d:%02d." % [int(_grace) / 60, int(_grace) % 60]
+	if not b.built or not Grid.matters(b) or not World.flags.get("power_grid", false):
+		return "Power is not in use yet." if b.built and (Grid.is_source(b) or Grid.is_box(b)) else ""
 	_catch_up()
-	var net: Dictionary = _net_of.get(b.id, {})
-	var used := "%s of %s power used." % [Words.number(net.get("use", 0.0)), Words.number(net.get("gen", 0.0))]
+	var lines: Array = []
+	if Grid.is_consumer(b):
+		lines = ["Uses %s." % Words.watts(b.def["power"]) if _net_of.has(b.id) else "Uses %s. No cable reaches this." % Words.watts(b.def["power"])]
+	elif Grid.is_source(b):
+		lines = [_about_source(b)]
+	elif not Grid.is_on(b):
+		return "Switched off."
+	lines.append(net_line(b))
+	if _grace > 0.0 and not Grid.is_cable(b):
+		lines.append("The first supply lasts another %d:%02d." % [int(_grace) / 60, int(_grace) % 60])
+	return "\n".join(lines.filter(func(l: String) -> bool: return l != ""))
+
+
+func _about_source(b: Building) -> String:
 	if b.cls() == "battery":
 		var flow: float = b.data.get("flow", 0.0)
 		var what := "Charging." if flow > EPS else ("Draining." if flow < -EPS else "")
 		return ("Stored %s of %s. %s" % [Words.number(charge_of(b)), Words.number(store_of(b)), what]).strip_edges()
-	if b.cls() == "generator":
-		var fuels := _fuels(b)
-		if fuels.is_empty():
-			return "Making power. " + used
-		if not _has_fuel(b):
-			return "Out of fuel. Needs %s." % " or ".join(fuels.keys().map(Words.many))
-		if not b.data.get("running", false):
-			return "Standing by. " + used
-		return "Burning %s. %s" % [Words.many(_burning(b)), used]
-	if not _is_on(b):
-		return "Switched off."
-	var n: int = net.get("consumers", []).size()
-	var joined := "%d %s connected." % [n, "building" if n == 1 else "buildings"]
-	if net.get("gens", []).is_empty() and net.get("batteries", []).is_empty():
-		return "No generator connected. " + joined
-	return used + " " + joined
+	var fuels := _fuels(b)
+	if fuels.is_empty():
+		return "Makes %s now." % Words.watts(watts_of(b))
+	if not _has_fuel(b):
+		return "Makes %s. Out of fuel, needs %s." % [Words.watts(b.def.get("gen", 0.0)), " or ".join(fuels.keys().map(Words.many))]
+	if not b.data.get("running", false):
+		return "Makes %s. Standing by." % Words.watts(b.def.get("gen", 0.0))
+	return "Makes %s. Burning %s." % [Words.watts(b.def.get("gen", 0.0)), Words.many(_burning(b))]
+
+
+## How the network of a building does: what its generators make, what it uses and whether that is enough. "" without one.
+func net_line(b: Building) -> String:
+	_catch_up()
+	var net: Dictionary = _net_of.get(b.id, {})
+	if net.is_empty():
+		return ""
+	var users: int = net["consumers"].size()
+	if net["cables"].is_empty() and net["poles"].is_empty():
+		return "No cable leads away from it."
+	if net["gens"].is_empty() and net["batteries"].is_empty():
+		return "No power plant is on this cable." if Grid.is_consumer(b) or users == 0 else "%d %s joined, but no power plant." % [users, "machine" if users == 1 else "machines"]
+	var made := 0.0
+	for g in net["gens"]:
+		made += watts_of(g)
+	var asked := 0.0
+	var most := 0.0
+	for c in net["consumers"]:
+		asked += _demand(c)
+		most += float(c.def["power"])
+	var plants: int = net["gens"].size()
+	var s := "Whole network: %s %s %s, %d %s %s %s." % ["1 power plant" if plants == 1 else "%d power plants" % plants, "makes" if plants == 1 else "make",
+		Words.watts(made), users, "machine" if users == 1 else "machines", "uses" if users == 1 else "use", Words.watts(asked)]
+	if most > asked + EPS:
+		s = s.trim_suffix(".") + " now and %s at full work." % Words.watts(most)
+	if asked <= made + EPS:
+		return s + " That is enough."
+	if net["batteries"].any(func(bat: Building) -> bool: return charge_of(bat) > EPS):
+		return s + " The batteries give the rest."
+	return s + " Not enough: %s short." % Words.watts(asked - made)
 
 
 ## The state for the card, as machines.status().
@@ -574,20 +511,28 @@ func _burning(g: Building) -> String:
 
 
 func actions(b: Building) -> Array:
+	if Grid.is_cable(b) and not b.remove_marked:
+		var n: int = grid.line_of(b).size()
+		return [] if n < 2 else [{"id": "remove_line", "label": "Remove all %d pieces" % n}]
 	if b.cls() != "switch" or not b.built:
 		return []
-	return [{"id": "toggle", "label": "Switch off" if _is_on(b) else "Switch on"}]
+	return [{"id": "toggle", "label": "Switch off" if Grid.is_on(b) else "Switch on"}]
 
 
 func do_action(b: Building, id: String) -> void:
+	if id == "remove_line":
+		for piece in grid.line_of(b):
+			if not piece.remove_marked:
+				World.mark_remove(piece)
 	if id == "toggle" and b.cls() == "switch":
-		set_on(b, not _is_on(b))
+		set_on(b, not Grid.is_on(b))
 
 
 func set_on(b: Building, on: bool) -> void:
-	if b.cls() != "switch" or _is_on(b) == on:
+	if b.cls() != "switch" or Grid.is_on(b) == on:
 		return
 	b.data["on"] = on
+	grid.stale()
 	_dirty = true
 	World.building_changed.emit(b)
 
@@ -595,106 +540,37 @@ func set_on(b: Building, on: bool) -> void:
 # ---------------------------------------------------------------- drawing
 
 func collect_draw(view: WorldView, out: Array) -> void:
-	var wires: Array = []
+	var cables: Array = []
 	var bolts: Array = []
-	var drops: Array = []
-	var grid := grid_active()
-	if grid:
+	var active := grid_active()
+	if active:
 		_catch_up()
 	elif _dirty:
 		_rebuild()
-	var drawn := {}
+	for net in _nets:
+		net["live"] = net["gens"].any(_has_fuel) or net["batteries"].any(func(b: Building) -> bool: return charge_of(b) > EPS)
 	for b in view.visible_buildings:
-		if _is_pole(b):
+		if Grid.is_cable(b):
+			cables.append([b, grid.shape.get(b.id, []), _is_live(b)])
+		elif Grid.is_box(b):
 			if b.def.get("sprite", "") == "":
-				view.add_custom(out, b.centre(), float(b.level), _paint_pole.bind(view, b))
-			for w in _wires.get(b.id, []):
-				var key := Vector2i(w[0].id, w[1].id)
-				if not drawn.has(key):
-					drawn[key] = true
-					wires.append(w)
-		elif grid and b.built and _feeds.has(b.id) and is_instance_valid(_feeds[b.id]):
-			drops.append([_feeds[b.id], b])
-		if show_ranges and (_is_pole(b) or _is_source(b)):
-			view.add_custom(out, Vector2.ZERO, 0.0, _paint_range.bind(view, b), -5000.0)
+				view.add_custom(out, b.centre(), float(b.level), _paint_box.bind(view, b))
 		# The machines system marks its own buildings.
-		if grid and b.built and not b.powered and b.cls() != "machine" and b.cls() != "miner" and _is_consumer(b):
+		elif active and b.built and not b.powered and b.cls() != "machine" and b.cls() != "miner" and Grid.is_consumer(b):
 			bolts.append(b)
-	if not drops.is_empty():
-		view.add_custom(out, Vector2.ZERO, 0.0, _paint_drops.bind(view, drops), -4900.0)
-	if not wires.is_empty():
-		view.add_custom(out, Vector2.ZERO, 0.0, _paint_wires.bind(view, wires), 4000.0)
+	if not cables.is_empty():
+		view.add_custom(out, Vector2.ZERO, 0.0, Painter.cables.bind(view, cables), Painter.DEPTH)
 	if not bolts.is_empty():
 		view.add_sign(_paint_bolts.bind(view, bolts))
 
 
-func _pole_height(b: Building) -> float:
-	if b.def.get("sprite", "") == "":
-		return -110.0 if _param(b, "link", 6) > 10 else -78.0
-	return 0.0
+func _is_live(b: Building) -> bool:
+	return _net_of.get(b.id, {}).get("live", false)
 
 
-func _pole_top(view: WorldView, b: Building) -> Vector2:
-	var up := _pole_height(b)
-	if up == 0.0:
-		up = Marks.top_of(b, view.rot) + 6.0
-	return view.cell_pos(b.centre(), float(b.level)) + Vector2(0, up)
-
-
-## A plain pole for definitions without a picture.
-func _paint_pole(ci: CanvasItem, view: WorldView, b: Building) -> void:
-	var a := 1.0 if b.built else 0.45
-	var p := view.cell_pos(b.centre(), float(b.level))
-	var top := _pole_top(view, b)
-	var body := Color(0.62, 0.65, 0.7, a) if not b.remove_marked else Color(1.0, 0.45, 0.4, 0.75)
-	ci.draw_colored_polygon(Art._ellipse(p, 15, 7.5), Color(0, 0, 0, 0.25))
-	ci.draw_colored_polygon(Art._ellipse(p + Vector2(0, -3), 11, 5.5), body.darkened(0.3))
-	ci.draw_line(p + Vector2(0, -3), top, body.darkened(0.2), 7.0)
-	ci.draw_line(p + Vector2(-1.5, -3), top + Vector2(-1.5, 0), body.lightened(0.25), 2.5)
-	ci.draw_line(top + Vector2(-15, 5), top + Vector2(15, 5), body, 5.0)
-	ci.draw_circle(top, 5.0, Color(0.95, 0.75, 0.3, a))
-	if b.cls() == "switch":
-		ci.draw_rect(Rect2(p + Vector2(-9, -44), Vector2(18, 20)), Color(0.2, 0.2, 0.24, a))
-		ci.draw_circle(p + Vector2(0, -34), 5.0, Color(0.45, 0.9, 0.5, a) if _is_on(b) else Color(0.9, 0.35, 0.3, a))
-
-
-## A buried cable from the pole to each building it feeds: a seam in the ground that runs along the cells and
-## disappears under the building, dull red while that building gets no power.
-func _paint_drops(ci: CanvasItem, view: WorldView, list: Array) -> void:
-	for w in list:
-		var from: Vector2 = w[0].centre()
-		var to: Vector2 = w[1].centre()
-		var lvl := float(w[1].level)
-		var pts := PackedVector2Array([view.cell_pos(from, float(w[0].level)), view.cell_pos(Vector2(to.x, from.y), lvl), view.cell_pos(to, lvl)])
-		var on: bool = w[1].powered
-		ci.draw_polyline(pts, Color(0.16, 0.1, 0.1, 0.55), 7.0, true)
-		ci.draw_polyline(pts, Color(0.95, 0.72, 0.3, 0.75) if on else Color(0.7, 0.25, 0.2, 0.75), 2.0, true)
-		ci.draw_circle(pts[1], 3.5, Color(0.16, 0.1, 0.1, 0.55))
-
-
-func _paint_wires(ci: CanvasItem, view: WorldView, list: Array) -> void:
-	for w in list:
-		var a := _pole_top(view, w[0])
-		var c := _pole_top(view, w[1])
-		var sag := 6.0 + a.distance_to(c) * 0.07
-		var pts := PackedVector2Array()
-		for i in 9:
-			var t := i / 8.0
-			pts.append(a.lerp(c, t) + Vector2(0, sag * 4.0 * t * (1.0 - t)))
-		ci.draw_polyline(pts, Color(0.1, 0.08, 0.1, 0.85), clampf(2.0 / view.zoom, 2.0, 4.0), true)
-
-
-func _paint_range(ci: CanvasItem, view: WorldView, b: Building) -> void:
-	var r := range_of(b) + 0.5
-	var lo := Vector2(b.cell) - Vector2(r, r)
-	var hi := Vector2(b.cell + Iso.footprint(b.size(), b.facing) - Vector2i.ONE) + Vector2(r, r)
-	var pts := PackedVector2Array()
-	for c in [lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)]:
-		pts.append(view.cell_pos(c, float(b.level)))
-	var col := Color(0.6, 0.85, 1.0) if _is_on(b) else Color(0.7, 0.7, 0.7)
-	ci.draw_colored_polygon(pts, Color(col, 0.13))
-	pts.append(pts[0])
-	ci.draw_polyline(pts, Color(col, 0.45), 2.0)
+func _paint_box(ci: CanvasItem, view: WorldView, b: Building) -> void:
+	Painter.box(ci, view.cell_pos(b.centre(), float(b.level)), b.def, 1.0, _is_live(b), Grid.is_on(b),
+		Color(0.55, 0.8, 1.0, 0.6) if not b.built else Color(1.0, 0.5, 0.45) if b.remove_marked else Color.WHITE)
 
 
 func _paint_bolts(ci: CanvasItem, view: WorldView, list: Array) -> void:

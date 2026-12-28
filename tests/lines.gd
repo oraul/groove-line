@@ -1,6 +1,6 @@
 extends RefCounted
 ## Lines that start or end at a building whose port is taken, and pieces that take the place of others: through
-## the same calls a finger makes. Also what a machine says about its state, and the way of power poles.
+## the same calls a finger makes. Also what a machine says about its state, and the way of cables.
 
 const Depot := preload("res://tests/play/depot.gd")
 const Common := preload("res://tests/scenarios/coach_common.gd")
@@ -26,7 +26,7 @@ func run(main: Node) -> bool:
 	hud.end_tool()
 	main.new_game(1)
 	_states()
-	_poles()
+	_cables()
 	return fails == 0
 
 
@@ -213,22 +213,49 @@ func _states() -> void:
 	hud.clear_selection()
 
 
-func _poles() -> void:
+## Following way_to() with the tool in hand: every machine gets a cable, with boxes where one splits.
+func _cables() -> void:
 	var power := Sim.sys("power")
-	World.unlock_building("power_pole")
+	for id in ["cable", "power_pole"]:
+		World.unlock_building(id)
+	Depot.put()
+	World.stock_add("copper_ingot", 300)
+	World.stock_add("iron_rod", 50)
+	World.stock_add("copper_plate", 50)
 	var gen_id: String = Defs.buildings.keys().filter(func(id: String) -> bool:
 		return Defs.buildings[id]["class"] == "generator" and Defs.buildings[id]["params"].get("fuel", {}).is_empty())[0]
 	World.flags["power_grid"] = true
 	var facts: Object = Sim.sys("coach")._facts
 	var gen := _put(gen_id, facts.free_spot(gen_id, facts.home() + Vector2i(12, 0)))
-	var far := _put("constructor", facts.free_spot("constructor", facts.home() + Vector2i(-10, 0)))
+	_put(gen_id, facts.free_spot(gen_id, facts.home() + Vector2i(8, 8)))
+	var far: Array = []
+	for at in [Vector2i(-10, 0), Vector2i(-6, 8), Vector2i(0, -9), Vector2i(-12, -4)]:
+		far.append(_put("constructor", facts.free_spot("constructor", facts.home() + at)))
 	Sim.step(20)
+	check(power.unserved().size() >= 4, "none has a cable yet")
 	var n := 0
-	while power._net_of.get(far.id, {}).get("gens", []).is_empty() and n < 20:
-		var c: Vector2i = power.pole_spot(far, "power_pole")
-		if c.x < 0:
+	while n < 40:
+		var left: Array = power.apart() + power.unserved()
+		if left.is_empty():
 			break
-		_put("power_pole", c)
-		Sim.step(11)
 		n += 1
-	check(n > 1 and power._net_of.get(far.id, {}).get("gens", []).has(gen), "poles on the marked spots reach the machine, %d of them" % n)
+		var b: Building = left[0]
+		var way: Dictionary = power.way_to(b)
+		if way.is_empty():
+			check(false, "there is a way to %s at %s" % [b.def_id, b.cell])
+			break
+		if way["box"].x >= 0:
+			hud.start_tool("power_pole")
+			hud.tool_tap(way["box"])
+			check(hud.tool.can_confirm(), "a box goes there: " + hud.tool.status()[0])
+			hud.tool_confirm()
+		else:
+			check(_route("cable", way["from"], b.cell) > 0, "a cable goes there: " + hud.tool.status()[0])
+			hud.tool_confirm()
+		hud.end_tool()
+		for id in World.buildings.keys():
+			World.finish(World.buildings[id])
+	Sim.step(20)
+	check(far.all(func(b: Building) -> bool: return power._net_of.get(b.id, {}).get("gens", []).size() == 2 and power._net_of[b.id]["gens"].has(gen)),
+		"every machine is on one network with both generators, after %d steps" % n)
+	check(n > 5, "with boxes on the way, %d steps" % n)

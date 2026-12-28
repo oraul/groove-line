@@ -149,8 +149,6 @@ func paint_steady(ci: CanvasItem) -> void:
 			if b.built and posmod(b.cell.x + b.cell.y, GUIDE_EVERY) == 0:
 				_guide(ci, b)
 			continue
-		if cls == "pole" and b.built and b.def_id == "power_tower":
-			_beacons.append([_view.cell_pos(b.centre(), b.level) + Vector2(0, -158.0 * float(b.def.get("sprite_scale", 1.0))), RED, 16.0, b.id * 0.37])
 		if not (KINDS.has(cls) or cls == "deco") or not shines(b):
 			continue
 		lit += 1

@@ -200,17 +200,17 @@ func _concrete() -> void:
 	buy("2.2", 900.0)
 
 
-## Coal, a generator and poles that reach everything.
+## Coal, generators and cables that reach everything.
 func _power() -> void:
 	prospect("coal")
-	var g := coal_power()
+	coal_power()
 	coal_power()
 	# What the milestones and foundries need comes to a store the crew can carry it from.
 	coal_store = build("crate", near_hub(-2, -7))
 	line_of("coal", [], coal_store)
 	finish_building("generators and coal miners", 900.0)
-	cover_with_poles(g)
-	finish_building("power poles", 900.0)
+	cable_up()
+	finish_building("cables", 900.0)
 	until("a grid that carries everything", 200.0, func() -> bool:
 		var s: Dictionary = Sim.sys("power").summary()
 		return s["gen"] > 0.0 and World.buildings.values().all(func(b: Building) -> bool: return b.powered))

@@ -6,6 +6,9 @@ extends Node
 ## Each cell has, on each of two levels (0 ground, 1 raised), a floor slot and an object slot.
 ##   "floor" pieces (foundations at level 0, platforms at level 1) fill the floor slot.
 ##   "low" pieces (belts, pipes, track, crates) and "tall" pieces (machines, walls) fill the object slot.
+## Level 0 has a third slot under the ground for "buried" pieces (cables). One lies there at a time, so two cables never
+## cross. Floors and the pieces in OVER_BURIED may lie above a buried piece, in whatever order they are placed; nothing
+## else may. object_at() and walk() know nothing of what is buried: ask buried_at().
 ## Astronauts walk on free cells, hop over low pieces and are blocked by tall ones.
 ## Level 1 only exists where a platform is. A tall piece cannot stand under a platform.
 
@@ -42,6 +45,8 @@ const PILE_REACH := 3
 ## Items a filter can name, unless the definition says how many kinds fit (params.kinds).
 const FILTER_MOST := 4
 const NOWHERE := Vector2i(-1, -1)
+## Classes that may lie on the ground above a buried piece.
+const OVER_BURIED := ["belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift", "pipe", "valve", "track", "pile"]
 ## Ticks between two alerts about goods on the ground.
 const PILE_SAID_EVERY := 600
 
@@ -53,6 +58,7 @@ var biome := PackedByteArray()
 var seen := PackedByteArray()
 var _floor: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
 var _obj: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
+var _buried := PackedInt32Array()
 ## Vector2i -> { item: String, quality: int (0 poor, 1 normal, 2 rich), found: bool, quality_known: bool }
 var deposits: Dictionary = {}
 ## Vector2i -> { sprite: String, facing: int, tint: Color } for rocks, cliffs and craters drawn on the ground.
@@ -88,6 +94,7 @@ func reset(new_seed: int) -> void:
 	for l in 2:
 		_floor[l].resize(n); _floor[l].fill(0)
 		_obj[l].resize(n); _obj[l].fill(0)
+	_buried.resize(n); _buried.fill(0)
 	deposits.clear()
 	decor.clear()
 	buildings.clear()
@@ -136,6 +143,18 @@ func floor_at(c: Vector2i, level: int = 0) -> Building:
 	if not in_bounds(c):
 		return null
 	return buildings.get(_floor[level][idx(c)])
+
+
+## The buried piece (a cable) under a cell, or null.
+func buried_at(c: Vector2i) -> Building:
+	if not in_bounds(c):
+		return null
+	return buildings.get(_buried[idx(c)])
+
+
+## Whether pieces of a definition may lie on the ground above something buried.
+func goes_over(def: Dictionary) -> bool:
+	return def["height"] == "floor" or OVER_BURIED.has(def.get("class", ""))
 
 
 ## True where the raised level exists.
@@ -190,6 +209,9 @@ func can_place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0
 		return {"ok": false, "reason": "Unknown building."}
 	var is_floor: bool = def["height"] == "floor"
 	var is_tall: bool = def["height"] == "tall"
+	var is_buried: bool = def["height"] == "buried"
+	if is_buried and level != 0:
+		return {"ok": false, "reason": "This runs in the ground only."}
 	var on_deposit := false
 	for c in Iso.cells(origin, def["size"], facing):
 		if not in_bounds(c):
@@ -200,6 +222,15 @@ func can_place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0
 		if level == 0:
 			if t == T.ROCK or (t == T.CLIFF and def.get("class", "") != "stairs"):
 				return {"ok": false, "reason": "Rock in the way."}
+			if is_buried:
+				if _buried[idx(c)] != 0:
+					return {"ok": false, "reason": "Cables cannot cross each other."}
+				var above := object_at(c)
+				if above != null and not goes_over(above.def):
+					return {"ok": false, "reason": "The %s is in the way." % String(above.def["name"]).to_lower()}
+				continue
+			if _buried[idx(c)] != 0 and not goes_over(def):
+				return {"ok": false, "reason": "A cable runs here. Take it out first."}
 			if is_floor:
 				if _floor[0][idx(c)] != 0 or (_obj[0][idx(c)] != 0 and not _on_pile(c)):
 					return {"ok": false, "reason": "Something is already here."}
@@ -273,7 +304,7 @@ func place(def_id: String, origin: Vector2i, facing: int = 0, level: int = 0, in
 	if not can_place(def_id, origin, facing, level)["ok"]:
 		return null
 	var aside := {}
-	if level == 0:
+	if level == 0 and Defs.buildings[def_id]["height"] != "buried":
 		for c in Iso.cells(origin, Defs.buildings[def_id]["size"], facing):
 			if _on_pile(c):
 				var pile := object_at(c)
@@ -382,6 +413,10 @@ func rotate(b: Building) -> bool:
 
 
 func _stamp(b: Building, value: int) -> void:
+	if b.def["height"] == "buried":
+		for c in b.cells():
+			_buried[idx(c)] = value
+		return
 	var layer: PackedInt32Array = _floor[b.level] if b.def["height"] == "floor" else _obj[b.level]
 	for c in b.cells():
 		layer[idx(c)] = value

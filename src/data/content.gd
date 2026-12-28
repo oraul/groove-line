@@ -55,8 +55,8 @@ static func milestones() -> Dictionary:
 
 		"2.1": _m("Stone", "Dig limestone and turn it into concrete.", {"iron_plate": 60, "iron_rod": 40},
 			[], ["concrete"]),
-		"2.2": _m("Power", "Burn coal to keep machines at full speed.", {"iron_plate": 160, "copper_plate": 120, "concrete": 120},
-			["coal_generator", "power_pole", "lamp"], [], ["power_grid"]),
+		"2.2": _m("Power", "Burn coal and lay cables to keep machines at full speed.", {"iron_plate": 160, "copper_plate": 120, "concrete": 120},
+			["coal_generator", "cable", "power_pole", "lamp"], [], ["power_grid"]),
 		"2.3": _m("Speed", "Belts that move twice as fast.", {"iron_plate": 240, "concrete": 200},
 			["belt_2"]),
 		"2.4": _m("Paving", "Level floors, stairs and paths.", {"concrete": 280, "iron_rod": 200},
@@ -121,8 +121,8 @@ static func milestones() -> Dictionary:
 			["rover_bay"]),
 		"6.5": _m("Rich veins", "The best miner, and the way to the crystal highlands.", {"motor": 35, "steel_beam": 100, "meal": 35},
 			["miner_3"], [], ["map_highlands"]),
-		"6.6": _m("High lines", "Carry power far and switch it on and off.", {"steel_cable": 100, "frame": 40, "copper_wire": 200},
-			["power_tower", "power_switch"]),
+		"6.6": _m("Switches", "Turn parts of the power network on and off.", {"steel_cable": 100, "frame": 40, "copper_wire": 200},
+			["power_switch"]),
 
 		"7.1": _m("Quartz", "Print circuits from quartz and copper wire.", {"quartz": 60, "brass_ingot": 90, "motor": 35},
 			["circuit_printer"], ["circuit", "control_unit"]),

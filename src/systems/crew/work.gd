@@ -88,7 +88,7 @@ const HAUL_PRACTICE := 0.008
 const CARE_PRACTICE := 0.4
 ## Classes that never need anything carried to or from them.
 const PASSIVE := ["storage", "hub", "pile", "belt", "splitter", "merger", "smart_splitter", "belt_bridge", "underground", "belt_lift",
-	"pipe", "valve", "tank", "foundation", "platform", "stairs", "walkway", "deco", "pole", "switch", "battery",
+	"pipe", "valve", "tank", "foundation", "platform", "stairs", "walkway", "deco", "cable", "pole", "switch", "battery",
 	"habitat", "landing_pad", "dish", "radar", "track", "station", "music_spot"]
 const UNCOUNTED := ["ore", "water", "coal", "limestone", "concrete", "plastic", "wire", "cable", "wood", "quartz",
 	"sulfur", "bauxite", "brass", "tubing", "fuel", "steel", "crops"]
