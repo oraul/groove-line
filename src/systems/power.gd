@@ -321,7 +321,9 @@ func lay(line: Array, instant: bool = false) -> Array:
 # ---------------------------------------------------------------- connect power
 
 ## Cells looked at for one building before "Connect power" gives up.
-const CONNECT_SEARCH := 12000
+const CONNECT_SEARCH := 6000
+## And for the others once one of them could not be reached, so that "Connect all" does not take long.
+const CONNECT_AFTER := 1000
 
 
 ## The first unlocked building of a class, "" when there is none yet.
@@ -355,7 +357,7 @@ func plan_connect(list: Array) -> Dictionary:
 	for b: Building in list:
 		if World.buildings.get(b.id) != b:
 			continue
-		var why := _plan_one(out["plan"], b, out["box"] != "")
+		var why := _plan_one(out["plan"], b, out["box"] != "", CONNECT_SEARCH if out["failed"].is_empty() else CONNECT_AFTER)
 		if why != "":
 			out["failed"].append(b)
 			if out["reason"] == "":
@@ -364,7 +366,7 @@ func plan_connect(list: Array) -> Dictionary:
 
 
 ## "" when a building is joined in the plan, else what is in the way.
-func _plan_one(plan: Plan, b: Building, split: bool) -> String:
+func _plan_one(plan: Plan, b: Building, split: bool, most: int) -> String:
 	if plan.served.has(b.id):
 		return ""
 	var on := grid.to_join(b)
@@ -376,7 +378,7 @@ func _plan_one(plan: Plan, b: Building, split: bool) -> String:
 			return _plan_to_user(plan, b, split)
 	if on.is_empty():
 		return "There is no power plant yet. Build one first."
-	if plan.join(b, on, CONNECT_SEARCH, split):
+	if plan.join(b, on, most, split):
 		return ""
 	match plan.seeker.why:
 		"here":
