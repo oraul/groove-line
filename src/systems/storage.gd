@@ -183,10 +183,12 @@ func _describe_storage(b: Building) -> String:
 	var work: Object = crew.get("work") if crew != null else null
 	if b.data.get("clearing", false):
 		out.append(_moving(b) if not b.inv.is_empty() else "Empty and closed. Remove it, or let goods in again.")
-	elif b.data.get("no_haul", false):
-		out.append("Hauling is off. The crew leaves this store alone; only belts use it.")
+	elif not World.brings_to(b) and not World.hauled(b):
+		out.append("The crew leaves this store alone; only belts use it.")
 	elif not World.brings_to(b):
 		out.append("The crew only takes goods from here. Belts can still fill it.")
+	elif not World.hauled(b):
+		out.append("The crew only brings goods here. Belts can still take them.")
 	elif World.on_belt(b) and b.data.get("filter", []).is_empty():
 		out.append("Belts use this one, so the crew brings nothing. Choose items below to let them.")
 	if not World.strays(b).is_empty() and not b.data.get("clearing", false):
@@ -220,7 +222,8 @@ func actions(b: Building) -> Array:
 		return [{"id": "clear", "label": "Let goods in again" if b.cls() == "storage" else "Leave the rest here"}]
 	var out: Array = [] if b.inv.is_empty() else [{"id": "clear", "label": "Take everything out"}]
 	if b.cls() == "storage":
-		out.append({"id": "haul", "label": "Turn hauling on" if b.data.get("no_haul", false) or b.data.get("take_only", false) else "Turn hauling off"})
+		out.append({"id": "bring", "label": "Crew brings in: %s" % ("yes" if World.brings_to(b) else "no")})
+		out.append({"id": "take", "label": "Crew takes out: %s" % ("yes" if World.hauled(b) else "no")})
 	return out
 
 
@@ -231,12 +234,15 @@ func do_action(b: Building, id: String) -> void:
 		if Sim.main != null and Sim.main.get("hud") != null:
 			Sim.main.hud.open_sheet("tickets")
 		return
-	if id == "haul" and b.cls() == "storage":
-		if b.data.get("no_haul", false) or b.data.get("take_only", false):
-			b.data.erase("no_haul")
-			b.data.erase("take_only")
-		else:
-			b.data["no_haul"] = true
+	if (id == "bring" or id == "take") and b.cls() == "storage":
+		var brings: bool = World.brings_to(b) != (id == "bring")
+		var takes: bool = not (b.data.get("no_take", false) or b.data.get("no_haul", false)) != (id == "take")
+		for k in ["no_haul", "take_only", "no_take"]:
+			b.data.erase(k)
+		if not brings:
+			b.data["take_only"] = true
+		if not takes:
+			b.data["no_take"] = true
 		World.building_changed.emit(b)
 		return
 	if id != "clear":

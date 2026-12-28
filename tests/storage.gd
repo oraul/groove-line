@@ -249,30 +249,34 @@ func _strays() -> void:
 	check(World.output_item(other, "belt") == "t_a" and World.strays(line).is_empty(), "nothing is stray in an empty store")
 
 
-## A store with hauling off: the crew neither brings nor takes, belts still use it, and emptying it still works.
+## The crew's way in and out of a store can each be shut; belts still use it, and emptying it still works.
 func _take_only() -> void:
 	fresh(1)
 	var shut := put("t_box", 3, 3)
-	var label: String = storage.actions(shut)[-1]["label"]
-	check(label == "Turn hauling off", "the card offers it: %s" % label)
-	storage.do_action(shut, "haul")
-	check(not World.brings_to(shut) and not World.hauled(shut) and storage.describe(shut).contains("Hauling is off"), "and says so afterwards")
-	check(storage.actions(shut)[-1]["label"] == "Turn hauling on", "the button turns round")
+	var labels: Array = storage.actions(shut).map(func(x: Dictionary) -> String: return x["label"])
+	check(labels.has("Crew brings in: yes") and labels.has("Crew takes out: yes"), "the card offers both: %s" % [labels])
+	storage.do_action(shut, "bring")
+	check(not World.brings_to(shut) and World.hauled(shut) and storage.describe(shut).contains("only takes"), "no way in, and it says so")
 	check(crew.work.store_for("t_a", Vector2(O)) == null, "the crew has nowhere to bring goods")
 	check(World.stock_add("t_a", 3, O) == 3, "and nothing handed back goes in")
 	check(World.insert(shut, "t_a", 4) == 4, "a belt still fills it")
-	check(crew.work.available(shut, "t_a") == 0, "nobody takes from it by hand")
+	check(crew.work.available(shut, "t_a") == 4, "and the crew still takes from it")
+	storage.do_action(shut, "take")
+	check(not World.hauled(shut) and crew.work.available(shut, "t_a") == 0 and storage.describe(shut).contains("leaves this store alone"), "no way out either")
 	check(World.output_item(shut, "belt") == "t_a", "a belt still takes from it")
-	var far := put("t_box", -6, 3)
-	check(crew.work.store_for("t_a", Vector2(O)) == far, "the open store further away is used")
+	storage.do_action(shut, "bring")
+	Sim.step(1)
+	check(World.brings_to(shut) and not World.hauled(shut) and storage.describe(shut).contains("only brings"), "in but not out")
+	check(crew.work.store_for("t_a", Vector2(O)) == shut and crew.work.available(shut, "t_a") == 0, "the crew fills it and leaves it be")
 	storage.do_action(shut, "clear")
 	check(crew.work.available(shut, "t_a") == 4, "taking everything out still works")
 	storage.do_action(shut, "clear")
-	storage.do_action(shut, "haul")
-	Sim.step(1)
-	check(World.brings_to(shut) and crew.work.available(shut, "t_a") == 4 and crew.work.store_for("t_a", Vector2(O)) == shut, "and it opens again")
-	shut.data["take_only"] = true
-	check(not World.brings_to(shut) and World.hauled(shut) and storage.actions(shut)[-1]["label"] == "Turn hauling on", "an older save's setting still holds")
+	storage.do_action(shut, "take")
+	check(World.brings_to(shut) and World.hauled(shut), "and both open again")
+	shut.data["no_haul"] = true
+	check(not World.brings_to(shut) and not World.hauled(shut), "an older save's setting still holds")
+	storage.do_action(shut, "take")
+	check(not World.brings_to(shut) and World.hauled(shut) and not shut.data.has("no_haul"), "and can be changed one way at a time")
 
 
 ## A crusher destroys what a belt brings; the crew brings nothing and nothing handed back ends up in it.

@@ -529,10 +529,10 @@ func brings_to(b: Building) -> bool:
 	return not b.data.get("take_only", false) and not b.data.get("no_haul", false) and not crushes(b)
 
 
-## Whether the crew may take goods out of a store by hand. `data.no_haul` is the player turning hauling off: only
-## belts use the store then, until it is to be emptied.
+## Whether the crew may take goods out of a store by hand. `data.no_take` is the player saying no, until the store
+## is to be emptied. (`data.no_haul`, from a short-lived older setting, says no to bringing and taking alike.)
 func hauled(b: Building) -> bool:
-	return not b.data.get("no_haul", false) or b.data.get("clearing", false)
+	return not (b.data.get("no_take", false) or b.data.get("no_haul", false)) or b.data.get("clearing", false)
 
 
 ## A crusher: a store that destroys what a belt brings. Nothing is ever in it, and nobody brings anything by hand.
