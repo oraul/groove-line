@@ -50,6 +50,8 @@ var _consumers: Array[Building] = []
 var _known: Dictionary = {}
 ## Building id -> [Building] poles its wires run to; each wire is stored once.
 var _wires: Dictionary = {}
+## Building id -> the pole, generator or battery a consumer is fed from.
+var _feeds: Dictionary = {}
 var _dirty := true
 var _since := 0.0
 var _last_alert := -1e9
@@ -89,7 +91,7 @@ func _on_reset() -> void:
 	_last_alert = -1e9
 	_was_on = false
 	_grace = 0.0
-	_known.clear(); _nets.clear(); _net_of.clear(); _consumers.clear(); _wires.clear()
+	_known.clear(); _nets.clear(); _net_of.clear(); _consumers.clear(); _wires.clear(); _feeds.clear()
 
 
 func _on_changed(b: Building) -> void:
@@ -188,7 +190,7 @@ func _join(parent: Dictionary, a: int, b: int) -> bool:
 
 func _rebuild() -> void:
 	_dirty = false
-	_nets.clear(); _net_of.clear(); _consumers.clear(); _wires.clear(); _known.clear()
+	_nets.clear(); _net_of.clear(); _consumers.clear(); _wires.clear(); _feeds.clear(); _known.clear()
 	var nodes: Array[Building] = []
 	var parent := {}
 	var buckets := {}
@@ -257,6 +259,7 @@ func _rebuild() -> void:
 			if score < best_score:
 				best_score = score; best = n
 		if best != null:
+			_feeds[c.id] = best
 			_net_of[c.id] = _net_of[best.id]
 			_net_of[c.id]["consumers"].append(c)
 
@@ -594,6 +597,7 @@ func set_on(b: Building, on: bool) -> void:
 func collect_draw(view: WorldView, out: Array) -> void:
 	var wires: Array = []
 	var bolts: Array = []
+	var drops: Array = []
 	var grid := grid_active()
 	if grid:
 		_catch_up()
@@ -609,13 +613,15 @@ func collect_draw(view: WorldView, out: Array) -> void:
 				if not drawn.has(key):
 					drawn[key] = true
 					wires.append(w)
+		elif grid and b.built and _feeds.has(b.id) and is_instance_valid(_feeds[b.id]):
+			drops.append([_feeds[b.id], b])
 		if show_ranges and (_is_pole(b) or _is_source(b)):
 			view.add_custom(out, Vector2.ZERO, 0.0, _paint_range.bind(view, b), -5000.0)
 		# The machines system marks its own buildings.
 		if grid and b.built and not b.powered and b.cls() != "machine" and b.cls() != "miner" and _is_consumer(b):
 			bolts.append(b)
-	if not wires.is_empty():
-		view.add_custom(out, Vector2.ZERO, 0.0, _paint_wires.bind(view, wires), 4000.0)
+	if not wires.is_empty() or not drops.is_empty():
+		view.add_custom(out, Vector2.ZERO, 0.0, _paint_wires.bind(view, wires, drops), 4000.0)
 	if not bolts.is_empty():
 		view.add_sign(_paint_bolts.bind(view, bolts))
 
@@ -650,7 +656,23 @@ func _paint_pole(ci: CanvasItem, view: WorldView, b: Building) -> void:
 		ci.draw_circle(p + Vector2(0, -34), 5.0, Color(0.45, 0.9, 0.5, a) if _is_on(b) else Color(0.9, 0.35, 0.3, a))
 
 
-func _paint_wires(ci: CanvasItem, view: WorldView, list: Array) -> void:
+## A thinner wire from the pole down to each building it feeds, dull while that building gets no power.
+func _paint_drops(ci: CanvasItem, view: WorldView, list: Array) -> void:
+	for w in list:
+		var a := _pole_top(view, w[0])
+		var c: Vector2 = view.cell_pos(w[1].centre(), float(w[1].level)) + Vector2(0, Marks.top_of(w[1], view.rot) * 0.55)
+		var sag := 4.0 + a.distance_to(c) * 0.05
+		var pts := PackedVector2Array()
+		for i in 7:
+			var t := i / 6.0
+			pts.append(a.lerp(c, t) + Vector2(0, sag * 4.0 * t * (1.0 - t)))
+		var col := Color(0.1, 0.08, 0.1, 0.7) if w[1].powered else Color(0.55, 0.2, 0.18, 0.7)
+		ci.draw_polyline(pts, col, clampf(1.4 / view.zoom, 1.4, 3.0), true)
+		ci.draw_circle(c, clampf(2.4 / view.zoom, 2.4, 4.0), col)
+
+
+func _paint_wires(ci: CanvasItem, view: WorldView, list: Array, drops: Array = []) -> void:
+	_paint_drops(ci, view, drops)
 	for w in list:
 		var a := _pole_top(view, w[0])
 		var c := _pole_top(view, w[1])
