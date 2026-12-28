@@ -348,7 +348,13 @@ func _limits() -> void:
 		put("t_box", i * 2 - 10, 8)
 	check(crew.work.share("t_kit") == 4, "four sets, got %d" % crew.work.share("t_kit"))
 	check(crew.work.share("t_gong") == 8, "eight instruments, got %d" % crew.work.share("t_gong"))
-	check(crew.work.share("t_a") == 100, "a quarter of the room for a part, got %d" % crew.work.share("t_a"))
+	check(crew.work.share("t_a") == crew.work.ENOUGH, "a working reserve of a part however much room there is, got %d" % crew.work.share("t_a"))
+	World.remove(World.object_at(O + Vector2i(8, 8)), false)
+	for i in 9:
+		World.remove(World.object_at(O + Vector2i(i * 2 - 10, 8)), false)
+	put("t_box", 0, 8)
+	Sim.step(1)
+	check(crew.work.share("t_a") == 12, "and less with little room, got %d" % crew.work.share("t_a"))
 
 
 ## A full machine says why nobody empties it, and its button leads to the store that is in the way or to Stock.

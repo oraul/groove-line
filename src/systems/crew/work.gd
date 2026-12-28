@@ -33,9 +33,12 @@ const FOODS := ["meal", "ration"]
 ## Outputs smaller than a full load are fetched after this many seconds.
 const PATIENCE := 8.0
 ## Nobody carries more of an item to storage than this, or a forgotten dig site would fill every store with
-## ore and keep the crew busy for ever. Belts have no such limit. With little storage it is less, see share().
-const ENOUGH_RAW := 120
-const ENOUGH := 200
+## ore and keep the crew busy for ever. It is a working reserve, not a hoard: a goal or a site that asks for more
+## gets more, up to ASKED_MOST, and so does a store whose owner chose the item. Belts have no such limit. With
+## little storage it is less, see share().
+const ENOUGH_RAW := 40
+const ENOUGH := 60
+const ASKED_MOST := 200
 const ENOUGH_INSTRUMENTS := 8
 const ENOUGH_SETS := 4
 ## Instruments and sets stored beyond what is ordered.
@@ -323,7 +326,7 @@ func share(item: String) -> int:
 	elif crew.gear.is_gear(item):
 		return crew.gear.enough(item)
 	var part := maxi(_room / maxi(SHARE_PARTS, _kinds), SHARE_LEAST)
-	return maxi(maxi(mini(part, most), mini(asked, ENOUGH)), int(_room_own.get(item, 0)))
+	return maxi(maxi(mini(part, most), mini(asked, ASKED_MOST)), int(_room_own.get(item, 0)))
 
 
 static func _is_instrument(item: String) -> bool:
