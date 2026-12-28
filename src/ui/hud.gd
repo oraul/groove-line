@@ -568,6 +568,7 @@ func start_connect(list: Array) -> void:
 		return
 	_enter_tool(ConnectTool)
 	tool.start_connect(list, way)
+	tool.frame()
 	refresh()
 
 

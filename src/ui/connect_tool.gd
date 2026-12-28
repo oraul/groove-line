@@ -19,6 +19,28 @@ func start_connect(who: Array, found: Dictionary) -> void:
 	_take(found)
 
 
+## Brings all of it into the free part of the screen, from farther away when it is long.
+func frame() -> void:
+	var box := Rect2()
+	var first := true
+	var cells: Array = []
+	for b: Building in list:
+		cells.append(b.centre())
+	for s in way["plan"].steps:
+		cells.append_array(s["path"].map(func(c: Vector2i) -> Vector2: return Vector2(c)))
+		if s["box"] != NONE:
+			cells.append(Vector2(s["box"]))
+	for c: Vector2 in cells:
+		var at := Rect2(Iso.to_screen(c, view.rot), Vector2.ZERO)
+		box = at if first else box.merge(at)
+		first = false
+	box = box.grow(90.0)
+	# Between the coach's card and the panel of the tool.
+	var free := Rect2(0, hud.size.y * 0.2, hud.size.x, hud.size.y * 0.42)
+	view.set_zoom(minf(view.zoom, minf(free.size.x / box.size.x, free.size.y / box.size.y)))
+	hud.go_to(Iso.to_cell(box.get_center() + (hud.size * 0.5 - free.get_center()) / view.zoom, view.rot))
+
+
 func _take(found: Dictionary) -> void:
 	way = found
 	# Not the cable itself: whoever explains how to lay one has nothing to say here.
@@ -119,14 +141,14 @@ func status() -> Array:
 	var failed: int = way["failed"].size()
 	var text := ""
 	if list.size() > 1:
-		text = "%s: " % Kit.count(list.size() - failed, "building")
+		text = "%s %s " % [Kit.count(list.size() - failed, "building"), "needs" if list.size() - failed == 1 else "need"]
 	text += way["plan"].words()
-	if not _cost.is_empty():
+	var short := _missing()
+	if not _cost.is_empty() and short == "":
 		text += ": " + Words.list(_cost.keys().map(func(k: String) -> String: return _amount(k, int(_cost[k]))))
 	text += "."
 	if failed > 0:
 		text += " %d cannot be reached." % failed
-	var short := _missing()
 	if short != "":
 		return [text + " Still missing: %s. The crew builds it as they come in." % short, "info"]
 	return [text + " Confirm to build.", "ok"]

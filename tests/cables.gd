@@ -216,7 +216,7 @@ func _connect_all() -> void:
 	Sim.step(11)
 	check(labels(dark[3]) == ["Connect power", "Connect all (7)"], "several dark ones: %s" % [labels(dark[3])])
 	p.do_action(dark[3], "connect_all")
-	check(hud.tool != null and hud.tool.status()[0].begins_with("7 buildings: "), "all at once: " + (hud.tool.status()[0] if hud.tool != null else "no tool"))
+	check(hud.tool != null and hud.tool.status()[0].begins_with("7 buildings need "), "all at once: " + (hud.tool.status()[0] if hud.tool != null else "no tool"))
 	var plan: Object = hud.tool.way["plan"]
 	var been := {}
 	for s in plan.steps:
@@ -232,7 +232,7 @@ func _connect_all() -> void:
 	var shut := put("t_mach", 91)
 	var free := put("t_mach", 95)
 	hud.start_connect([shut, free])
-	check(hud.tool.status()[0].begins_with("1 building: ") and hud.tool.status()[0].contains("1 cannot be reached."), "it says how many: " + hud.tool.status()[0])
+	check(hud.tool.status()[0].begins_with("1 building needs ") and hud.tool.status()[0].contains("1 cannot be reached."), "it says how many: " + hud.tool.status()[0])
 	hud.tool_confirm()
 	finish_all()
 	check(free.powered and not shut.powered, "the rest is served")
