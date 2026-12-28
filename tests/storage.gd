@@ -249,22 +249,30 @@ func _strays() -> void:
 	check(World.output_item(other, "belt") == "t_a" and World.strays(line).is_empty(), "nothing is stray in an empty store")
 
 
-## A store the player keeps for taking only: nobody brings anything, by hand or as change, but all may take.
+## A store with hauling off: the crew neither brings nor takes, belts still use it, and emptying it still works.
 func _take_only() -> void:
 	fresh(1)
 	var shut := put("t_box", 3, 3)
 	var label: String = storage.actions(shut)[-1]["label"]
-	check(label == "Stop crew deliveries", "the card offers it: %s" % label)
-	storage.do_action(shut, "bring")
-	check(not World.brings_to(shut) and storage.describe(shut).contains("only takes"), "and says so afterwards")
+	check(label == "Turn hauling off", "the card offers it: %s" % label)
+	storage.do_action(shut, "haul")
+	check(not World.brings_to(shut) and not World.hauled(shut) and storage.describe(shut).contains("Hauling is off"), "and says so afterwards")
+	check(storage.actions(shut)[-1]["label"] == "Turn hauling on", "the button turns round")
 	check(crew.work.store_for("t_a", Vector2(O)) == null, "the crew has nowhere to bring goods")
 	check(World.stock_add("t_a", 3, O) == 3, "and nothing handed back goes in")
 	check(World.insert(shut, "t_a", 4) == 4, "a belt still fills it")
+	check(crew.work.available(shut, "t_a") == 0, "nobody takes from it by hand")
+	check(World.output_item(shut, "belt") == "t_a", "a belt still takes from it")
 	var far := put("t_box", -6, 3)
 	check(crew.work.store_for("t_a", Vector2(O)) == far, "the open store further away is used")
-	storage.do_action(shut, "bring")
+	storage.do_action(shut, "clear")
+	check(crew.work.available(shut, "t_a") == 4, "taking everything out still works")
+	storage.do_action(shut, "clear")
+	storage.do_action(shut, "haul")
 	Sim.step(1)
-	check(World.brings_to(shut) and crew.work.store_for("t_a", Vector2(O)) == shut, "and it opens again")
+	check(World.brings_to(shut) and crew.work.available(shut, "t_a") == 4 and crew.work.store_for("t_a", Vector2(O)) == shut, "and it opens again")
+	shut.data["take_only"] = true
+	check(not World.brings_to(shut) and World.hauled(shut) and storage.actions(shut)[-1]["label"] == "Turn hauling on", "an older save's setting still holds")
 
 
 ## A crusher destroys what a belt brings; the crew brings nothing and nothing handed back ends up in it.

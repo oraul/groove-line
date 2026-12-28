@@ -239,6 +239,9 @@ func _promised(book: Dictionary, b: Building, item: String) -> int:
 
 
 func available(b: Building, item: String) -> int:
+	# With hauling off nothing leaves a store by hand, except what its choice of items leaves out.
+	if b.cls() == "storage" and not World.hauled(b) and not World.strays(b).has(item):
+		return 0
 	return int(b.inv.get(item, 0)) - _promised(_out, b, item)
 
 
