@@ -6,7 +6,7 @@ extends RefCounted
 ##   give {b, items}      hand items over; on a blueprint that is then complete, also assemble it
 ##   work {b}             assemble a blueprint
 ##   dismantle {b}        take a marked building apart
-##   consume {b, item}    go in and eat or drink from a canteen, the hub or a storage
+##   consume {b, item}    go in and eat or drink from a canteen, the hub or a storage, or what a machine has ready
 ##   sleep {b}            go in and use a bed
 ##   camp {node}, nap {t} walk to a spot by the hub, and rest on the floor right here
 ##   rest {b}             lie down in a bed or medical bay until well
@@ -124,8 +124,12 @@ var _needs_seen: int = -NEEDS_EVERY
 var _ranked: int = -RANK_EVERY
 ## Items a site, the elevator or the hub is waiting for and storage does not have enough of.
 var _missed: Dictionary = {}
-## Stores that belts use: the crew brings them only what their filter names.
-var _by_belt: Dictionary = {}
+## Stores the crew brings nothing to, or food and water at most, see World.brings_to().
+var _shut: Dictionary = {}
+## Machines and miners that make water or food, or hold some.
+var _makers: Dictionary = {}
+## Building sites somebody found no way to, until somebody gets there: nothing is kept back for these.
+var _cut_off: Dictionary = {}
 ## Room in the stores the crew fills: in those that take anything, and item -> in those meant for it.
 var _room: int = 0
 var _room_own: Dictionary = {}
@@ -158,7 +162,7 @@ func _init(owner: Node, walk: RefCounted) -> void:
 
 func clear() -> void:
 	for d in [sites, marked, active, stores, clearing, stray, canteens, medbays, bed_homes, _site_wait, _output_since, _taken_apart, _out, _in, _hands,
-			_by_belt, _room_own, _asked, _sites_ask, _plenty, _homeless, _raw, _holding]:
+			_shut, _makers, _cut_off, _room_own, _asked, _sites_ask, _plenty, _homeless, _raw, _holding]:
 		d.clear()
 	_ready_to_index = false
 	_ranks = [[], [], [], []]
@@ -193,10 +197,19 @@ func index(b: Building) -> void:
 		bed_homes[b.id] = b
 	if not PASSIVE.has(c) or not b.wants.is_empty():
 		active[b.id] = b
+	if _makes_needs(b):
+		_makers[b.id] = b
+
+
+static func _makes_needs(b: Building) -> bool:
+	return b.cls() in ["machine", "miner"] and (World.NEEDS.any(func(k: String) -> bool: return b.outbuf.has(k)) \
+			or Defs.recipes.get(b.recipe, {}).get("out", {}).keys().any(func(k: String) -> bool: return World.NEEDS.has(k)))
 
 
 func forget(b: Building) -> void:
-	for d in [sites, marked, active, stores, clearing, stray, canteens, medbays, bed_homes]:
+	if b.built:
+		_cut_off.erase(b.id)
+	for d in [sites, marked, active, stores, clearing, stray, canteens, medbays, bed_homes, _makers]:
 		d.erase(b.id)
 
 
@@ -243,55 +256,61 @@ func _promised(book: Dictionary, b: Building, item: String) -> int:
 	return int(book.get(b.id, {}).get(item, 0))
 
 
-func available(b: Building, item: String) -> int:
-	# With hauling off nothing leaves a store by hand, except what its choice of items leaves out, and water and
-	# food: nobody goes thirsty beside a full store.
-	if b.cls() == "storage" and not World.hauled(b) and not World.strays(b).has(item) and item != WATER and not FOODS.has(item):
+## `ordered`: a building site, the hub or the tower waits for it, which may have it from any store. Else a store for belts
+## only keeps its goods, but never water and food: nobody goes thirsty beside a full store.
+func available(b: Building, item: String, ordered: bool = false) -> int:
+	if not ordered and not World.hauled(b, item):
 		return 0
 	return int((b.outbuf if b.outbuf.has(item) else b.inv).get(item, 0)) - _promised(_out, b, item)
 
 
-## The nearest machine or miner, emptied by hand, that has some of `item` ready, or null.
-func _fresh_from(item: String, to: Building) -> Building:
+## Those that are served from any store and get their last parts in a load of any size.
+static func _orders(b: Building) -> bool:
+	return not b.built or b.cls() in ["hub", "elevator"]
+
+
+## The nearest machine or miner, emptied by hand, that has at least so much of `item` ready, or null.
+func _fresh_from(item: String, to: Building, least: int = 1) -> Building:
 	var best: Building = null
 	var best_d := 1e12
 	for id in active:
 		var b: Building = active[id]
-		if b.outbuf.has(item) and not b.remove_marked and available(b, item) > 0 and Reach.gap(b, to) < best_d and hand_emptied(b):
+		if b.outbuf.has(item) and not b.remove_marked and available(b, item) >= least and Reach.gap(b, to) < best_d and hand_emptied(b):
 			best = b
 			best_d = Reach.gap(b, to)
 	return best
 
 
 ## Nearest storage with something of `item` that nobody else is coming for. One that cannot fill two hands
-## counts as SHORT_LOAD cells further away. `within`: none further away than this from the middle of `user`.
+## counts as SHORT_LOAD cells further away. `within`: none further away than this from the middle of `user`, the
+## building it is for.
 func _source(item: String, from: Vector2i, a: Astronaut = null, places: Dictionary = stores, within: float = Reach.ANYWHERE, user: Building = null) -> Building:
+	var ordered := user != null and _orders(user)
 	var best: Building = null
 	var best_d := 1e12
 	for id in places:
 		var b: Building = places[id]
-		if b.remove_marked or available(b, item) <= 0 or (a != null and _avoided(a, b)):
+		var n := available(b, item, ordered)
+		if b.remove_marked or n <= 0 or (a != null and _avoided(a, b)):
 			continue
 		if user != null and Reach.gap(b, user) > within:
 			continue
 		var d := Vector2(b.cell - from).length()
-		if available(b, item) < CARRY:
+		if n < CARRY:
 			d += SHORT_LOAD
 		if d < best_d:
 			best = b; best_d = d
 	return best
 
 
-## The nearest storage that takes `item`, one with room for all `n` before one with less, or null. Storage on a
-## belt only counts when its filter names the item, or whatever is lying about would end up on the belt. Gear goes to a gear locker first.
+## The nearest storage the crew brings `item` to (World.brings_to), one with room for all `n` before one with less, or
+## null. Gear goes to a gear locker first.
 func _drop_off(item: String, from: Vector2, a: Astronaut = null, n: int = 1, within: float = Reach.ANYWHERE) -> Building:
 	var best: Building = null
 	var best_d := 1e12
 	for id in stores:
 		var b: Building = stores[id]
-		if _by_belt.has(id) and not b.data.get("filter", []).has(item) or (a != null and _avoided(a, b)):
-			continue
-		if b.cls() == "storage" and not World.brings_to(b) and (World.crushes(b) or not World.NEEDS.has(item)):
+		if (a != null and _avoided(a, b)) or (_shut.has(id) and not (World.NEEDS.has(item) and World.brings_to(b, item))):
 			continue
 		var room := room_for(b, item)
 		if room <= 0 or b.centre().distance_to(from) > within:
@@ -585,13 +604,44 @@ func _assign_care(free: Array) -> void:
 
 func _start_consuming(a: Astronaut, need: String) -> bool:
 	var kinds: Array = [WATER] if need == "water" else FOODS
-	for places in [canteens, stores]:
+	for places in tables():
 		for item in kinds:
 			var b := _source(item, a.cell(), a, places)
 			if b != null:
 				_start(a, "drink" if need == "water" else "eat", [{"do": "consume", "b": b, "item": item}])
 				return true
 	return false
+
+
+## Where people get water and food, the first of these that has any: canteens, then stores, then straight from what
+## makes it.
+func tables() -> Array:
+	return [canteens, stores, _makers]
+
+
+## How much of an item people can get at. What is being taken down does not count, nor what none of them finds a way to.
+## `stored`: only what lies in canteens and stores.
+func in_reach(item: String, stored: bool = false) -> int:
+	var n := 0
+	for places in tables().slice(0, 2 if stored else 3):
+		for id in places:
+			var b: Building = places[id]
+			if not b.remove_marked and World.hauled(b, item):
+				var here := int((b.outbuf if b.outbuf.has(item) else b.inv).get(item, 0))
+				if here > 0 and not _lost(b):
+					n += here
+	return n
+
+
+## Whether everyone who is on their feet has found no way to a building.
+func _lost(b: Building) -> bool:
+	var tried := false
+	for a in crew.astronauts:
+		if a.able():
+			if not _avoided(a, b):
+				return false
+			tried = true
+	return tried
 
 
 func _bed_near(a: Astronaut) -> Building:
@@ -660,7 +710,7 @@ func _supply_run(a: Astronaut, v: Astronaut) -> Array:
 				what = item
 				break
 		if what == "":
-			for places in [canteens, stores]:
+			for places in tables():
 				for item in kinds:
 					if found == null:
 						found = _source(item, a.cell(), a, places)
@@ -728,7 +778,7 @@ func _supply_site(b: Building, free: Array) -> int:
 		if need > 0:
 			missing[item] = need
 			if src == null:
-				src = _source(item, b.cell)
+				src = _source(item, b.cell, null, stores, Reach.ANYWHERE, b)
 	if missing.is_empty():
 		return 1
 	# With nothing in storage it goes straight from where it is made to the site.
@@ -743,7 +793,7 @@ func _supply_site(b: Building, free: Array) -> int:
 	var items := {}
 	var load := 0
 	for item in missing:
-		var n := mini(mini(missing[item], available(src, item)), a.hands(CARRY) - load)
+		var n := mini(mini(missing[item], available(src, item, true)), a.hands(CARRY) - load)
 		if n > 0:
 			items[item] = n
 			load += n
@@ -773,7 +823,7 @@ func _add_stops(stops: Array, total: Dictionary, src: Building, first: Building,
 			return
 		var items := {}
 		for item in b.wants:
-			var n := mini(int(b.wants[item]) - _promised(_in, b, item), available(src, item) - int(total.get(item, 0)))
+			var n := mini(int(b.wants[item]) - _promised(_in, b, item), available(src, item, true) - int(total.get(item, 0)))
 			n = mini(n, hands - load)
 			if n > 0:
 				items[item] = n
@@ -899,19 +949,19 @@ func demand(b: Building) -> Dictionary:
 ## How much of what is stored the crew would bring to the hub for a milestone. What building sites lack stays for them, and so
 ## do water and food for KEEP_DAYS days. Below 0 there is not even enough for that.
 func to_spare(item: String) -> int:
-	var n: int = World.stock_free(item) - int(_sites_ask.get(item, 0))
+	var n: int = World.stock(item) - int(_sites_ask.get(item, 0))
 	if item == WATER or FOODS.has(item):
 		n = mini(n, _larder(item))
 	return n
 
 
-## How much more water or food there is than everyone needs for KEEP_DAYS days and the next newcomer asks for. Below 0 it
+## How much more water or food lies in canteens and stores than everyone needs for KEEP_DAYS days and the next newcomer asks for. Below 0 it
 ## runs short.
 func _larder(item: String) -> int:
 	var next: int = crew.living() + 1
 	if item == WATER:
-		return floori(crew.supply(WATER) - maxf(crew.needs.drinks_a_day() * KEEP_DAYS, crew.WATER_EACH * next))
-	var food: float = crew.supply("meal") + crew.supply("ration") * crew.RATION_FOOD
+		return floori(in_reach(WATER, true) - maxf(crew.needs.drinks_a_day() * KEEP_DAYS, crew.WATER_EACH * next))
+	var food: float = in_reach("meal", true) + in_reach("ration", true) * crew.RATION_FOOD
 	return floori(food - maxf(crew.needs.meals_a_day() * KEEP_DAYS, crew.FOOD_EACH * next))
 
 
@@ -944,7 +994,7 @@ static func _low(b: Building, item: String) -> int:
 func _assign_needs(free: Array) -> void:
 	if absi(World.tick - _needs_seen) >= NEEDS_EVERY:
 		_needs_seen = World.tick
-		_scarce = ["water", "food"].filter(func(need: String) -> bool: return crew.needs.scarce(need) > 0)
+		_scarce = ["water", "food"].filter(func(need: String) -> bool: return crew.needs.scarce(need, true) > 0)
 	for need in _scarce:
 		for id in active:
 			if free.is_empty():
@@ -1020,7 +1070,7 @@ func _assign_clearing(free: Array) -> void:
 
 ## Looks up how much room there is, for how many kinds of goods, and how much of each the colony is after.
 func _survey() -> void:
-	_by_belt.clear()
+	_shut.clear()
 	_room_own.clear()
 	_asked.clear()
 	_room = 0
@@ -1030,11 +1080,10 @@ func _survey() -> void:
 		if b.cls() != "storage":
 			continue
 		var only: Array = World.filter_of(b)
-		if World.on_belt(b):
-			_by_belt[id] = true
-			if b.data.get("filter", []).is_empty():
-				continue
-		if b.remove_marked or b.data.get("clearing", false) or not World.brings_to(b):
+		if not World.brings_to(b):
+			_shut[id] = true
+			continue
+		if b.remove_marked or b.data.get("clearing", false):
 			continue
 		var cap := int(b.def.get("capacity", 0))
 		if only.is_empty():
@@ -1051,6 +1100,8 @@ func _survey() -> void:
 	var progress := Sim.sys("progress")
 	_sites_ask.clear()
 	for id in sites:
+		if _cut_off.has(id):
+			continue
 		for k in sites[id].wants:
 			_sites_ask[k] = int(_sites_ask.get(k, 0)) + int(sites[id].wants[k])
 	ask.call(_sites_ask)
@@ -1069,6 +1120,10 @@ func _survey() -> void:
 ## then whatever makes something storage has little of, then the rest.
 func _rank() -> void:
 	_ranked = World.tick
+	_makers.clear()
+	for id in active:
+		if _makes_needs(active[id]):
+			_makers[id] = active[id]
 	_survey()
 	var stock := {}
 	for id in stores:
@@ -1076,7 +1131,7 @@ func _rank() -> void:
 		for item in inv:
 			stock[item] = int(stock.get(item, 0)) + int(inv[item])
 	_missed.clear()
-	var waiting: Array = sites.values()
+	var waiting: Array = sites.values().filter(func(b: Building) -> bool: return not _cut_off.has(b.id))
 	for id in active:
 		if active[id].cls() in ["elevator", "hub"]:
 			waiting.append(active[id])
@@ -1130,10 +1185,9 @@ func _rank_of(b: Building, wanted: Dictionary, stock: Dictionary) -> int:
 	return rank
 
 
-## With `now` a few pieces are worth the way as well.
+## With `now` a few pieces are worth the way as well. A machine only gets a load that fits, but the last parts the hub or
+## the tower waits for are brought however few they are.
 func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
-	if reach.served(b, _out):
-		return false
 	for item in b.outbuf:
 		if not solid(item):
 			continue
@@ -1161,10 +1215,12 @@ func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
 			if _missed.has(item) and c.cls() == "machine" and not _makes_missed(c):
 				continue
 			var d := (c.centre() - b.centre()).length_squared()
-			if Reach.CLASSES.has(c.cls()) and (d > far * far or reach.served(c, _in)):
+			if Reach.CLASSES.has(c.cls()) and d > far * far:
 				continue
-			if d < best_d and int(demand(c).get(item, 0)) >= n and hand_fed(c):
+			if d < best_d and int(demand(c).get(item, 0)) >= (1 if _orders(c) else n) and hand_fed(c):
 				dest = c; best_d = d
+		if dest != null and _orders(dest):
+			n = mini(n, int(demand(dest)[item]))
 		if dest == null:
 			if World.stock_free(item) >= share(item):
 				_plenty[item] = World.tick
@@ -1185,13 +1241,14 @@ func _haul_from(b: Building, free: Array, now: bool = false) -> bool:
 
 func _haul_to(b: Building, free: Array) -> void:
 	var need := demand(b)
-	if need.is_empty() or not hand_fed(b) or reach.served(b, _in):
+	if need.is_empty() or not hand_fed(b):
 		return
 	var far := reach.to_feed(b)
 	# Bring first what it has least of.
 	var pick := ""
 	var src: Building = null
 	var least := 1 << 30
+	var missing := need.duplicate()
 	for item in need:
 		var has := int(b.inbuf.get(item, 0)) + int(b.inv.get(item, 0)) + _promised(_in, b, item)
 		if b.cls() == "hub":
@@ -1207,12 +1264,20 @@ func _haul_to(b: Building, free: Array) -> void:
 			var s := _source(item, b.cell, null, stores, far, b)
 			if s != null:
 				pick = item; src = s; least = has
+	if src == null and _orders(b):
+		# With none in storage the last parts are fetched straight from where they are made. More than one load is left to
+		# _haul_from(), which brings it here as well and in its turn: a large order would else take all hands.
+		need = missing
+		for item in need:
+			if src == null and int(need[item]) <= CARRY and int(_sites_ask.get(item, 0)) <= 0 and not (World.NEEDS.has(item) and _larder(item) < int(need[item])):
+				src = _fresh_from(item, b, int(need[item]))
+				pick = item
 	if src == null:
 		return
 	var a := _nearest(free, src, [src, b], "haul")
 	if a == null:
 		return
-	var n := mini(mini(int(need[pick]), available(src, pick)), a.hands(CARRY))
+	var n := mini(mini(int(need[pick]), available(src, pick, _orders(b))), a.hands(CARRY))
 	_start(a, "haul", [{"do": "take", "b": src, "items": {pick: n}}, {"do": "give", "b": b, "items": {pick: n}}])
 	free.erase(a)
 
@@ -1305,10 +1370,14 @@ func act(a: Astronaut, dt: float) -> void:
 		return
 	if arrived < 0:
 		a.avoid[b.id if b != null else s["who"].name] = World.tick + AVOID_TICKS
+		if b != null and not b.built and not _cut_off.has(b.id):
+			_cut_off[b.id] = true
+			_ranked = -RANK_EVERY
 		drop(a)
 		return
 	if not s.has("at"):
 		if b != null:
+			_cut_off.erase(b.id)
 			_face(a, b.centre())
 			a.anchor = Nav.cell(a.node)
 		else:

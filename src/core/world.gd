@@ -424,11 +424,11 @@ func _stamp(b: Building, value: int) -> void:
 
 # ---------------------------------------------------------------- items in and out of buildings
 
-## Whether a building would take one `item` right now (from a belt, a pipe or an astronaut).
-## What the crew eats and drinks: no switch on a store keeps it from them, and no crusher takes it.
+## What the crew eats and drinks: no choice on a store keeps it from them, and no crusher takes it.
 const NEEDS := ["drinking_water", "ration", "meal"]
 
 
+## Whether a building would take one `item` right now (from a belt, a pipe or an astronaut).
 func accepts(b: Building, item: String) -> bool:
 	if int(b.wants.get(item, 0)) > 0:
 		return true
@@ -566,16 +566,35 @@ func strays(b: Building) -> Array:
 	return b.inv.keys().filter(func(k: String) -> bool: return not only.has(k) and int(b.inv[k]) > 0)
 
 
-## Whether goods may be brought to a store by hand. `data.take_only` is the player saying no: belts still fill it
-## and everyone may still take from it.
-func brings_to(b: Building) -> bool:
-	return not b.data.get("take_only", false) and not b.data.get("no_haul", false) and not crushes(b)
+## Who uses a store: crew and belts, or belts only. `data.belts_only` is missing until somebody has chosen; the first
+## time belts run into the store and out of it, it becomes true by itself (see systems/storage.gd). Belts use either kind.
+func belts_only(b: Building) -> bool:
+	return b.data.get("belts_only", false)
 
 
-## Whether the crew may take goods out of a store by hand. `data.no_take` is the player saying no, until the store
-## is to be emptied. (`data.no_haul`, from a short-lived older setting, says no to bringing and taking alike.)
-func hauled(b: Building) -> bool:
-	return not (b.data.get("no_take", false) or b.data.get("no_haul", false)) or b.data.get("clearing", false)
+## Chooses who uses a store. `by_itself`: not the player's choice, kept in `data.by_itself` for the card.
+func set_belts_only(b: Building, on: bool, by_itself: bool = false) -> void:
+	b.data["belts_only"] = on
+	b.data.erase("by_itself")
+	if by_itself:
+		b.data["by_itself"] = true
+	building_changed.emit(b)
+
+
+## Whether the crew brings an item to a store by hand when it has room ("" = goods in general). Never to a crusher, and
+## to a store on a belt only what the player chose for it, or whatever lies about would end up on the belt. With belts
+## only they still put food and water away there.
+func brings_to(b: Building, item: String = "") -> bool:
+	if crushes(b) or (belts_only(b) and not NEEDS.has(item)):
+		return false
+	return not b.data.get("filter", []).is_empty() or not on_belt(b)
+
+
+## Whether the crew takes an item out of a store by hand for whatever it likes ("" = goods in general). From a store
+## for belts only it takes food and water, what the player's choice of items leaves out, and everything once the store
+## is to be emptied. What a building site, the hub or the tower waits for may be taken from any store: ask nobody then.
+func hauled(b: Building, item: String = "") -> bool:
+	return not belts_only(b) or b.data.get("clearing", false) or NEEDS.has(item) or (item != "" and strays(b).has(item))
 
 
 ## A crusher: a store that destroys what a belt brings. Nothing is ever in it, and nobody brings anything by hand.
@@ -610,7 +629,8 @@ func _storages() -> Array:
 	return _stores
 
 
-## How many of an item the colony holds: in storage, left of the landing supplies in the hub, and on the ground.
+## How many of an item the colony holds: in storage, left of the landing supplies in the hub, and on the ground. All of
+## it can go to building sites, to the hub and to the tower, so this is what a cost is compared with.
 func stock(item: String) -> int:
 	var n := 0
 	for b in _storages():
@@ -618,11 +638,11 @@ func stock(item: String) -> int:
 	return n
 
 
-## What the crew may fetch of an item: stock without stores the player has shut for taking out.
+## What the crew may fetch of an item for machines and for themselves: stock without what lies in stores for belts only.
 func stock_free(item: String) -> int:
 	var n := 0
 	for b in _storages():
-		if b.cls() != "storage" or hauled(b):
+		if hauled(b, item):
 			n += int(b.inv.get(item, 0))
 	return n
 
@@ -634,24 +654,26 @@ func has_stock(cost: Dictionary) -> bool:
 	return true
 
 
-## Removes items from storage wherever they are. Returns false and takes nothing if there are too few.
+## Removes items from storage at once, for what the player pays or hands over: a swap, a choice in an event, a train, a
+## gift. It may come out of any store, those for belts only last. What the crew does by itself goes through
+## crew/work.gd and leaves these alone. Returns false and takes nothing if there are too few.
 func stock_take(cost: Dictionary) -> bool:
 	if not has_stock(cost):
 		return false
 	for k in cost:
 		var left := int(cost[k])
-		for b in _storages():
-			left -= take(b, k, left)
-			if left <= 0:
-				break
+		for free in [true, false]:
+			for b in _storages().duplicate():
+				if left > 0 and hauled(b, k) == free:
+					left -= take(b, k, left)
 	return true
 
 
 ## Puts items into storage, the nearest to `near` first when it is given. Storage that belts use comes last, so
-## nothing strange ends up on them, and storage the player keeps for taking only is left out. Returns how many did not fit.
+## nothing strange ends up on them, and storage for belts only is left out. Returns how many did not fit.
 func stock_add(item: String, n: int, near: Vector2i = NOWHERE) -> int:
 	var left := n
-	var places: Array = _storages().filter(func(b: Building) -> bool: return room_in(b, item) > 0 and (brings_to(b) or b.cls() != "storage"))
+	var places: Array = _storages().filter(func(b: Building) -> bool: return room_in(b, item) > 0 and not belts_only(b) and not crushes(b))
 	if places.size() > 1:
 		var rank := {}
 		for b in places:

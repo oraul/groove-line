@@ -194,7 +194,7 @@ func slot_text(a: Object, slot: String) -> String:
 	if a.gear_lock.has(slot) and a.gear_lock[slot] != now:
 		if now != "" and a.gear_lock[slot] == "":
 			return "Hands back the %s at the next chance." % Defs.item_name(now).to_lower()
-		return "Fetches the %s at the next chance." % Defs.item_name(a.gear_lock[slot]).to_lower() if World.stock(a.gear_lock[slot]) > 0 \
+		return "Fetches the %s at the next chance." % Defs.item_name(a.gear_lock[slot]).to_lower() if World.stock_free(a.gear_lock[slot]) > 0 \
 				else "Waits until there is one: %s." % Defs.item_name(a.gear_lock[slot]).to_lower()
 	if now != "":
 		return "%s: %s" % [Defs.item_name(now), Gear.ALL.get(now, {}).get("text", "")]

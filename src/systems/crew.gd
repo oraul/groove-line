@@ -68,6 +68,8 @@ const WATER_EACH := 4
 const STUCK_AFTER := 30.0
 ## Ticks between looks at health and mood.
 const SLOW := 10
+## Drawn above floors and below everything that stands on the map.
+const ON_GROUND := -1250.0
 const SCOUTING_PER_CELL := 0.004
 
 var astronauts: Array = []
@@ -584,14 +586,9 @@ func anything_for(state: String) -> bool:
 	return false
 
 
-## How many of an item storage and canteens hold together.
+## How many of an item people can get at to eat or drink: in canteens and stores, and ready in the machines that make it.
 func supply(item: String) -> int:
-	var n := 0
-	for id in work.stores:
-		n += int(work.stores[id].inv.get(item, 0))
-	for id in work.canteens:
-		n += int(work.canteens[id].inv.get(item, 0))
-	return n
+	return work.in_reach(item)
 
 
 ## The effect of eating or drinking one item.
@@ -797,13 +794,14 @@ func _supplies_allow() -> bool:
 	return supply("meal") + supply("ration") >= FOOD_EACH * n and supply(Work.WATER) >= WATER_EACH * n
 
 
-## Takes supplies out of storage and, for what is missing there, out of the canteens.
+## Takes supplies out of storage and, for what is missing there, out of the canteens and the machines.
 func _spend(cost: Dictionary) -> void:
 	for item in cost:
 		var left := int(cost[item])
-		for places in [work.stores, work.canteens]:
+		for places in [work.stores, work.canteens, work.tables()[-1]]:
 			for id in places.keys():
-				left -= World.take(places[id], item, left)
+				if left > 0:
+					left -= World.take(places[id], item, left)
 
 
 func _landing_cell() -> Vector2i:
@@ -837,6 +835,10 @@ func _relief_ship() -> void:
 # ---------------------------------------------------------------- drawing and saving
 
 func collect_draw(view: WorldView, out: Array) -> void:
+	var hud: Object = Sim.main.get("hud") if Sim.main != null else null
+	var picked: Building = hud.card.building if hud != null and hud.get("card") != null else null
+	if picked != null and work.reach.limited(picked):
+		view.add_custom(out, Vector2.ZERO, 0.0, work.reach.paint.bind(view, picked), ON_GROUND)
 	signs.collect(view, out)
 	painter.collect(view, out)
 

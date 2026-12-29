@@ -1,14 +1,17 @@
 extends "res://src/ui/tool.gd"
 ## Placing more of a building that stands already: like picking it in Build, but every piece starts with the
-## direction, the recipe and the filter of the first one.
+## direction, the recipe, the filter and the choice who uses it of the first one.
 
 var _recipe: String = ""
 var _filter: Array = []
+## What the player chose for the first one, or null. What belts made of it is no choice: a copy has none yet.
+var _belts_only: Variant = null
 
 
 func start_copy(b: Building, at: Vector2) -> void:
 	_recipe = b.recipe
 	_filter = b.data.get("filter", []).duplicate()
+	_belts_only = null if b.data.get("by_itself", false) else b.data.get("belts_only")
 	start_place(b.def_id, at)
 	facing = b.facing
 	level = b.level
@@ -32,6 +35,8 @@ func _give_settings(b: Building) -> void:
 		machines.set_recipe(b, _recipe)
 	if not _filter.is_empty():
 		World.set_filter(b, _filter)
+	if _belts_only != null:
+		World.set_belts_only(b, _belts_only)
 
 
 func status() -> Array:

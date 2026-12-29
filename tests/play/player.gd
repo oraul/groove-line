@@ -548,18 +548,38 @@ func _loose(item: String, any: bool = false) -> Array:
 				and not _fed.has(s.id) and not World.on_belt(s) and Move.can_lift(s)["ok"])
 
 
-## Moves a store with plenty of an item, and all that is in it, to within reach of a machine. With `any` also one that
+## Moves a store with plenty of an item, and all that is in it, to within reach of a machine, in steps. With `any` also one that
 ## its maker counts on: that gets a new one.
 func _shift(item: String, to: Building, any: bool = false) -> bool:
 	var from := _loose(item, any)
 	from.sort_custom(func(x: Building, y: Building) -> bool: return int(x.inv[item]) > int(y.inv[item]))
 	for s in from.slice(0, 1):
 		for spot in spots(s.def_id, to.centre(), 11, 0):
-			if Iso.centre(spot[1], s.def["size"], spot[2]).distance_to(to.centre()) <= crew.work.Reach.CELLS - 0.5 and clear_of_exits(spot[1]) and Move.check(s, spot[1], spot[2], 0)["ok"]:
-				var moved: Building = Move.apply(s, spot[1], spot[2], 0)
-				_links[moved.id] = true
+			var goal := Iso.centre(spot[1], s.def["size"], spot[2])
+			if goal.distance_to(to.centre()) > crew.work.Reach.CELLS - 0.5 or not clear_of_exits(spot[1]):
+				continue
+			var near := _closer(s, goal)
+			if near != null and Move.check(near, spot[1], spot[2], 0)["ok"]:
+				_links[Move.apply(near, spot[1], spot[2], 0).id] = true
 				return true
+			break
 	return false
+
+
+## Moves a store that is not empty towards a place, no further at a time than the game allows, until the place is in
+## reach. Null when there is no spot on the way.
+func _closer(s: Building, goal: Vector2) -> Building:
+	while s.centre().distance_to(goal) > crew.work.Reach.CELLS:
+		var best: Array = []
+		for spot in spots(s.def_id, s.centre(), 12, 0):
+			var at := Iso.centre(spot[1], s.def["size"], spot[2])
+			if at.distance_to(goal) < s.centre().distance_to(goal) - 1.0 and (best.is_empty() or at.distance_to(goal) < best[0]) \
+					and clear_of_exits(spot[1]) and Move.check(s, spot[1], spot[2], 0)["ok"]:
+				best = [at.distance_to(goal), spot[1], spot[2]]
+		if best.is_empty():
+			return null
+		s = Move.apply(s, best[1], best[2], 0)
+	return s
 
 
 ## A belt from the nearest store that holds little else than `item` to a new crate at a place.

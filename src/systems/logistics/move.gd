@@ -2,7 +2,11 @@ extends RefCounted
 ## Moves a building to another place: the same direction, recipe, filter, settings and contents, at no cost. It is
 ## taken out and placed again through World, so every system sees one piece leave and another arrive. Its goods are
 ## carried across by hand and never pass through storage. The moved building has a new id.
+## A store, a tank or a canteen that holds something only goes as far as the crew carries by hand, or a whole warehouse
+## would jump across the map; the few pieces in a machine always go with it.
 
+const Reach := preload("res://src/systems/crew/reach.gd")
+const HOLDS := ["storage", "tank", "canteen"]
 ## Lines are laid as routes, one piece of them is not worth moving.
 const LINES := ["belt", "pipe", "track", "cable"]
 ## The colony stands around these; loose goods are cleared by the crew.
@@ -35,6 +39,8 @@ static func check(b: Building, cell: Vector2i, facing: int, level: int) -> Dicti
 	var lift := can_lift(b)
 	if not lift["ok"]:
 		return lift
+	if HOLDS.has(b.cls()) and b.count(b.inv) > 0 and Iso.centre(cell, b.size(), facing).distance_to(b.centre()) > Reach.CELLS:
+		return _no("Empty it first to move it this far.")
 	var r := World.can_place(b.def_id, cell, facing, level)
 	if r["ok"] or level != b.level or not _touches(b, cell, facing):
 		return r

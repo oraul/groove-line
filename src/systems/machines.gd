@@ -463,9 +463,9 @@ func _why_blocked(b: Building, out: Dictionary) -> void:
 	var work: Object = crew.get("work") if crew != null else null
 	if work == null:
 		out["why"] = "A belt can take the %s to storage." % many
-	elif World.stock(item) >= work.share(item):
+	elif World.stock_free(item) >= work.share(item):
 		# The same order as the crew: enough is stored, then no room.
-		out["why"] = "The colony holds %d %s, and the crew keeps room for other goods. It goes on when some are used, or when a belt takes them to a store." % [World.stock(item), many]
+		out["why"] = "The colony holds %d %s, and the crew keeps room for other goods. It goes on when some are used, or when a belt takes them to a store." % [World.stock_free(item), many]
 		var storage := Sim.sys("storage")
 		var most: Building = storage.fullest(item) if storage != null else null
 		if most != null:

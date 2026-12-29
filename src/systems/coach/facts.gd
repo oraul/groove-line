@@ -370,11 +370,11 @@ func givers(item: String) -> Array:
 	return holders(item) + (diggers(item) + makers(item)).filter(func(b: Building) -> bool: return open_port(b, "out", "belt") >= 0)
 
 
-## Stores with some of an item, the fullest first.
+## Stores with some of an item the crew may take for machines, the fullest first.
 func holders(item: String) -> Array:
 	var out: Array = []
 	for c in World.STORAGE_CLASSES:
-		out.append_array(built(c).filter(func(b: Building) -> bool: return int(b.inv.get(item, 0)) > 0))
+		out.append_array(built(c).filter(func(b: Building) -> bool: return int(b.inv.get(item, 0)) > 0 and World.hauled(b, item)))
 	out.sort_custom(func(x: Building, y: Building) -> bool: return int(x.inv[item]) > int(y.inv[item]))
 	return out
 
@@ -383,9 +383,9 @@ func can_fetch(item: String, to: Building) -> bool:
 	return holders(item).any(func(b: Building) -> bool: return _close(b.centre(), to.centre()))
 
 
-## Stores within reach of a building, those with room for `item` only.
+## Stores within reach of a building that the crew would bring `item` to.
 func stores_by(b: Building, item: String) -> Array:
-	return built("storage").filter(func(s: Building) -> bool: return _close(s.centre(), b.centre()) and World.room_in(s, item) > 0)
+	return built("storage").filter(func(s: Building) -> bool: return _close(s.centre(), b.centre()) and World.room_in(s, item) > 0 and World.brings_to(s, item))
 
 
 ## Where a machine that lacks something would have all it takes in reach of the crew, or NONE.
