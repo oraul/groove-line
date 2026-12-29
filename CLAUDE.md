@@ -65,7 +65,7 @@ on a phone in portrait. Read DESIGN.md for what the game is. This file says how 
 | Class | Owner | What the def needs |
 | --- | --- | --- |
 | hub | progress | one per colony; holds the landing supplies in `inv`; takes only the parts of the milestone that is collected (`wants`, any amount), kept apart in `delivered`: no stock, nobody eats or takes it. No ports: belts cannot run in, the crew brings it |
-| storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose (what else lies in it is stray: `World.strays(b)`, never given to a belt, carried away by the crew), `data.clearing` = being emptied, `data.take_only` = the crew brings nothing (`World.brings_to(b)`), `data.no_take` = the crew takes nothing out (`World.hauled(b)`); belts are not affected. The crusher (id `crusher`) has params.crush = true: what a belt brings is destroyed and counted in `data.crushed`, nothing is ever in it (`World.crushes(b)`) The gear locker (id `locker`) has params.gear = true and accepts only gear: astronauts equip themselves there |
+| storage | core, storage | capacity; optional params.accept = [item ids], params.kinds = most different items, params.each = capacity counts per item; optional belt ports. `data.filter` = items the player chose (what else lies in it is stray: `World.strays(b)`, never given to a belt, carried away by the crew), `data.clearing` = being emptied, `data.belts_only` = who uses it, one choice (`World.belts_only(b)`, `World.set_belts_only(b, on)`): missing until somebody has chosen, true by itself the first time belts run in and out and the crew feeds no machine from it (storage.gd, then also `data.by_itself`), never changed against the player. Ask `World.brings_to(b, item)` and `World.hauled(b, item)` what the crew does; belts are not affected. The crusher (id `crusher`) has params.crush = true: what a belt brings is destroyed and counted in `data.crushed`, nothing is ever in it (`World.crushes(b)`) The gear locker (id `locker`) has params.gear = true and accepts only gear: astronauts equip themselves there |
 | pile | core | loose goods on the ground, id `loose_pile`; made by `World.drop_loose`, gone when empty, pushed aside by `World.place` |
 | elevator | progress | size 3x3; takes section and shipment deliveries through `wants` |
 | miner | machines | needs_deposit = [items]; params.rate (items per second on a normal deposit); params.per_cell = true counts the rate for every deposit cell of that item under it; out port (belt for solids, pipe for fluids). Covers ore miners, dig sites, water pumps and oil wells |
@@ -121,12 +121,17 @@ batteries join all cables that end at them. `def.power` and `def.gen` are watts.
 - Height "buried" is a slot of its own below belts and floors: `World.buried_at(c)`; `World.object_at` never gives it.
   `World.goes_over(def)` tells whether a piece may lie above it.
 - `HUD.show_piece(def_id)` opens Build at the card of a piece.
+- Who uses a store: a store for belts only gives the crew food and water (`World.NEEDS`), strays, everything while it is emptied, and
+  what a building site, the hub or the tower waits for. A store on a belt without a filter gets nothing by hand. So `World.stock(item)`
+  is what can be built or delivered, `World.stock_free(item)` what the crew may use for machines or take for itself.
+  `World.stock_take` is for what the player pays: any store, those for belts only last.
 - `World.room_in(b, item)`, `filter_of(b)`, `set_filter(b, items)`, `on_belt(b)`. `World.stock()` counts storage, what is
   left in the hub and loose goods. `World.refund(item, n, at)` puts goods in storage and lays the rest down near `at`:
   always pass the cell. `retired: true` in a building def: only stands in old saves.
 - Moving (systems/logistics/move.gd): `check(b, cell, facing, level) -> {ok, reason}`, `apply(b, cell, facing, level) -> Building`.
   The building is taken out and placed again with its contents and data, so it has a new id: `building_removed`,
   `building_added`, `building_moved` and `building_changed` fire. `HUD.start_move(b)` and `HUD.start_copy(b)` start the tools.
+  A store, tank or canteen that holds something moves 12 cells at most (`Reach.CELLS`); an empty one anywhere.
   `can_lift(b) -> {ok, reason}` says no for a music circle while the band is on.
 - `view.add_sign(painter)` in `collect_draw` draws above the whole map in full light. Use it for marks the player
   must see at night (blocked, no power, needs help); `view.add_custom` is dimmed with the map.
@@ -272,5 +277,11 @@ Tests that hand out goods with `World.stock_add` need a store first: `tests/play
 `Depot.give(item, n)` to put them into the hub.
 
 How far they carry (crew/reach.gd): once a belt is unlocked, machines, miners and generators are fed from and emptied
-into stores within 12 cells only, and machines unlocked from tier 3 on get one trip at a time each way. Sites, the
-elevator, food, water and what those are made of have no limit. `crew.describe(b)` says so on the card.
+into stores within 12 cells only. Sites, the hub, the elevator, food, water and what those are made of have no limit.
+`crew.describe(b)` says so on the card, and `crew.collect_draw` draws the reach round the building whose card is open
+(`reach.limited(b)`).
+
+The hub, the elevator and sites get their last parts in a load of any size, and straight from a machine when no store
+has them. A site somebody found no way to keeps nothing back (`work._cut_off`) until somebody gets there. With nothing in
+canteens and stores people eat and drink what machines have ready (`work.tables()`); `crew.supply(item)` counts what
+they can get at, by the same list.

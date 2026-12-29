@@ -100,8 +100,11 @@ func _water() -> void:
 	if failed:
 		return
 	var still := join("still", "drinking_water", pump, pump.centre() + (hub.centre() - pump.centre()).limit_length(3.0), null, "pipe")
-	if failed or connect_up("belt", still, sink(still.centre())).is_empty():
-		fail("no belt from the still")
+	if failed:
+		return
+	# A crate the belt really gets to: the lines of the first machines run all round.
+	join("crate", "", still, still.centre() + (hub.centre() - still.centre()).limit_length(9.0))
+	if failed:
 		return
 	build("canteen", near_hub(0, 4))
 	finish_building("pump, still and canteen")

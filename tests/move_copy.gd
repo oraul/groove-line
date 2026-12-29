@@ -51,6 +51,7 @@ func run(main: Node) -> bool:
 	_machine()
 	_places()
 	_others()
+	_full_stores()
 	_plans()
 	_crew()
 	_lived_in()
@@ -192,6 +193,24 @@ func _others() -> void:
 	check(Move.can_lift(f)["reason"] == "Something stands on it." and Move.apply(f, O + Vector2i(-7, 0), 0, 0) == null, "a floor in use stays")
 
 
+## What is in a store does not jump across the map with it.
+func _full_stores() -> void:
+	const FAR := "Empty it first to move it this far."
+	_clear()
+	Defs.add_building("t_tank", {"class": "tank", "capacity": 100})
+	Defs.add_building("t_table", {"class": "canteen", "capacity": 40, "params": {"stores": true, "accept": ["t_a"]}})
+	for id in ["t_box", "t_tank", "t_table"]:
+		var b := World.place(id, O, 0, 0, true)
+		check(Move.check(b, O + Vector2i(30, 0), 0, 0)["ok"], "an empty one goes anywhere: %s" % id)
+		b.inv = {"t_a": 9}
+		check(Move.check(b, O + Vector2i(13, 0), 0, 0)["reason"] == FAR and Move.apply(b, O + Vector2i(13, 0), 0, 0) == null, "a full one does not: %s" % id)
+		check(Move.check(b, O + Vector2i(0, 12), 0, 0)["ok"], "but as far as the crew carries: %s" % id)
+		World.remove(b, false)
+	var p := World.place("t_press", O, 0, 0, true)
+	p.inbuf = {"t_a": 9}
+	check(Move.check(p, O + Vector2i(30, 0), 0, 0)["ok"], "a machine takes its few pieces along")
+
+
 func _plans() -> void:
 	_clear()
 	var b := World.place("t_press", O)
@@ -297,6 +316,13 @@ func _copy() -> void:
 	check(n != null and World.filter_of(n) == ["t_b"], "a store is copied with its filter")
 	World.set_filter(n, ["t_a"])
 	check(World.filter_of(box) == ["t_b"], "and each has its own")
+	for e in [[true, false, true], [false, false, false], [true, true, null]]:
+		World.set_belts_only(box, e[0], e[1])
+		hud.start_copy(box)
+		first = hud.tool.cell
+		hud.tool_confirm()
+		hud.end_tool()
+		check(World.object_at(first).data.get("belts_only") == e[2], "who uses it is copied when the player chose it: %s, %s" % [e, World.object_at(first).data])
 	await tree.process_frame
 
 

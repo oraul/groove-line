@@ -32,6 +32,7 @@ func content() -> void:
 		"ports": [{"io": "in", "kind": "belt", "cell": Vector2i(0, 0), "dir": 2}, {"io": "out", "kind": "belt", "cell": Vector2i(0, 0), "dir": 0}]})
 	var big: Dictionary = Defs.buildings["t_press"].duplicate(true)
 	big["unlock"] = "3.1"
+	big["capacity"] = 20
 	Defs.add_building("t_heavy", big)
 
 
@@ -75,7 +76,7 @@ func run(main: Node) -> bool:
 	Sim.running = false
 	content()
 	for t in ["weights", "right_person", "alone", "suggestions", "newcomers", "titles", "nicknames", "hair", "counts", "saving", "old_save",
-			"near_and_far", "vital_goods", "sites_anywhere", "one_trip"]:
+			"near_and_far", "vital_goods", "sites_anywhere", "large_machine"]:
 		var before := fails
 		call("t_" + t)
 		if fails > before:
@@ -276,17 +277,16 @@ func t_sites_anywhere() -> void:
 	check(until(func() -> bool: return site.built, 300.0) >= 0.0, "a building site gets its parts at any distance")
 
 
-func t_one_trip() -> void:
-	for heavy in [false, true]:
-		fresh(4)
-		World.unlocked_buildings["t_belt"] = true
-		store(O + Vector2i(0, 5), "t_ore", 100)
-		var p := press(O + Vector2i(10, 5), "t_press", "t_heavy" if heavy else "t_press")
-		var most := 0
-		for i in 400:
-			Sim.step(1)
-			most = maxi(most, crew.astronauts.filter(func(a: Object) -> bool: return a.job.get("kind", "") == "haul").size())
-		check(int(p.inbuf.get("t_ore", 0)) > 0, "it is fed")
-		if heavy:
-			check(most == 1, "one trip at a time to a large machine, not %d" % most)
-			check(crew.describe(p).begins_with("Fed by hand, one trip"), crew.describe(p))
+## A machine of a later tier is fed by hand like any other: only the way is limited, not the number of trips.
+func t_large_machine() -> void:
+	fresh(4)
+	World.unlocked_buildings["t_belt"] = true
+	store(O + Vector2i(0, 5), "t_ore", 100)
+	var p := press(O + Vector2i(10, 5), "t_press", "t_heavy")
+	var most := 0
+	for i in 400:
+		Sim.step(1)
+		most = maxi(most, crew.astronauts.filter(func(a: Object) -> bool: return a.job.get("kind", "") == "haul").size())
+	check(int(p.inbuf.get("t_ore", 0)) > 0, "it is fed")
+	check(most > 1, "several may carry to it at a time, not only %d" % most)
+	check(crew.describe(p).begins_with("Fed by hand."), crew.describe(p))

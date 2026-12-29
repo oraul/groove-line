@@ -71,9 +71,9 @@ func _need(list: Dictionary) -> void:
 		_needed[item] = int(_needed.get(item, 0)) + int(list[item])
 
 
-## How many of an instrument nobody needs just now.
+## How many of an instrument nobody needs just now, of those the crew may take for themselves.
 func spare(item: String) -> int:
-	return maxi(0, World.stock(item) - int(_needed.get(item, 0)) - MARGIN) if item != "" else 0
+	return maxi(0, World.stock_free(item) - int(_needed.get(item, 0)) - MARGIN) if item != "" else 0
 
 
 ## Whether one of them has ever been made here, as far as can be seen.
@@ -93,7 +93,7 @@ func tick() -> void:
 	for a in crew.astronauts:
 		if waiting.has(a.name) and crew.work.is_free(a) and minf(a.water, a.food) >= FED and a.awake < Sim.DAY and a.carry.is_empty():
 			var item := favourite(a)
-			var b: Building = World.nearest_storage_with(item, a.cell())
+			var b: Building = crew.work._source(item, a.cell())
 			if b != null and int(a.avoid.get(b.id, 0)) <= World.tick:
 				crew.work.claim(a, "fetch", [{"do": "band", "what": "fetch", "b": b, "item": item}])
 				waiting.erase(a.name)

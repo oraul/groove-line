@@ -184,8 +184,12 @@ put a store is a decision: beside the ore, at the end of a belt, or next to the 
 - What is in a store shows on the map: goods stack up on a pallet, the others carry a small sign with the two most
   common items and how full they are. The card lists everything and says how busy the store is.
 - A store takes anything, or up to four kinds the player picks on its card. Crew and belts both respect that. "Take
-  everything out" empties a store before it is moved.
-- The crew uses the nearest store with room. A store on a belt is left to the belt, unless its card names the item.
+  everything out" empties a store before it is moved: with goods in it, it moves no further than 12 tiles.
+- The crew uses the nearest store with room. The card of a store has one choice, who uses it: crew and belts, or belts
+  only. A new one is for both. Once belts run in and out and no machine nearby
+  is fed from it by hand, it becomes belts only by itself, which is said once; what the
+  player chose stays. The crew still takes food and water out of any store, and what a building site, the hub or the
+  tower waits for. To a store on a belt it brings only what its card names.
   Goods leave a store by belt only on a belt that starts at its orange mark; one that runs past takes nothing.
 - One item never fills everything: the crew piles up a fair part of the room there is (a quarter, less with more kinds
   of goods), and always enough for what a goal, a site or the elevator asks. Of instruments it keeps 8 and of packed
@@ -265,7 +269,8 @@ kitchen, canteen), beds (habitats set the crew limit). Astronauts take breaks to
 
 A day in the life: when someone is thirsty or hungry they walk to the door of the canteen, step inside for a few
 seconds and take one bottle or one portion from its shelves; if they want both before long, they take both. The crew
-fills the canteen from storage, or a belt does. Until there is a canteen they do the same in the hub, or from storage once the landing supplies are gone. When they are
+fills the canteen from storage, or a belt does. Until there is a canteen they do the same in the hub, or from storage once the landing supplies are gone, and when no store
+has any they take it straight from the still or the kitchen. When they are
 tired they walk home, to the one bed that is theirs in a habitat, a bunk module or the hub, and sleep inside. Those
 without a bed lie down on the ground beside the hub, rest badly and grumble. The hurt and the sick walk into the
 medical bay, or to their own bed when there is none, and stay until they are well.
@@ -370,9 +375,9 @@ goes back to storage, and its next owner remembers them.
 | Warm suit | Suit | 3 membranes, 2 plastic | Assembler | 5.7 | Three times as long in the cold, no extra hunger there | Scout |
 
 Carrying by hand has a reach. Once belts are known, the crew feeds machines, miners and generators only from, and
-empties them only into, stores within 12 tiles. Machines from tier 3 on also get only one trip in and one trip out
-at a time. The card says "Fed by hand" or "Too far to carry. Bring a belt." Building sites, the elevator, food,
-water and what they are made of are carried any distance. The coach suggests spots within reach, and when a machine
+empties them only into, stores within 12 tiles. A faint ring round the selected machine or store shows it. The card
+says "Fed by hand" or "Too far to carry. Bring a belt." Building sites, the hub, the elevator, food, water and what
+they are made of are carried any distance. The coach suggests spots within reach, and when a machine
 stands too far from its goods it suggests moving it, a belt, or a store beside it.
 
 ### Music together

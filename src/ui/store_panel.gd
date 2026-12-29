@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## The part of a card that shows what a storage building holds: a bar for how full it is, the goods as a list, and
-## what it takes, which the player can change. Also used for the hub and for goods on the ground.
+## what it takes and who uses it, which the player can change. Also used for the hub and for goods on the ground.
 
 const Kit := preload("res://src/ui/kit.gd")
 const Storage := preload("res://src/systems/storage.gd")
@@ -14,6 +14,7 @@ var _offer: Array = []
 var _level: VBoxContainer
 var _goods: GridContainer
 var _takes: VBoxContainer
+var _users: VBoxContainer
 
 
 func _init(h: Control) -> void:
@@ -27,7 +28,8 @@ func _init(h: Control) -> void:
 	_goods.add_theme_constant_override("h_separation", 28)
 	_goods.add_theme_constant_override("v_separation", 4)
 	_takes = Kit.column(8)
-	for c in [_level, _goods, _takes]:
+	_users = Kit.column(4)
+	for c in [_level, _goods, _users, _takes]:
 		add_child(c)
 
 
@@ -66,8 +68,34 @@ func show_store(b: Building) -> void:
 			_goods.add_child(line))
 	_goods.visible = not list.is_empty()
 	_takes.visible = is_storage
+	_users.visible = offers_users(b)
+	if _users.visible:
+		_refresh_users()
 	if is_storage:
 		_refresh_takes()
+
+
+## Without a side for belts there is nothing to choose.
+static func offers_users(b: Building) -> bool:
+	return b.cls() == "storage" and not World.crushes(b) and (Storage.has_belts(b) or World.belts_only(b))
+
+
+func _refresh_users() -> void:
+	var only := World.belts_only(building)
+	Kit.sync(_users, [building.id, only], func() -> void:
+		_users.add_child(Kit.label("Who uses this store", 26, Kit.DIM))
+		var row := Kit.row(10)
+		for e in [["Crew and belts", false], ["Belts only", true]]:
+			var button := Kit.button(e[0], choose_users.bind(e[1]), "Chosen" if only == e[1] else "")
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.custom_minimum_size.y = Kit.TAP
+			row.add_child(button)
+		_users.add_child(row))
+
+
+func choose_users(belts_only: bool) -> void:
+	World.set_belts_only(building, belts_only)
+	hud.card.refresh()
 
 
 func _refresh_takes() -> void:

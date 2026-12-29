@@ -1,13 +1,13 @@
 extends RefCounted
 ## How far the crew carries goods for machines by hand. Belts take over from there: once they are unlocked, a machine,
-## a miner or a generator is only fed from and emptied into stores within CELLS, and the larger machines (from tier
-## TRICKLE_TIER on) get one trip at a time. Building sites, the elevator and all that people eat and drink are
-## carried any distance.
+## a miner or a generator is only fed from and emptied into stores within CELLS. Building sites, the hub, the elevator and
+## all that people eat and drink are carried any distance.
 
 const CELLS := 12.0
 const ANYWHERE := 1e9
-const TRICKLE_TIER := 3
 const CLASSES := ["machine", "miner", "generator"]
+const RING := 72
+const PALE := Color("ffe2a8")
 const PEOPLE := ["drinking_water", "meal", "ration"]
 
 ## Not held on to: the work holds on to this.
@@ -64,14 +64,24 @@ static func gap(a: Building, b: Building) -> float:
 	return a.centre().distance_to(b.centre())
 
 
-## Large machines are fed by hand only a little at a time.
-func trickle(b: Building) -> bool:
-	return b.cls() == "machine" and String(b.def.get("unlock", "")).to_int() >= TRICKLE_TIER and not _makes_vital(b)
+## Whether hands only reach so far from a building: a machine, miner or generator whose goods have a limit, or a store
+## the crew takes from for them.
+func limited(b: Building) -> bool:
+	if not b.built or not belts_known():
+		return false
+	if b.cls() == "storage":
+		return World.hauled(b) and not World.crushes(b)
+	return to_feed(b) < ANYWHERE or b.outbuf.keys().any(func(k: String) -> bool: return to_empty(b, k) < ANYWHERE)
 
 
-## A large machine that somebody is on the way to already.
-func served(b: Building, book: Dictionary) -> bool:
-	return trickle(b) and not book.get(b.id, {}).is_empty()
+## The faint ring on the ground round a building the player has selected: stores and machines whose middle lies inside
+## are close enough.
+static func paint(ci: CanvasItem, view: WorldView, b: Building) -> void:
+	var line := PackedVector2Array()
+	for i in RING + 1:
+		line.append(view.cell_pos(b.centre() + Vector2.from_angle(TAU * i / RING) * CELLS))
+	ci.draw_colored_polygon(line.slice(0, RING), Color(PALE, 0.05))
+	ci.draw_polyline(line, Color(PALE, 0.5), 3.0 / view.zoom, true)
 
 
 # ---------------------------------------------------------------- the card
@@ -83,7 +93,7 @@ func text(b: Building) -> String:
 		return "Too far to carry. Bring a belt."
 	if b.cls() != "machine" or not belts_known() or not _has_open_input(b):
 		return ""
-	return "Fed by hand, one trip at a time. A belt is faster." if trickle(b) else "Fed by hand."
+	return "Fed by hand."
 
 
 func _has_open_input(b: Building) -> bool:
@@ -102,12 +112,13 @@ func too_far(b: Building) -> bool:
 	if most < ANYWHERE and work.hand_fed(b):
 		var need: Dictionary = work.demand(b)
 		for item in need:
-			if int(b.inbuf.get(item, 0)) < work._low(b, item) and World.stock(item) > 0 and not _store_near(b, func(s: Building) -> bool: return int(s.inv.get(item, 0)) > 0):
+			if int(b.inbuf.get(item, 0)) < work._low(b, item) and World.stock_free(item) > 0 \
+					and not _store_near(b, func(s: Building) -> bool: return int(s.inv.get(item, 0)) > 0 and World.hauled(s, item)):
 				return true
 	if not work.hand_emptied(b):
 		return false
 	for item in b.outbuf:
-		if to_empty(b, item) < ANYWHERE and work.solid(item) and int(b.outbuf[item]) >= work.CARRY and World.stock(item) < work.share(item) \
+		if to_empty(b, item) < ANYWHERE and work.solid(item) and int(b.outbuf[item]) >= work.CARRY and World.stock_free(item) < work.share(item) \
 				and work._drop_off(item, b.centre(), null, 1, CELLS) == null and work._drop_off(item, b.centre()) != null:
 			return true
 	return false

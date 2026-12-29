@@ -25,7 +25,7 @@ func setup(main: Node) -> void:
 		put.call("habitat", home)
 		hub().inv = {"ration": 40, "drinking_water": 60}
 		var crate: Building = put.call("crate", home + Vector2i(2, 5))
-		crate.data["take_only"] = true
+		World.set_belts_only(crate, true)
 		if show == "closed":
 			var smelter: Building = put.call("smelter", crate.cell)
 			Sim.sys("machines").set_recipe(smelter, "iron_ingot")
@@ -39,7 +39,7 @@ func setup(main: Node) -> void:
 			World.place("water_pump", f.deposit_spot("water_pump", "water"))
 			Sim.sys("progress").collect("1.1")
 		else:
-			crate.data["no_take"] = true
+			pass
 			crate.inv = {"iron_plate": 60}
 			World.place("smelter", f.free_spot("smelter", home))
 	await frames(main)

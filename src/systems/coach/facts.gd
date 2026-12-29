@@ -27,6 +27,8 @@ var site_since: Dictionary = {}
 var stock: Dictionary = {}
 ## Item -> how many lie in stores that the player keeps the crew out of.
 var shut: Dictionary = {}
+## Item -> what lies in stores the crew may take from for a machine it feeds by hand.
+var free: Dictionary = {}
 ## Item -> how many astronauts have in their hands.
 var carried: Dictionary = {}
 
@@ -92,11 +94,14 @@ func refresh() -> void:
 		for id in World.buildings:
 			_index(World.buildings[id])
 	stock.clear()
+	free.clear()
 	shut.clear()
 	for c in World.STORAGE_CLASSES:
 		for b in built(c):
 			for k in b.inv:
-				var book := stock if gives(b, k) else shut
+				# A building site, the hub and the tower have their parts from any store; machines fed by hand do not.
+				stock[k] = int(stock.get(k, 0)) + int(b.inv[k])
+				var book := free if gives(b, k) else shut
 				book[k] = int(book.get(k, 0)) + int(b.inv[k])
 	carried.clear()
 	for a in crew_list():
@@ -118,17 +123,17 @@ func have(item: String) -> int:
 
 ## Whether the crew may take an item out of a store. Water, food and what the store was not meant for they always may.
 static func gives(b: Building, item: String) -> bool:
-	return b.cls() != "storage" or World.hauled(b) or World.NEEDS.has(item) or World.strays(b).has(item)
+	return b.cls() != "storage" or World.hauled(b, item)
 
 
 ## Whether the crew may bring an item to a store.
 static func takes(b: Building, item: String) -> bool:
-	return World.brings_to(b) or World.NEEDS.has(item) and not World.crushes(b)
+	return World.brings_to(b, item)
 
 
-## Whether what there is of an item lies in stores the crew may not take from, and no more of it comes to hand.
+## Whether a machine fed by hand lacks an item that lies in stores for belts only, and no more of it comes to hand.
 func is_shut(item: String, need: int = 1) -> bool:
-	if not shut.has(item) or have(item) + int(carried.get(item, 0)) >= need:
+	if not shut.has(item) or int(free.get(item, 0)) + int(carried.get(item, 0)) >= need:
 		return false
 	return not (makers(item) + diggers(item)).any(func(b: Building) -> bool:
 		var busy: bool = b.data.get("working", false) or int(b.outbuf.get(item, 0)) > 0 or float(b.data.get("share", 0.0)) > 0.1

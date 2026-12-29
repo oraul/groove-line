@@ -33,8 +33,10 @@ static func as_meals(inv: Dictionary) -> float:
 
 
 ## 0 = enough in the colony, 1 = less than the crew needs in a day, 2 = none. `of` is "water" or "food".
-func scarce(of: String) -> int:
-	var have: float = crew.supply(WATER) if of == "water" else crew.supply("meal") + crew.supply("ration") * crew.RATION_FOOD
+## `stored`: only what lies in canteens and stores counts, not what still has to be carried there from the machines.
+func scarce(of: String, stored: bool = false) -> int:
+	var have: float = crew.work.in_reach(WATER, stored) if of == "water" \
+			else crew.work.in_reach("meal", stored) + crew.work.in_reach("ration", stored) * crew.RATION_FOOD
 	if have <= 0.0:
 		return 2
 	return 1 if have < (drinks_a_day() if of == "water" else meals_a_day()) else 0
@@ -125,6 +127,8 @@ func outlook(a: Astronaut) -> String:
 		out.append("Will drink at the hub: there is no canteen yet.")
 	elif at == "storage":
 		out.append("Eats and drinks from storage: there is no canteen yet.")
+	else:
+		out.append("Eats and drinks where it is made: no store holds any.")
 	if doing != "sleep":
 		var home: Building = World.buildings.get(a.home)
 		out.append("Sleeps in the %s." % called(home) if home != null else "No free bed: sleeps on the floor by the hub.")

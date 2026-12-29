@@ -55,7 +55,6 @@ func list(step: Dictionary) -> Array:
 	var out: Array = []
 	_people(out)
 	_unwell(out)
-	_shut(out)
 	_sites(out)
 	_machines(out, step)
 	_storage(out)

@@ -418,8 +418,6 @@ func source(item: String, need: int = 1, seen: Dictionary = {}) -> Dictionary:
 
 
 func _source(item: String, need: int, seen: Dictionary) -> Dictionary:
-	if f.is_shut(item, need):
-		return open_store(item)
 	var first := {}
 	for b in f.makers(item):
 		var s := _feed(b, seen)
@@ -457,14 +455,14 @@ func _source(item: String, need: int, seen: Dictionary) -> Dictionary:
 func open_store(item: String) -> Dictionary:
 	var b := f.shut_store(item)
 	return make("open:%d" % b.id, "The crew needs the %s" % Words.many(item),
-		"The %s %s in %s the crew may not empty. Tap it and let the crew use it." % [Words.many(item), Words.is_are(item), Words.a_thing(b.def_id)],
+		"The %s %s in %s that is for belts only. Tap it and choose Crew and belts." % [Words.many(item), Words.is_are(item), Words.a_thing(b.def_id)],
 		{"target_cell": Vector2i(b.centre()), "building": b.id})
 
 
 ## A store has room for an item, but the crew may not use it.
 func let_in(b: Building, item: String) -> Dictionary:
 	return make("open:%d" % b.id, "No place for the %s" % Words.many(item),
-		"The marked %s has room for the %s, but the crew may not use it. Tap it and let the crew use it." % [Words.thing(b.def_id), Words.many(item)],
+		"The marked %s has room for the %s, but it is for belts only. Tap it and choose Crew and belts." % [Words.thing(b.def_id), Words.many(item)],
 		{"target_cell": Vector2i(b.centre()), "building": b.id})
 
 
@@ -499,7 +497,9 @@ func _feed(b: Building, seen: Dictionary) -> Dictionary:
 	for item in need:
 		# The crew only brings goods from storage while an input has no belt, and not from far away.
 		var near := not _apart(b, item)
-		var by_hand := Facts.open_port(b, "in", "belt") >= 0 and f.have(item) >= int(need[item]) and near
+		var by_hand := Facts.open_port(b, "in", "belt") >= 0 and int(f.free.get(item, 0)) >= int(need[item]) and near
+		if Facts.open_port(b, "in", "belt") >= 0 and f.is_shut(item, int(need[item])):
+			return open_store(item)
 		if int(b.inbuf.get(item, 0)) >= int(need[item]) or by_hand:
 			continue
 		# A belt brings it from a store that is closed to the crew.

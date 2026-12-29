@@ -28,7 +28,8 @@ func run(main: Node) -> bool:
 	_loose()
 	_clear_out()
 	_strays()
-	_take_only()
+	_belts_only()
+	_by_itself()
 	_crusher()
 	_full_hands()
 	_orders()
@@ -249,38 +250,101 @@ func _strays() -> void:
 	check(World.output_item(other, "belt") == "t_a" and World.strays(line).is_empty(), "nothing is stray in an empty store")
 
 
-## The crew's way in and out of a store can each be shut; belts still use it, and emptying it still works.
-func _take_only() -> void:
+## A store for belts only: belts use it as before, the crew only for food and water, what is ordered, and emptying it.
+func _belts_only() -> void:
 	fresh(1)
 	var shut := put("t_box", 3, 3)
-	var labels: Array = storage.actions(shut).map(func(x: Dictionary) -> String: return x["label"])
-	check(labels.has("Crew brings in: yes") and labels.has("Crew takes out: yes"), "the card offers both: %s" % [labels])
-	storage.do_action(shut, "bring")
-	check(not World.brings_to(shut) and World.hauled(shut) and storage.describe(shut).contains("only takes"), "no way in, and it says so")
+	check(World.brings_to(shut) and World.hauled(shut) and storage.describe(shut).contains("brings goods and takes out"), "a new store is for all: " + storage.describe(shut))
+	check(storage.actions(shut).is_empty(), "the choice is on the panel, not among the buttons: %s" % [storage.actions(shut)])
+	World.set_belts_only(shut, true)
+	check(not World.brings_to(shut) and not World.hauled(shut) and storage.describe(shut).contains("brings only food and water") \
+			and storage.describe(shut).contains("only takes what a building site, the hub or the tower needs, and food and water."), "it says so: " + storage.describe(shut))
 	check(crew.work.store_for("t_a", Vector2(O)) == null, "the crew has nowhere to bring goods")
 	check(World.stock_add("t_a", 3, O) == 3, "and nothing handed back goes in")
 	check(World.insert(shut, "t_a", 4) == 4, "a belt still fills it")
-	check(crew.work.available(shut, "t_a") == 4, "and the crew still takes from it")
-	storage.do_action(shut, "take")
-	check(not World.hauled(shut) and crew.work.available(shut, "t_a") == 0 and storage.describe(shut).contains("leaves this store alone"), "no way out either")
+	check(crew.work.available(shut, "t_a") == 0 and World.stock_free("t_a") == 0, "the crew takes nothing for machines")
+	check(crew.work.available(shut, "t_a", true) == 4 and World.stock("t_a") == 4, "but what is ordered")
 	check(World.output_item(shut, "belt") == "t_a", "a belt still takes from it")
 	World.insert(shut, "drinking_water", 3)
-	check(crew.work.available(shut, "drinking_water") == 3, "water is always there to drink")
+	check(crew.work.available(shut, "drinking_water") == 3 and World.stock_free("drinking_water") == 3, "water is always there to drink")
 	World.take(shut, "drinking_water", 3)
 	check(crew.work.store_for("drinking_water", Vector2(O)) == shut, "and may always be put away")
-	storage.do_action(shut, "bring")
-	Sim.step(1)
-	check(World.brings_to(shut) and not World.hauled(shut) and storage.describe(shut).contains("only brings"), "in but not out")
-	check(crew.work.store_for("t_a", Vector2(O)) == shut and crew.work.available(shut, "t_a") == 0, "the crew fills it and leaves it be")
+	World.set_filter(shut, ["t_b"])
+	check(crew.work.available(shut, "t_a") == 4, "what the choice of items leaves out may go")
+	World.set_filter(shut, [])
 	storage.do_action(shut, "clear")
 	check(crew.work.available(shut, "t_a") == 4, "taking everything out still works")
 	storage.do_action(shut, "clear")
-	storage.do_action(shut, "take")
-	check(World.brings_to(shut) and World.hauled(shut), "and both open again")
-	shut.data["no_haul"] = true
-	check(not World.brings_to(shut) and not World.hauled(shut), "an older save's setting still holds")
-	storage.do_action(shut, "take")
-	check(not World.brings_to(shut) and World.hauled(shut) and not shut.data.has("no_haul"), "and can be changed one way at a time")
+	World.set_belts_only(shut, false)
+	check(World.brings_to(shut) and World.hauled(shut), "and it opens again")
+
+	# A site, the hub and the tower get their parts out of it; a machine does not.
+	World.set_belts_only(shut, true)
+	World.insert(shut, "t_b", 4)
+	World.insert(shut, "t_gong", 4)
+	var site := put_plan("t_site", 8, 3)
+	var packer := put("t_packer", 7, 0)
+	packer.recipe = "t_pack"
+	check(until(func() -> bool: return site.built, 60.0), "a site is served from it: %s" % site.wants)
+	check(packer.inbuf.is_empty() and int(shut.inv["t_gong"]) == 4, "a machine is not: %s" % packer.inbuf)
+
+	# What a player pays may come from anywhere, from the open stores first.
+	var open := put("t_box", -3, 3)
+	World.insert(open, "t_c", 2)
+	World.insert(shut, "t_c", 5)
+	check(World.stock_take({"t_c": 3}) and not open.inv.has("t_c") and int(shut.inv["t_c"]) == 4, "a cost is paid from the open store first: %s %s" % [open.inv, shut.inv])
+
+	# Saves from when there were two switches.
+	for e in [[{"take_only": true, "no_take": true}, true], [{"no_haul": true}, true], [{"take_only": true}, false], [{"no_take": true}, false]]:
+		shut.data = e[0].duplicate()
+		var d: Dictionary = JSON.parse_string(JSON.stringify(World.save_dict()))
+		check(World.load_dict(d), "it loads")
+		shut = World.object_at(O + Vector2i(3, 3))
+		check(shut.data == {"belts_only": e[1]}, "%s becomes %s" % [e[0], shut.data])
+
+
+func put_plan(id: String, x: int, y: int) -> Building:
+	return World.place(id, O + Vector2i(x, y))
+
+
+## Belts in and out make a store the belts' own, once, and never against the player's choice.
+func _by_itself() -> void:
+	fresh(0)
+	put("t_mine", 0, 0)
+	put("t_belt", 1, 0)
+	put("t_belt", 2, 0)
+	var box := put("t_box", 3, 0)
+	World.insert(box, "t_a", 5)
+	Sim.step(120)
+	check(not World.belts_only(box) and World.hauled(box) and not World.brings_to(box), "a belt in alone changes nothing")
+	check(storage.describe(box).contains("takes out what is needed. It brings nothing to a store on a belt until"), "the card says what goes: " + storage.describe(box))
+	World.set_filter(box, ["t_a"])
+	check(World.brings_to(box) and storage.describe(box).contains("brings what you chose below"), "with a choice they bring that")
+	World.set_filter(box, [])
+	put("t_belt", 4, 0)
+	var last := put("t_box", 5, 0)
+	# As long as a machine beside it is fed from it by hand, it stays open.
+	Defs.add_recipe("t_use", {"machine": "t_user", "in": {"t_a": 2}, "out": {"t_b": 1}, "time": 1.0})
+	Defs.add_building("t_user", {"name": "User", "class": "machine", "machine": "t_user", "capacity": 10})
+	var user := put("t_user", 4, 4)
+	user.recipe = "t_use"
+	World.insert(box, "t_a", 40)
+	Sim.step(60)
+	check(not World.belts_only(box) and box.inv.has("t_a"), "a store a machine is fed from by hand is not closed")
+	World.remove(user, false)
+	said.clear()
+	Sim.step(120)
+	check(World.belts_only(box) and said.count("Belts run in and out of the box now, so the crew leaves it to them.") == 1, "belts in and out close it, and somebody says so once: %s" % [said])
+	check(storage.describe(box).contains("Set by itself when belts ran in and out. The crew brings nothing."), "and the card: " + storage.describe(box))
+	check(not World.belts_only(last), "the store at the end stays open")
+	World.remove(World.object_at(O + Vector2i(4, 0)), false)
+	Sim.step(120)
+	check(World.belts_only(box), "without the belt it stays as it is")
+	World.set_belts_only(box, false)
+	check(not storage.describe(box).contains("by itself"), "now the player has chosen")
+	put("t_belt", 4, 0)
+	Sim.step(120)
+	check(not World.belts_only(box), "and nobody changes that")
 
 
 ## A crusher destroys what a belt brings; the crew brings nothing and nothing handed back ends up in it.

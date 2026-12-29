@@ -40,6 +40,12 @@ func next() -> Dictionary:
 	var progress := Sim.sys("progress")
 	if progress == null or Defs.milestone_order.is_empty():
 		return {}
+	# A still without its pipe makes nothing, and later on something else may stand in the way of the pipe.
+	for b in f.makers("drinking_water"):
+		if Facts.open_port(b, "in", "pipe") >= 0:
+			var pipe := p.source("drinking_water")
+			if Planner.usable(pipe) and pipe["id"] == "link:pipe":
+				return _water_words(pipe)
 	var open: Array = progress.available()
 	if not open.is_empty() and int(Defs.milestones[open[0]]["tier"]) == 0:
 		return _landing(open[0])

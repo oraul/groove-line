@@ -1,7 +1,9 @@
 extends Node
 ## Storage as the player deals with it: what the card of a storage building says and offers, how busy it is, what the
 ## colony holds altogether and whether that is growing, and the goods drawn on the map. What goes in where is decided
-## by World (room_in, set_filter) and by the crew (crew/work.gd share); goods on the ground are World.drop_loose.
+## by World (room_in, set_filter, brings_to, hauled) and by the crew (crew/work.gd share); goods on the ground are
+## World.drop_loose. A store belts run into and out of is set to belts only here, once, unless the player has chosen or
+## the crew still lives off it.
 
 const Painter := preload("res://src/systems/storage/painter.gd")
 const Words := preload("res://src/systems/coach/words.gd")
@@ -46,6 +48,7 @@ func tick(_dt: float) -> void:
 		_history.append([World.tick, totals()])
 		while _history.size() > 1 and World.tick - int(_history[0][0]) > MINUTE:
 			_history.pop_front()
+		_leave_to_belts()
 		for hub in World.of_class("hub"):
 			if hub.data.get("clearing", false) and hub.inv.is_empty():
 				hub.data.erase("clearing")
@@ -54,6 +57,53 @@ func tick(_dt: float) -> void:
 		for id in _trips.keys():
 			if trips(id) == 0:
 				_trips.erase(id)
+
+
+## Stores that nobody has chosen for and that belts run into and out of by now are left to the belts.
+func _leave_to_belts() -> void:
+	var list: Array = World.of_class("storage").filter(func(b: Building) -> bool:
+		return not b.data.has("belts_only") and not b.remove_marked and not b.data.get("clearing", false) and _runs_through(b) and not _fetched_from(b))
+	for b in list:
+		World.set_belts_only(b, true, true)
+	if list.size() == 1:
+		World.say("line", "Belts run in and out of the %s now, so the crew leaves it to them." % Words.thing(list[0].def_id), list[0].cell)
+	elif list.size() > 1:
+		World.say("line", "Belts run in and out of %d stores now, so the crew leaves them to the belts." % list.size(), list[0].cell)
+
+
+## Whether the crew carries from a store by hand: somebody came in the last minute, or a machine in reach that no belt
+## feeds takes what lies in it. Closing it would stop that machine without a word. An empty one tells nothing yet.
+func _fetched_from(b: Building) -> bool:
+	if trips(b.id) > 0 or b.inv.is_empty():
+		return true
+	var crew := Sim.sys("crew")
+	var work: Object = crew.get("work") if crew != null else null
+	if work == null:
+		return false
+	for id in work.active:
+		var m: Building = work.active[id]
+		if work.Reach.CLASSES.has(m.cls()) and work.Reach.gap(m, b) <= work.reach.to_feed(m) and work.hand_fed(m):
+			var takes: Dictionary = Defs.recipes.get(m.recipe, {}).get("in", {}).merged(m.def["params"].get("fuel", {}))
+			if takes.keys().any(func(k: String) -> bool: return b.inv.has(k)):
+				return true
+	return false
+
+
+static func _runs_through(b: Building) -> bool:
+	var belts := Sim.sys("belts")
+	if belts == null or not has_belts(b):
+		return false
+	var found := {}
+	var list: Array = b.def["ports"]
+	for i in list.size():
+		if list[i]["kind"] == "belt" and not found.has(list[i]["io"]) and belts.port_connected(b, i):
+			found[list[i]["io"]] = true
+	return found.size() == 2
+
+
+## Whether a belt can run into a store or out of it at all.
+static func has_belts(b: Building) -> bool:
+	return b.def["ports"].any(func(p: Dictionary) -> bool: return p["kind"] == "belt")
 
 
 # ---------------------------------------------------------------- what others may ask
@@ -183,27 +233,35 @@ func _describe_storage(b: Building) -> String:
 	var work: Object = crew.get("work") if crew != null else null
 	if b.data.get("clearing", false):
 		out.append(_moving(b) if not b.inv.is_empty() else "Empty and closed. Remove it, or let goods in again.")
-	elif not World.brings_to(b) and not World.hauled(b):
-		out.append("The crew leaves this store alone, except to eat and drink; only belts use it.")
-	elif not World.brings_to(b):
-		out.append("The crew only takes goods from here. Belts can still fill it.")
-	elif not World.hauled(b):
-		out.append("The crew only brings goods here, and takes food and water. Belts can still take them.")
-	elif World.on_belt(b) and b.data.get("filter", []).is_empty():
-		out.append("Belts use this one, so the crew brings nothing. Choose items below to let them.")
+	else:
+		out.append(who(b))
 	if not World.strays(b).is_empty() and not b.data.get("clearing", false):
 		var stuck: bool = work != null and World.strays(b).any(func(k: String) -> bool: return work.homeless().has(k))
 		out.append("No other store has room for what you did not choose. Build more storage." if stuck else "The crew is taking out what you did not choose.")
 	if fill(b) >= 1.0 and not b.data.get("clearing", false):
 		var top: String = Painter.top_items(b.inv, 1)[0]
 		out.append("Full of %s. Build more storage or use %s." % [Words.many(top), Words.them(top)])
-	elif work != null and not b.data.get("clearing", false):
+	elif work != null and World.brings_to(b) and not b.data.get("clearing", false):
 		var names: Array = work.plenty().filter(func(k: String) -> bool: return b.inv.has(k)).map(Words.many)
 		if not names.is_empty():
 			out.append("The crew brings no more %s for now, to keep room for other goods." % Words.shorten(names))
 	var n := trips(b.id)
 	out.append("%s in the last minute." % ("No trips" if n == 0 else "1 trip" if n == 1 else "%d trips" % n))
 	return "\n".join(out)
+
+
+## Who brings goods to a store and who takes them, asked of the same functions the crew goes by.
+static func who(b: Building) -> String:
+	var chosen: bool = not b.data.get("filter", []).is_empty()
+	if World.belts_only(b):
+		var first := "Set by itself when belts ran in and out. " if b.data.get("by_itself", false) else ""
+		var food: bool = World.NEEDS.any(func(k: String) -> bool:
+			return World.brings_to(b, k) and (World.filter_of(b).is_empty() or World.filter_of(b).has(k)))
+		return first + ("The crew brings only food and water. " if food else "The crew brings nothing. ") \
+				+ "The crew only takes what a building site, the hub or the tower needs, and food and water."
+	if World.brings_to(b):
+		return "The crew brings %s and takes out what is needed." % ("what you chose below" if chosen else "goods")
+	return "The crew takes out what is needed. It brings nothing to a store on a belt until you choose items below."
 
 
 func _moving(b: Building) -> String:
@@ -213,6 +271,7 @@ func _moving(b: Building) -> String:
 	return "The crew is taking everything out."
 
 
+## The choice who uses a store is on its panel (ui/store_panel.gd).
 func actions(b: Building) -> Array:
 	if not b.built or b.remove_marked or b.cls() not in ["storage", "hub"]:
 		return []
@@ -220,11 +279,7 @@ func actions(b: Building) -> Array:
 		return [{"id": "tickets", "label": "Tickets"}] if Sim.sys("tickets") != null else []
 	if b.data.get("clearing", false):
 		return [{"id": "clear", "label": "Let goods in again" if b.cls() == "storage" else "Leave the rest here"}]
-	var out: Array = [] if b.inv.is_empty() else [{"id": "clear", "label": "Take everything out"}]
-	if b.cls() == "storage":
-		out.append({"id": "bring", "label": "Crew brings in: %s" % ("yes" if World.brings_to(b) else "no")})
-		out.append({"id": "take", "label": "Crew takes out: %s" % ("yes" if World.hauled(b) else "no")})
-	return out
+	return [] if b.inv.is_empty() else [{"id": "clear", "label": "Take everything out"}]
 
 
 func do_action(b: Building, id: String) -> void:
@@ -233,17 +288,6 @@ func do_action(b: Building, id: String) -> void:
 	if id == "tickets":
 		if Sim.main != null and Sim.main.get("hud") != null:
 			Sim.main.hud.open_sheet("tickets")
-		return
-	if (id == "bring" or id == "take") and b.cls() == "storage":
-		var brings: bool = World.brings_to(b) != (id == "bring")
-		var takes: bool = not (b.data.get("no_take", false) or b.data.get("no_haul", false)) != (id == "take")
-		for k in ["no_haul", "take_only", "no_take"]:
-			b.data.erase(k)
-		if not brings:
-			b.data["take_only"] = true
-		if not takes:
-			b.data["no_take"] = true
-		World.building_changed.emit(b)
 		return
 	if id != "clear":
 		return

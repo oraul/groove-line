@@ -66,8 +66,7 @@ func empty_stores() -> void:
 func closed_crate(inv: Dictionary) -> Building:
 	var b := put("crate")
 	b.inv = inv
-	b.data["take_only"] = true
-	b.data["no_take"] = true
+	World.set_belts_only(b, true)
 	check(not World.hauled(b) and not World.brings_to(b), "test setup: the crate is closed to the crew")
 	return b
 
@@ -92,13 +91,13 @@ func _closed_site() -> void:
 	var site := World.place("miner", coach._facts.deposit_spot("miner", "iron_ore"))
 	check(site != null, "test setup: a miner is planned")
 	var s: Dictionary = coach.current()
-	check(s["urgent"] and s["building"] == crate.id and s["act"], "a site that needs what is locked away points at the store: " + said(s))
-	check(s["text"].begins_with("The iron plates are in a crate the crew may not empty."), "and names the goods: " + said(s))
-	check(coach._facts.have("iron_plate") == 0 and not coach._facts.is_supplied("iron_plate") and not coach._facts.can_pay({"iron_plate": 1}), "they do not count as at hand")
-	crate.data.erase("no_take")
+	check(s.get("id", "") != "store_shut", "a site may have its parts from a store for belts only, so nothing is wrong: " + said(s))
+	Sim.step(900)
+	check(site.built or int(site.wants.get("iron_plate", 0)) == 0, "and the crew brings them from there: %s" % site.wants)
+	World.set_belts_only(crate, false)
 	Sim.time += coach.HOLD + 1.0
 	s = coach.current()
-	check(s["building"] != crate.id and coach._facts.have("iron_plate") == 60, "once the crew may take them all is well: " + said(s))
+	check(s.get("building", 0) != crate.id and coach._facts.have("iron_plate") > 0, "with the store open to the crew all is well: " + said(s))
 
 
 func _closed_hub() -> void:
@@ -110,13 +109,9 @@ func _closed_hub() -> void:
 	var crate := closed_crate({"iron_ingot": 40, "copper_ingot": 20})
 	Sim.time += coach.HOLD + 1.0
 	var s: Dictionary = coach.current()
-	check(s["urgent"] and s["building"] == crate.id and s["title"].contains("hub"), "the hub waits for goods in a closed store: " + said(s))
-	# Tapped away for a while: the ordinary step says the same and not to wait.
-	Sim.time += 200.0
-	coach.current()
-	Sim.time += 25.0
-	s = coach.current()
-	check(s["building"] == crate.id and s["act"], "the ordinary step agrees: " + said(s))
+	check(s.get("building", 0) != crate.id, "the hub may have its parts from a store for belts only, so nothing is wrong: " + said(s))
+	Sim.step(1200)
+	check(World.milestones_done.has("0.5") or int(progress.delivered("0.5").get("iron_ingot", 0)) > 0, "and the crew brings them from there: %s" % progress.delivered("0.5"))
 	# Water is never locked away.
 	Common.hub().inv.clear()
 	crate.inv["drinking_water"] = 30
@@ -313,7 +308,7 @@ func _closed_to_goods() -> void:
 	World.stock_add("drinking_water", 60)
 	World.stock_add("ration", 60)
 	for b in World.of_class("storage"):
-		b.data["take_only"] = true
+		World.set_belts_only(b, true)
 	var crate := closed_crate({})
 	crate.data.erase("no_take")
 	var smelter := put("smelter", "iron_ingot", crate.cell)
@@ -323,7 +318,7 @@ func _closed_to_goods() -> void:
 	var s: Dictionary = coach.current()
 	check(s["id"] == "storage_full" and not s["text"].contains("full"), "the stores are not full but closed: " + said(s))
 	var there := World.object_at(s["target_cell"])
-	check(there != null and there.cls() == "storage" and s["building"] == there.id and s["text"].contains("may not use it"), "one of them is pointed at: " + said(s))
+	check(there != null and there.cls() == "storage" and s["building"] == there.id and s["text"].contains("for belts only"), "one of them is pointed at: " + said(s))
 
 
 # ---------------------------------------------------------------- plans

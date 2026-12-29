@@ -19,6 +19,8 @@ static func upgrade(d: Dictionary) -> Dictionary:
 		for part in ["buildings", "systems"]:
 			d[part] = _renamed(d.get(part, null))
 		d["ur"] = known.filter(func(r: String) -> bool: return Defs.recipes.has(r))
+	for e in d.get("buildings", []):
+		_one_choice(e.get("data", {}))
 	for id in d.get("md", []):
 		var m: Dictionary = Defs.milestones.get(id, {})
 		for list in [["ub", "buildings"], ["ur", "recipes"]]:
@@ -27,6 +29,14 @@ static func upgrade(d: Dictionary) -> Dictionary:
 					d[list[0]].append(x)
 	d["ub"] = d.get("ub", []).filter(func(b: String) -> bool: return not Defs.buildings.get(b, {}).get("retired", false))
 	return d
+
+
+## A store once had two switches, or one for both: for belts only when the crew was to neither bring nor take.
+static func _one_choice(data: Dictionary) -> void:
+	if ["no_haul", "take_only", "no_take"].any(func(k: String) -> bool: return data.has(k)):
+		data["belts_only"] = data.get("no_haul", false) or (data.get("take_only", false) and data.get("no_take", false))
+		for k in ["no_haul", "take_only", "no_take"]:
+			data.erase(k)
 
 
 ## A copy of `v` with the new names. Where both names were counted the numbers are added up, and of two firsts the
