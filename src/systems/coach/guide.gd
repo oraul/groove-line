@@ -11,11 +11,11 @@ const NONE := Vector2i(-1, -1)
 
 ## Pieces worth trying once they are unlocked: class -> [title, text]. Offered for LESSON seconds.
 const TRY := {
-	"splitter": ["Share a belt", "A splitter sends one belt to up to three machines. Open Build, choose the splitter and tap the marked belt: it takes the place of that piece."],
-	"dish": ["Look further", "A satellite dish lifts the shadow far around it. Open Build and place one near the edge of what you can see."],
-	"radar": ["Find far deposits", "A radar tower finds deposits far away while it has power. Open Build and place one, then lead a cable to it."],
-	"medbay": ["Prepare for accidents", "Collapsed astronauts are carried to a medical bay and get well there. Open Build and place one near the hub."],
-	"station": ["Try a train", "Trains bring goods from far away along a track. Open Build and place one station at the mine and one at home."],
+	"splitter": ["Share a belt", "A splitter feeds up to three machines from one belt. Open Build, choose it and tap the marked belt."],
+	"dish": ["Look further", "A satellite dish lifts the shadow far around it. Build one near the edge of what you can see."],
+	"radar": ["Find far deposits", "A radar tower finds deposits far away. Build one and lead a cable to it."],
+	"medbay": ["Prepare for accidents", "The hurt get well fast in a medical bay. Build one near the hub."],
+	"station": ["Try a train", "Trains bring goods from far away. Build one station at the mine and one at home."],
 }
 const LESSON := 120.0
 ## Days of food for everyone below which growing more becomes the next step.
@@ -126,7 +126,7 @@ func _water_words(s: Dictionary) -> Dictionary:
 			s["text"] = "The blue marks on the ground are water. Open Build, choose the %s and place it on the marked spot." % name
 			_counted(s, 1)
 		"machine":
-			s["text"] = "It turns pumped water into bottles the crew can drink. Open Build, choose the %s and place it on the marked spot." % name
+			s["text"] = "It turns pumped water into bottles. Open Build, choose the %s and place it on the marked spot." % name
 			_counted(s, 2)
 		"pipe":
 			if not s["ends"].is_empty():

@@ -10,7 +10,8 @@ var _tiers: HBoxContainer
 var _tier_scroll: ScrollContainer
 var _list: VBoxContainer
 var _scroll: ScrollContainer
-## [cost box, cost, start button or null, note label or null, id, box for what storage has of the rest or null]
+## [cost box, cost, start button or null, note label or null, id, box for what storage has of the rest or null].
+## The note under the collected one says when its parts go to building sites first.
 var _open_cards: Array = []
 ## How many milestones were done at the last look: the collected one is reached while the sheet is open.
 var _done: int = -1
@@ -113,6 +114,7 @@ func _fill_collected(c: Array, progress: Object, have: Dictionary) -> void:
 	var parts: Array = c[1].keys().map(func(k: String) -> Array:
 		return [k, "%d/%d" % [int(got.get(k, 0)), int(c[1][k])], Kit.TEXT if left.has(k) else Kit.GOOD])
 	var rest: Array = left.keys().map(func(k: String) -> Array: return [k, str(int(have.get(k, 0))), Kit.TEXT if int(have.get(k, 0)) > 0 else Kit.DIM])
+	c[3].visible = progress.has_method("held_back") and progress.held_back()
 	for e in [[c[0], parts], [c[5], rest]]:
 		Kit.sync(e[0], e[1], func() -> void:
 			for p in e[1]:
@@ -226,6 +228,9 @@ func _collected_card(col: Control, id: String, cost: Dictionary) -> void:
 		boxes.append(Kit.flow())
 		line.add_child(boxes[-1])
 		col.add_child(line)
+	var note := Kit.label("Building sites come first.", 26, Kit.ACCENT, true)
+	note.visible = false
+	col.add_child(note)
 	var last := Kit.row(12)
 	last.add_child(Kit.label("The crew carries the parts to the hub. If you stop or start another one, they go back to storage.", 26, Kit.DIM, true))
 	var stop := Kit.button("Stop", _stop)
@@ -233,7 +238,7 @@ func _collected_card(col: Control, id: String, cost: Dictionary) -> void:
 	stop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	last.add_child(stop)
 	col.add_child(last)
-	_open_cards.append([boxes[0], cost, null, null, id, boxes[1]])
+	_open_cards.append([boxes[0], cost, null, note, id, boxes[1]])
 
 
 func _start(id: String) -> void:

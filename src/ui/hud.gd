@@ -712,14 +712,14 @@ func _fill_tool_buttons() -> void:
 
 # ---------------------------------------------------------------- selection
 
-## What stands on a cell, the raised level first, then what is buried and floors.
+## What stands on a cell, the raised level first, then floors and last what is buried.
 func building_at(c: Vector2i) -> Building:
 	for l in [1, 0]:
 		var b := World.object_at(c, l)
-		if b == null and l == 0:
-			b = World.buried_at(c)
 		if b == null:
 			b = World.floor_at(c, l)
+		if b == null and l == 0:
+			b = World.buried_at(c)
 		if b != null:
 			return b
 	return null
@@ -738,7 +738,7 @@ func building_under(pos: Vector2) -> Building:
 	if front != null and front.def["height"] == "tall":
 		return front
 	var c := Vector2i(cell_under(pos).round())
-	return World.buried_at(c) if World.buried_at(c) != null else World.floor_at(c)
+	return World.floor_at(c) if World.floor_at(c) != null else World.buried_at(c)
 
 
 func _astronaut_near(at: Vector2) -> Object:

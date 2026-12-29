@@ -427,6 +427,10 @@ func keep_close() -> void:
 		for item in Defs.recipes[b.recipe]["in"]:
 			if crew.work.solid(item):
 				needs[item] = _givers(item)
+		# Beside its crates already, which are empty just now: another spot there is no better, and it would wait anew.
+		if needs.values().all(func(list: Array) -> bool:
+				return list.any(func(g: Building) -> bool: return g.centre().distance_to(b.centre()) <= crew.work.Reach.CELLS)):
+			continue
 		for tight in [1, 0]:
 			var s := _fed_spot(b.def_id, b.centre(), needs, tight)
 			if not s.is_empty() and s[2].is_empty():
@@ -553,7 +557,8 @@ func _loose(item: String, any: bool = false) -> Array:
 func _shift(item: String, to: Building, any: bool = false) -> bool:
 	var from := _loose(item, any)
 	from.sort_custom(func(x: Building, y: Building) -> bool: return int(x.inv[item]) > int(y.inv[item]))
-	for s in from.slice(0, 1):
+	# The fullest that finds a place there: a large one does not always.
+	for s in from.slice(0, 3 if any else 1):
 		for spot in spots(s.def_id, to.centre(), 11, 0):
 			if Iso.centre(spot[1], s.def["size"], spot[2]).distance_to(to.centre()) <= crew.work.Reach.CELLS - 0.5 and clear_of_exits(spot[1]) and Move.check(s, spot[1], spot[2], 0)["ok"]:
 				var moved: Building = Move.apply(s, spot[1], spot[2], 0)

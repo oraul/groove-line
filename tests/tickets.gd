@@ -55,7 +55,8 @@ func run(_main: Node) -> bool:
 	var before: int = World.stock("iron_ore") if Defs.items.has("iron_ore") else 0
 	var spent: int = tickets.count
 	check(tickets.buy("give_iron") and tickets.buy("give_iron"), "supplies can be bought again and again")
-	check(World.stock("iron_ore") == before + 60 and tickets.count == spent - 2, "and land as goods: %d" % World.stock("iron_ore"))
+	var load: int = int(tickets.Offers.ALL["give_iron"]["gives"]["iron_ore"])
+	check(World.stock("iron_ore") == before + 2 * load and tickets.count == spent - 2, "and land as goods: %d" % World.stock("iron_ore"))
 	# Saving.
 	var kept: Dictionary = tickets.save_state().duplicate(true)
 	var count: int = tickets.count
@@ -65,5 +66,40 @@ func run(_main: Node) -> bool:
 	check(tickets.count == count and tickets.owned("song_slot") == 2 and tickets.owned("line_bass") == 1, "a save keeps them")
 	tickets.count = 0
 	check(not tickets.can_buy("scale_blues")["ok"] and tickets.can_buy("scale_blues")["reason"].contains("short"), "without tickets it says how many are missing")
+	_no_gain(tickets)
 	World.reset(1)
 	return fails == 0
+
+
+## However many tickets were earned: what one buys is never worth more than what was crushed for it, and at the most a
+## ticket costs, raw goods are still a fair trade.
+func _no_gain(tickets: Object) -> void:
+	# A second, wasteful way to make something does not make it worth more, and a cheap one makes it worth less than one.
+	Defs.add_item("t_disc", {"name": "Disc"})
+	Defs.add_recipe("t_disc", {"machine": "t_none", "in": {"t_raw": 9}, "out": {"t_disc": 1}, "time": 1.0})
+	Defs.add_recipe("t_disc_2", {"machine": "t_none", "in": {"t_raw": 3}, "out": {"t_disc": 8}, "time": 1.0})
+	tickets._values.clear()
+	check(is_equal_approx(tickets.value("t_disc"), 0.375), "the cheapest way counts: %s" % tickets.value("t_disc"))
+	# No recipe gives goods worth more than what goes in.
+	for id in Defs.recipes:
+		var into := 0.0
+		var out := 0.0
+		for k in Defs.recipes[id]["in"]:
+			into += tickets.value(k) * int(Defs.recipes[id]["in"][k])
+		for k in Defs.recipes[id]["out"]:
+			out += tickets.value(k) * int(Defs.recipes[id]["out"][k])
+		if into > 0.0:
+			check(out <= into + 0.001, "%s makes no points out of nothing: %s from %s" % [id, out, into])
+	var best := 0.0
+	for id in tickets.Offers.ALL:
+		var o: Dictionary = tickets.Offers.ALL[id]
+		var worth := 0.0
+		for k in o.get("gives", {}):
+			worth += tickets.value(k) * int(o["gives"][k]) / float(o["cost"])
+		best = maxf(best, worth)
+		if worth > 0.0 and id != "give_ration":
+			var rate: float = tickets.MOST / worth
+			check(rate >= 3.0 and rate <= 4.0, "%s at the most a ticket costs: %.1f crushed for 1" % [id, rate])
+	for had in 61:
+		check(tickets.cost_at(had) > best, "ticket %d costs %d and buys goods worth %.1f" % [had + 1, tickets.cost_at(had), best])
+	check(tickets.cost_at(60) == tickets.MOST and tickets.cost_at(5) < tickets.cost_at(6), "the price rises, and then no more")

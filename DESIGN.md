@@ -66,7 +66,8 @@ hop it but wait for a passing train. Trains never crash; they wait.
 
 A milestone that opens a new land also lights up its nearest deposit there and points to it.
 
-One milestone at a time is worked on. The player starts it in Goals, the crew carries its parts from storage to the
+One milestone at a time is worked on. The player starts it in Goals (in tier 0 only the first, the next ones start by
+themselves), the crew carries its parts from storage to the
 hub, and it is reached by itself when the last one is there. The hub has room for any amount of them and takes nothing
 else; what lies there is not stock. Stopping, or starting another one, gives it all back to storage. Building sites come
 first, and enough water and food stays with the crew. The hub has no belt side: the carrying is what the crew is for.
@@ -92,7 +93,7 @@ tier 8 section 5.
 | | 1.3 Foundation | Elevator site, first section order |
 | | 1.4 Farming | Crop dome, kitchen, food store |
 | | 1.5 Bell foundry | Bell and chime recipes |
-| | 1.6 Stockroom | Storage container, gear locker, first gear (carry frame, tool belt) |
+| | 1.6 Stockroom | Storage container, gear locker, crusher, first gear (carry frame, tool belt) |
 | 2 Groundwork | 2.1 Stone | Limestone mining, concrete |
 | | 2.2 Power | Coal generator, cables, junction boxes |
 | | 2.3 Speed | Belt Mk2 |
@@ -189,6 +190,9 @@ put a store is a decision: beside the ore, at the end of a belt, or next to the 
 - One item never fills everything: the crew piles up a fair part of the room there is (a quarter, less with more kinds
   of goods), and always enough for what a goal, a site or the elevator asks. Of instruments it keeps 8 and of packed
   sets 4, or two more than are ordered.
+- The crusher (1.6) destroys what a belt brings, except food and water, and pays in tickets. An item is worth the raw goods
+  in it, made the cheapest way. The first ticket costs 60, each later one 10 more, up to 200. A ticket buys supplies
+  worth about 55, so the trade is never a gain, or it goes towards the songbook.
 - What fits nowhere lies on the ground as loose goods. They never spoil, count as stock, make way for new buildings,
   and are put away once there is room.
 - The Stock screen lists all the colony holds, whether it grows or shrinks, and leads to the fullest store.
