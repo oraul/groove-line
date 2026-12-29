@@ -155,7 +155,7 @@ func _lines() -> void:
 	work(1)
 	check(a.powered, "a cable brings power to a machine")
 	check(p.describe(a).begins_with("Uses 10 W."), "a machine says what it uses: " + p.describe(a))
-	check(p.describe(a).contains("makes 20 W, 1 machine uses 10 W. That is enough."), "and how the network does")
+	check(p.describe(a).contains("Power: 10 of 20 W used."), "and how the network does")
 	var lone := busy(66, Y + 1)
 	work(1)
 	check(not lone.powered, "a machine beside another one gets nothing from it")
@@ -213,7 +213,7 @@ func _lines() -> void:
 	check(m1.powered and m2.powered, "a box joins several lines")
 	check(not m3.powered, "a machine beside a passing cable gets nothing")
 	equal([p.summary()["gen"], p.summary()["use"]], [40.0, 20.0], "two generators on one network add up")
-	check(p.describe(box).contains("2 power plants make 40 W, 2 machines use 20 W."), "the box tells it: " + p.describe(box))
+	check(p.describe(box).contains("Power: 20 of 40 W used."), "the box tells it: " + p.describe(box))
 	var m4 := busy(66, Y + 1)
 	work(1)
 	check(not m4.powered, "corner to corner is not touching")
@@ -351,7 +351,7 @@ func _chain() -> void:
 	check(near.powered, "machine close to the generator")
 	check(far.powered, "machine at the end of a long cable")
 	equal([p.summary()["gen"], p.summary()["use"]], [20.0, 20.0], "summary")
-	var all := "Whole network: 1 power plant makes 20 W, 2 machines use 20 W. That is enough."
+	var all := "Power: 20 of 20 W used."
 	equal(p.describe(g), "Makes 20 W. Burning coal.\n" + all, "generator words")
 	equal(p.describe(box), all, "box words")
 	# One unit lasts 4 s, so 40 s use 10 units.
@@ -392,7 +392,7 @@ func _shortage() -> void:
 	World.remove(ms[0], false)
 	work(1)
 	check(ms[1].powered and ms[2].powered, "enough for the rest")
-	check(p.describe(box).ends_with("That is enough."), "and the box says so")
+	check(p.describe(box) == "Power: 20 of 20 W used.", "and the box says so")
 	put("t_sun", 61, Y - 1)
 	var r := put("t_radar", 61, Y + 1)
 	work(1)

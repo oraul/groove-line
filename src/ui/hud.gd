@@ -15,6 +15,7 @@ const Card := preload("res://src/ui/card.gd")
 const Dialog := preload("res://src/ui/dialog.gd")
 const MoveTool := preload("res://src/ui/move_tool.gd")
 const CopyTool := preload("res://src/ui/copy_tool.gd")
+const ConnectTool := preload("res://src/ui/connect_tool.gd")
 const HelpBar := preload("res://src/ui/help_bar.gd")
 const Arrivals := preload("res://src/ui/crew/arrivals.gd")
 const SHEETS := {
@@ -559,6 +560,18 @@ func start_copy(b: Building) -> void:
 	refresh()
 
 
+## Shows the cables that would bring power to some buildings; one more tap lays them.
+func start_connect(list: Array) -> void:
+	var way := ConnectTool.find(list)
+	if way["plan"].steps.is_empty():
+		notify(way["reason"] if way["reason"] != "" else "It has power already.")
+		return
+	_enter_tool(ConnectTool)
+	tool.start_connect(list, way)
+	tool.frame()
+	refresh()
+
+
 ## Opens Build at the card of a definition, or Goals while it is not unlocked.
 func show_piece(def_id: String) -> void:
 	if not Defs.buildings.has(def_id):
@@ -690,7 +703,7 @@ func _refresh_tool() -> void:
 
 func _fill_tool_buttons() -> void:
 	var list: Array = [["cancel", "close", "Cancel" if tool.mode != "remove" else "Done", tool_cancel, ""]]
-	if tool.def_id != "":
+	if tool.def_id != "" and tool.mode != "connect":
 		list.append(["undo", "undo", "Undo", tool_undo, ""])
 	if tool.can_change_level():
 		list.append(["level", "level", "Level", tool_level, ""])
@@ -699,7 +712,7 @@ func _fill_tool_buttons() -> void:
 	if tool.mode.begins_with("remove"):
 		list.append(["single", "single", "One", start_remove.bind(false), "Chosen" if tool.mode == "remove" else ""])
 		list.append(["area", "area", "Area", start_remove.bind(true), "Chosen" if tool.mode == "remove_area" else ""])
-	if tool.wants_drag():
+	if tool.wants_drag() or tool.mode == "connect":
 		list.append(["confirm", "check", "Confirm", tool_confirm, "Primary"])
 	for e in list:
 		var b := Kit.icon_button(e[1], e[3], e[2], e[4], Vector2(Kit.TAP, 104))

@@ -178,15 +178,16 @@ func _guess(c: Vector2i, dir: int, aim: Array) -> int:
 
 
 ## Cells where a cable can lie to be joined to what is on `c`: beside a building or the open end of a cable, or `c`
-## itself. Each with the directions it is joined in. Empty beside a cable that has both its ends.
-func _cable_ends(c: Vector2i) -> Dictionary:
+## itself. Each with the directions it is joined in. A cable that has both its ends is no place to start from; a line may
+## end beside it, where whoever lays it puts a junction box.
+func _cable_ends(c: Vector2i, full: bool = false) -> Dictionary:
 	var out := {}
 	var b := Grid.thing_at(c)
 	if b == null:
 		b = Grid.cable_at(c)
 		if b == null:
 			return {c: []} if _can(c) else {}
-		if not Grid.is_open(b):
+		if not full and not Grid.is_open(b):
 			return {}
 	for own in b.cells():
 		for d in 4:
@@ -232,7 +233,7 @@ func _starts(c: Vector2i) -> Array:
 
 func _goals(c: Vector2i) -> Dictionary:
 	if _class == "cable":
-		return _cable_ends(c)
+		return _cable_ends(c, true)
 	var b := World.object_at(c, _level)
 	if b == null:
 		return {c: []} if _can(c) else {}

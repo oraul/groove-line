@@ -1,7 +1,9 @@
 extends "res://tests/scenarios/ui_common.gd"
 ## Two generators, junction boxes, buried cables, five machines and one that no cable reaches. --show= opens something:
 ## machine, dark, generator, box, belt (close by, where cables run under belts), ghost (a cable being laid),
-## swap (a box over a cable), build. --night is after dark, --bare lays nothing (then --show=ghost starts at a generator).
+## swap (a box over a cable), build, connect (the way for the dark machine), connected (after one more tap), more (two more
+## dark machines, one of them on its card), all (the way for all three), onto (a cable that ends on another one), move (a
+## machine with a cable being moved). --poor leaves the parts out. --night is after dark, --bare lays nothing (then --show=ghost starts at a generator).
 
 const Cards := {"machine": Vector2i(4, -5), "dark": Vector2i(8, 6), "generator": Vector2i(-6, -5), "box": Vector2i(0, -3)}
 
@@ -59,6 +61,28 @@ func setup(main: Node) -> void:
 		var way: Dictionary = Sim.sys("power").way_to(World.object_at(O + Vector2i(8, 6)))
 		hud.start_tool("power_pole")
 		hud.tool_tap(way["box"] if way["box"].x >= 0 else World.of_class("cable")[4].cell)
+	elif show in ["connect", "connected", "more", "all"]:
+		if main.args.has("poor"):
+			for b in World.of_class("storage"):
+				b.inv.clear()
+		if show in ["more", "all"]:
+			for c in [Vector2i(-3, 9), Vector2i(12, 2)]:
+				Sim.sys("machines").set_recipe(World.place("smelter", O + c, 0, 0, true), "iron_ingot")
+			Sim.step(11)
+		var dark := World.object_at(O + Cards["dark"])
+		hud.select_building(dark)
+		if show != "more":
+			Sim.sys("power").do_action(dark, "connect_all" if show == "all" else "connect")
+		if show == "connected":
+			hud.tool_confirm()
+	elif show == "onto":
+		hud.start_tool("cable")
+		hud.tool_tap(O + Cards["dark"])
+		var on: Array = World.of_class("cable").filter(func(b: Building) -> bool: return not Sim.sys("power").is_end(b) and World.object_at(b.cell) == null and b.cell.y >= O.y + 1)
+		hud.tool_tap(on[-1].cell)
+	elif show == "move":
+		hud.start_move(World.object_at(O + Vector2i(8, 0)))
+		hud.tool_move(Vector2(O) + Vector2(12, 4))
 	elif show == "build":
 		hud.show_piece("cable")
 

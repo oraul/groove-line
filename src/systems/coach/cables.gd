@@ -6,12 +6,22 @@ const Planner := preload("res://src/systems/coach/planner.gd")
 const Facts := preload("res://src/systems/coach/facts.gd")
 const Words := preload("res://src/systems/coach/words.gd")
 const NONE := Vector2i(-1, -1)
+const Seeker := preload("res://src/systems/power/seeker.gd")
+## Cells looked at in one call, what setting out counts for, and cells for one machine before giving up.
+const A_CALL := 160
+const SET_OUT := 60
+const MOST := 6000
+## Machines tried before it says that there is no way, and ways kept in mind.
+const TRIES := 12
+const KEPT := 40
 const SLOW := "Without power machines run slowly."
 
 var f: Facts
 var p: Planner
-## The last way that was looked for: [building id, how many buildings stood, the networks then, way].
-var _way: Array = []
+## Building id -> the way that was looked for, see _look().
+var _ways: Dictionary = {}
+## Cells left for the call under way.
+var _budget: int = 0
 
 
 func _init(facts: Facts, planner: Planner) -> void:
@@ -32,12 +42,32 @@ func next() -> Dictionary:
 	if not plant.is_empty():
 		return plant
 	if not waiting.is_empty():
-		return _cable_to(power, waiting[0], waiting.size())
+		return _first_way(power, waiting, waiting.size())
 	# A generator with a network of its own helps the others once it is joined to them.
 	var apart: Array = power.apart()
 	if not apart.is_empty():
-		return _cable_to(power, apart[0], 0)
+		return _first_way(power, apart, 0)
 	return _more()
+
+
+## The first of the buildings that a cable can reach; only when there is none, that there is no way.
+func _first_way(power: Object, list: Array, left: int) -> Dictionary:
+	_budget = A_CALL
+	for b: Building in list.slice(0, TRIES):
+		var e := _look(power, b)
+		if e["state"] == "found":
+			return _cable_to(power, b, e["way"], left)
+		if e["state"] == "looking" or _budget <= 0:
+			return _searching(power, b, left)
+	return _cable_to(power, list[0], {}, left)
+
+
+## While the way is being looked for: the building is known, and its card finds the way as well.
+func _searching(_power: Object, b: Building, left: int) -> Dictionary:
+	var name := Words.thing(b.def_id)
+	return Planner.make("seek:%d" % b.id, "Lay a cable to the %s" % name if left > 0 else "Join the power plants",
+		"A machine has power only when a cable reaches it. Tap the %s and then Connect power." % name if left > 0 else "Power plants on one network add up.",
+		{"target_cell": Vector2i(b.centre()), "building": b.id, "act": false})
 
 
 static func _is_short(power: Object) -> bool:
@@ -87,7 +117,7 @@ func _more() -> Dictionary:
 
 
 ## A cable to a machine, or from a generator to the others. `left`: how many machines have none.
-func _cable_to(power: Object, b: Building, left: int) -> Dictionary:
+func _cable_to(power: Object, b: Building, way: Dictionary, left: int) -> Dictionary:
 	var cables := Facts.unlocked("cable")
 	var boxes := Facts.unlocked("pole")
 	if cables.is_empty():
@@ -96,7 +126,6 @@ func _cable_to(power: Object, b: Building, left: int) -> Dictionary:
 	var site := f.site_where(func(x: Building) -> bool: return ["cable", "pole"].has(x.cls()))
 	if site != null:
 		return p.site_step(site)
-	var way := _look(power, b, cables[0])
 	var name := Words.thing(b.def_id)
 	if way.is_empty():
 		return Planner.make("nocable:%d" % b.id, "No way for a cable", "No cable gets to the marked %s. Use Remove on something next to it, or move it to open ground." % name,
@@ -122,14 +151,38 @@ func _cable_to(power: Object, b: Building, left: int) -> Dictionary:
 	var start: Building = power.Grid.thing_at(way["from"])
 	var where := "the open end of the marked cable" if start == null else "the marked " + Words.thing(start.def_id)
 	return Planner.make("cable:%d" % b.id, "Lay a cable to the %s" % name if left > 0 else "Join the power plants",
-		"%s Open Build, choose the %s, tap %s and then the %s." % ["A machine has power only when a cable reaches it." if left > 0 else "Power plants on one network add up.",
-			Words.thing(cables[0]), where, name],
+		("Tap the %s and then Connect power. Or open Build, choose the %s, tap %s and then the %s." % [name, Words.thing(cables[0]), where, name]) if left > 0 else
+			"Power plants on one network add up. Open Build, choose the %s, tap %s and then the %s." % [Words.thing(cables[0]), where, name],
 		{"sheet": "build", "def_id": cables[0], "ends": [way["from"], Vector2i(b.centre())], "target_cell": way["from"], "hint": hint, "mark": true})
 
 
-## Looking for a way costs time, so the answer is kept until something is built.
-func _look(power: Object, b: Building, cable: String) -> Dictionary:
-	var now: Dictionary = power.grid.planned()
-	if _way.is_empty() or _way[0] != b.id or _way[1] != World.buildings.size() or not is_same(_way[2], now):
-		_way = [b.id, World.buildings.size(), now, power.way_to(b, cable)]
-	return _way[3]
+## The way for a cable to a building: {way, state: "found" | "none" | "looking"}. It is looked for a little at a time, so that no
+## single call takes long, and what came of it is kept until the networks change or something on the way does.
+func _look(power: Object, b: Building) -> Dictionary:
+	var e: Dictionary = _ways.get(b.id, {})
+	if e.is_empty() or _outdated(power, e):
+		e = {"seeker": power.seek(b, MOST), "changes": power.changes, "mark": power.freed_mark(), "way": {}, "state": "looking"}
+		_ways[b.id] = e
+		if _ways.size() > KEPT:
+			_ways.erase(_ways.keys()[0])
+	if e["state"] == "looking":
+		var before := 0 if e["seeker"] == null else int(e["seeker"].visits)
+		if e["seeker"] == null or e["seeker"].go(_budget):
+			e["way"] = {} if e["seeker"] == null else e["seeker"].way
+			e["seen"] = Rect2i() if e["seeker"] == null else e["seeker"].seen
+			e["state"] = "none" if e["way"].is_empty() else "found"
+		if e["seeker"] != null:
+			_budget -= e["seeker"].visits - before + SET_OUT
+		if e["state"] != "looking":
+			e.erase("seeker")
+	return e
+
+
+## Whether what was found may no longer be so.
+static func _outdated(power: Object, e: Dictionary) -> bool:
+	if e["changes"] != power.changes:
+		return true
+	match e["state"]:
+		"found": return not e["way"]["path"].all(Seeker.may_lie)
+		"none": return power.freed_in(e["seen"], e["mark"])
+	return false
